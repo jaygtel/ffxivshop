@@ -1,6 +1,7 @@
-//! The shop page: the sample-shop notice, the crafting jobs, the wares and
-//! the order slip, then Request a craft and Collection, and the footer, with
-//! Back to top in the corner.
+//! The shop page: the sample-shop notice, or the closed notice while the shop
+//! isn't taking orders, the crafting jobs, the wares and the order slip, then
+//! Request a craft and Collection, and the footer, with Back to top in the
+//! corner.
 //!
 //! Once opened, the shop page stays in the site, hidden while another page
 //! shows, so the search and sort are as you left them when you come back.
@@ -44,6 +45,19 @@ pub fn ShopPage(shop: &'static Shop, order: Order) -> impl IntoView {
                                     <p class="demo-notice" role="note">
                                         <strong>"Sample shop."</strong>
                                         {sample_notice(&shop.unset)}
+                                    </p>
+                                }
+                            })}
+                        // While the shop is closed, the wares stay on show,
+                        // but nobody can order (see the wares and the order
+                        // slip).
+                        {(!shop.shop.status.takes_orders())
+                            .then(|| {
+                                view! {
+                                    <p class="closed-notice" role="note">
+                                        <strong>"Closed for orders."</strong>
+                                        " "
+                                        {shop.closed_note().to_string()}
                                     </p>
                                 }
                             })}
