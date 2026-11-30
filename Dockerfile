@@ -278,11 +278,12 @@ RUN --mount=type=cache,target=/usr/local/cargo/registry \
 # =============================================================================
 # What also runs on the server: the orders service. It takes the orders sent
 # with the order panel's Send by email, which the site's nginx passes on to it
-# (see deploy/nginx.conf), and emails each one through Postmark, to you with a
-# copy to the buyer. It takes the messages sent with the contact page's form
-# the same way, and emails them to you. Its settings come from .env through
-# compose.yaml. It runs as an unprivileged user and only reaches out to
-# Postmark. It needs no CA certificates from Debian: it carries its own.
+# (see deploy/nginx.conf), and emails each one through Postmark to you, with
+# replies going to the buyer. It takes the messages sent with the contact
+# page's form the same way, and emails them to you, with replies going to
+# whoever sent them. Its settings come from .env through compose.yaml. It runs
+# as an unprivileged user and only reaches out to Postmark. It needs no CA
+# certificates from Debian: it carries its own.
 FROM debian:trixie-slim@sha256:8aa5a7bf5a1955bddbe7d74fcdd0b91ab30e74362a8b73af672b0481b35b44a0 AS orders
 
 RUN set -eux; \
