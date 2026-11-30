@@ -1,39 +1,59 @@
-//! Fills in `${SHOP_…}` values in shop.toml when the site is built, so details
-//! such as the Discord name and email can live in `.env` rather than the code.
+//! Fills in `${SHOP_…}` values in shop.toml, so details such as the Discord
+//! name and email can live in `.env` rather than the code.
 //!
 //! In shop.toml, `${SHOP_EMAIL}` becomes the value of SHOP_EMAIL, and
 //! `${SHOP_EMAIL:-commissions@example.com}` becomes that value or, when it
-//! isn't set or is empty, the example after `:-`. Only names starting with
-//! SHOP_ are read. Their values are published on the page, so nothing else
-//! from the environment or `.env` can end up there by mistake. Lines that
-//! start with `#` are comments and are left as they are.
+//! isn't set or is empty, the example after `:-` (or, on the live site,
+//! nothing: see [`Unset`]). Only names starting with SHOP_ are read. Their
+//! values are published on the page, so nothing else from the environment or
+//! `.env` can end up there by mistake. Lines that start with `#` are comments
+//! and are left as they are.
 //!
-//! build.rs uses this, looking each name up in the environment first, then in
-//! `.env`. main.rs compiles it only for its tests.
+//! The page fills them in when it opens (src/details.rs), so they're never
+//! built into the site. build.rs uses this to check shop.toml, and the orders
+//! service to read it.
+
+/// What a value that isn't set becomes.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Unset {
+    /// Its example, the text after `:-`, as a sample shop shows it.
+    Example,
+    /// Nothing: its whole line is left out, as if it weren't in shop.toml, so
+    /// the live site never shows an example. An empty line stays in its
+    /// place, so line numbers in any message still match shop.toml's.
+    LeaveOut,
+}
 
 /// shop.toml with its `${SHOP_…}` values filled in.
 #[derive(Debug)]
 pub struct Filled {
     pub text: String,
-    /// The name and example of each value that fell back to its example.
-    pub examples: Vec<(String, String)>,
+    /// The name and example of each value that wasn't set, whether it became
+    /// its example or its line was left out.
+    pub unset: Vec<(String, String)>,
 }
 
 /// Replaces each `${SHOP_NAME}` or `${SHOP_NAME:-example}` in `text`. A value
 /// is written as it would be inside a "double-quoted" TOML string, so quotes
 /// or backslashes in it can't break the file.
-pub fn fill(text: &str, lookup: impl Fn(&str) -> Option<String>) -> Result<Filled, String> {
+pub fn fill(
+    text: &str,
+    unset: Unset,
+    lookup: impl Fn(&str) -> Option<String>,
+) -> Result<Filled, String> {
     let mut filled = String::with_capacity(text.len());
-    let mut examples = Vec::new();
+    let mut not_set = Vec::new();
     let mut problems = Vec::new();
     for line in text.split_inclusive('\n') {
         if line.trim_start().starts_with('#') {
             filled.push_str(line);
             continue;
         }
+        let mut done = String::with_capacity(line.len());
+        let mut left_out = false;
         let mut rest = line;
         while let Some(start) = rest.find("${") {
-            filled.push_str(&rest[..start]);
+            done.push_str(&rest[..start]);
             let after = &rest[start + 2..];
             let Some(end) = after.find('}') else {
                 problems.push(format!("{} has a ${{ with no closing }}", line.trim()));
@@ -55,10 +75,13 @@ pub fn fill(text: &str, lookup: impl Fn(&str) -> Option<String>) -> Result<Fille
                 ));
             } else {
                 match (lookup(name).filter(|value| !value.is_empty()), example) {
-                    (Some(value), _) => filled.push_str(&escape(&value)),
+                    (Some(value), _) => done.push_str(&escape(&value)),
                     (None, Some(example)) => {
-                        filled.push_str(example);
-                        examples.push((name.to_string(), example.to_string()));
+                        match unset {
+                            Unset::Example => done.push_str(example),
+                            Unset::LeaveOut => left_out = true,
+                        }
+                        not_set.push((name.to_string(), example.to_string()));
                     }
                     (None, None) => problems.push(format!(
                         "{name} isn't set in .env, and ${{{name}}} has no example to fall back on \
@@ -68,12 +91,18 @@ pub fn fill(text: &str, lookup: impl Fn(&str) -> Option<String>) -> Result<Fille
             }
             rest = &after[end + 1..];
         }
-        filled.push_str(rest);
+        done.push_str(rest);
+        if left_out {
+            // Only the line break stays.
+            filled.push_str(&line[line.trim_end_matches(['\r', '\n']).len()..]);
+        } else {
+            filled.push_str(&done);
+        }
     }
     if problems.is_empty() {
         Ok(Filled {
             text: filled,
-            examples,
+            unset: not_set,
         })
     } else {
         Err(problems.join("\n"))
@@ -142,35 +171,59 @@ mod tests {
 
     #[test]
     fn a_set_value_replaces_the_example() {
-        let filled = fill(
-            "email = \"${SHOP_EMAIL:-commissions@example.com}\"\n",
-            from(&[("SHOP_EMAIL", "me@example.org")]),
-        )
-        .unwrap();
-        assert_eq!(filled.text, "email = \"me@example.org\"\n");
-        assert!(filled.examples.is_empty());
+        let text = "email = \"${SHOP_EMAIL:-commissions@example.com}\"\n";
+        for unset in [Unset::Example, Unset::LeaveOut] {
+            let filled = fill(text, unset, from(&[("SHOP_EMAIL", "me@example.org")])).unwrap();
+            assert_eq!(filled.text, "email = \"me@example.org\"\n");
+            assert!(filled.unset.is_empty());
+        }
     }
 
     #[test]
     fn an_unset_or_empty_value_shows_the_example() {
         let text = "email = \"${SHOP_EMAIL:-a@example.com}\"";
         for filled in [
-            fill(text, from(&[])),
-            fill(text, from(&[("SHOP_EMAIL", "")])),
+            fill(text, Unset::Example, from(&[])),
+            fill(text, Unset::Example, from(&[("SHOP_EMAIL", "")])),
         ] {
             let filled = filled.unwrap();
             assert_eq!(filled.text, "email = \"a@example.com\"");
             assert_eq!(
-                filled.examples,
+                filled.unset,
                 vec![("SHOP_EMAIL".to_string(), "a@example.com".to_string())]
             );
         }
     }
 
     #[test]
+    fn the_live_site_leaves_out_what_isnt_set() {
+        let text = "name = \"Shop\"\nemail = \"${SHOP_EMAIL:-a@example.com}\"\r\nnote = \"hi\"";
+        for filled in [
+            fill(text, Unset::LeaveOut, from(&[])),
+            fill(text, Unset::LeaveOut, from(&[("SHOP_EMAIL", "")])),
+        ] {
+            let filled = filled.unwrap();
+            // The line goes, and its line break stays, so the lines after it
+            // keep their numbers.
+            assert_eq!(filled.text, "name = \"Shop\"\n\r\nnote = \"hi\"");
+            assert_eq!(
+                filled.unset,
+                vec![("SHOP_EMAIL".to_string(), "a@example.com".to_string())]
+            );
+        }
+        // A last line with no line break leaves nothing behind.
+        let last = fill("a = \"${SHOP_A:-x}\"", Unset::LeaveOut, from(&[])).unwrap();
+        assert_eq!(last.text, "");
+        // Nothing to fall back on is still a mistake.
+        let err = fill("a = \"${SHOP_X}\"", Unset::LeaveOut, from(&[])).unwrap_err();
+        assert!(err.contains("SHOP_X isn't set"), "{err}");
+    }
+
+    #[test]
     fn quotes_and_backslashes_in_a_value_stay_inside_the_string() {
         let filled = fill(
             "note = \"${SHOP_NOTE}\"",
+            Unset::Example,
             from(&[("SHOP_NOTE", "say \"hi\" \\o/")]),
         )
         .unwrap();
@@ -179,35 +232,51 @@ mod tests {
 
     #[test]
     fn mistakes_are_reported() {
-        let err = fill("a = \"${HOME}\"", from(&[("HOME", "/root")])).unwrap_err();
+        let err = fill(
+            "a = \"${HOME}\"",
+            Unset::Example,
+            from(&[("HOME", "/root")]),
+        )
+        .unwrap_err();
         assert!(err.contains("start with SHOP_"), "{err}");
-        let err = fill("a = \"${SHOP_X}\"", from(&[])).unwrap_err();
+        let err = fill("a = \"${SHOP_X}\"", Unset::Example, from(&[])).unwrap_err();
         assert!(err.contains("SHOP_X isn't set"), "{err}");
-        let err = fill("a = \"${SHOP_X\"", from(&[])).unwrap_err();
+        let err = fill("a = \"${SHOP_X\"", Unset::Example, from(&[])).unwrap_err();
         assert!(err.contains("no closing"), "{err}");
     }
 
     #[test]
     fn comments_are_left_alone() {
         let text = "# write ${SHOP_X} like this\n";
-        assert_eq!(fill(text, from(&[])).unwrap().text, text);
+        for unset in [Unset::Example, Unset::LeaveOut] {
+            assert_eq!(fill(text, unset, from(&[])).unwrap().text, text);
+        }
     }
 
     #[test]
-    fn the_sample_shop_fills_in_both_ways() {
+    fn the_sample_shop_fills_in_every_way() {
         let shop = include_str!("../shop.toml");
-        let examples = fill(shop, from(&[])).unwrap();
+        let examples = fill(shop, Unset::Example, from(&[])).unwrap();
         assert!(examples.text.contains("discord = \"your.discord.name\""));
         assert!(
             examples
                 .text
                 .contains("email = \"commissions@example.com\"")
         );
-        assert_eq!(examples.examples.len(), 2);
+        assert_eq!(examples.unset.len(), 2);
         crate::model::Shop::from_toml(&examples.text).expect("filled-in shop.toml should be valid");
+
+        let left_out = fill(shop, Unset::LeaveOut, from(&[])).unwrap();
+        assert_eq!(left_out.unset, examples.unset);
+        assert_eq!(left_out.text.lines().count(), shop.lines().count());
+        let without = crate::model::Shop::from_toml(&left_out.text)
+            .expect("shop.toml without its contacts should be valid");
+        assert_eq!(without.contact.discord, None);
+        assert_eq!(without.contact.email, None);
 
         let real = fill(
             shop,
+            Unset::LeaveOut,
             from(&[
                 ("SHOP_DISCORD", "someone"),
                 ("SHOP_EMAIL", "shop@example.net"),
@@ -216,7 +285,7 @@ mod tests {
         .unwrap();
         assert!(real.text.contains("discord = \"someone\""));
         assert!(real.text.contains("email = \"shop@example.net\""));
-        assert!(real.examples.is_empty());
+        assert!(real.unset.is_empty());
     }
 
     #[test]
