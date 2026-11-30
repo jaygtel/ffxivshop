@@ -1,11 +1,13 @@
 //! The visitor's order, and the two ways to send it: by email, through the
-//! orders service on the server, or copied for a Discord message.
+//! orders service on the server, or copied for a Discord message. While the
+//! shop is closed, the panel says so instead.
 
 use super::glyphs::GilIcon;
 use crate::basket::{Answer, MATS_RULE, NOTE_LIMIT, SEND_ADDRESS};
 use crate::browser;
 use crate::model::{Shop, gil};
 use crate::order::Order;
+use crate::pages;
 use leptos::prelude::*;
 use leptos::task::spawn_local;
 use std::time::Duration;
@@ -27,6 +29,9 @@ struct Sent {
 
 #[component]
 pub fn OrderSlip(shop: &'static Shop, order: Order) -> impl IntoView {
+    if !shop.shop.status.takes_orders() {
+        return view! { <ClosedSlip /> }.into_any();
+    }
     let contact = &shop.contact;
     let by_email = contact.send_by_email;
     let copied = RwSignal::new(false);
@@ -407,6 +412,27 @@ pub fn OrderSlip(shop: &'static Shop, order: Order) -> impl IntoView {
                 "View order"
             </button>
         </div>
+    }
+    .into_any()
+}
+
+/// The panel while the shop is closed (SHOP_STATUS): no order to make, and
+/// where to ask instead. The closed notice at the top of the page has the
+/// owner's note.
+#[component]
+fn ClosedSlip() -> impl IntoView {
+    view! {
+        <section class="window order" id="order" aria-labelledby="order-title">
+            <header class="window-title">
+                <h2 id="order-title">"Your order"</h2>
+            </header>
+            <div class="window-body">
+                <p class="order-empty">
+                    "The shop is closed for orders right now. You can still ask me about a craft, or "
+                    <a href=pages::CONTACT>"send me a message"</a> "."
+                </p>
+            </div>
+        </section>
     }
 }
 

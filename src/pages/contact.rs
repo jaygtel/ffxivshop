@@ -323,10 +323,19 @@ pub fn ContactPage(shop: &'static Shop, draft: MessageDraft) -> impl IntoView {
                             .note
                             .clone()
                             .map(|note| view! { <p class="small">{note}</p> })}
-                        <p class="small">
-                            "Ready to order? Add what you'd like in the " <a href=SHOP>"shop"</a>
-                            ", then send your order from there."
-                        </p>
+                        // Not while the shop is closed for orders.
+                        {shop
+                            .shop
+                            .status
+                            .takes_orders()
+                            .then(|| {
+                                view! {
+                                    <p class="small">
+                                        "Ready to order? Add what you'd like in the "
+                                        <a href=SHOP>"shop"</a> ", then send your order from there."
+                                    </p>
+                                }
+                            })}
                         <Show
                             when=move || sent.get().is_none()
                             fallback=move || {

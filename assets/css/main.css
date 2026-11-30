@@ -239,7 +239,10 @@ h3 {
   gap: clamp(22px, 3vw, 34px);
 }
 
-.demo-notice {
+/* The sample-shop notice, and the closed notice while the shop isn't taking
+   orders (SHOP_STATUS). */
+.demo-notice,
+.closed-notice {
   margin: 0;
   padding: 10px 14px;
   border: 1px dashed rgba(217, 180, 90, 0.4);
@@ -249,7 +252,8 @@ h3 {
   max-width: 75ch;
 }
 
-.demo-notice strong {
+.demo-notice strong,
+.closed-notice strong {
   color: var(--gold-1);
   font-weight: 700;
 }

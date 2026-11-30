@@ -1,7 +1,8 @@
 //! The opening screen, built like the Aether & Allure coming-soon page: the
 //! crystal emblem floating over a panel of dark glass framed in gold, holding
 //! «title», the shop's name, the divider, whether orders are open, the
-//! tagline and status note, and an Order Now link to the shop page. Centred
+//! tagline and status note, and an Order Now link to the shop page (Browse
+//! the Shop while it's closed: see SHOP_STATUS in .env.example). Centred
 //! and a full screen tall: the homepage is this hero. When the homepage
 //! opens, assets/js/intro.js writes the name in aether fire and the rest
 //! gathers around it, as on the coming-soon page (not with reduced motion).
@@ -97,7 +98,7 @@ pub fn Hero(shop: &'static Shop) -> impl IntoView {
                     // without reloading the site, so the hero's opening
                     // doesn't play again on the way back.
                     <a class="btn btn-primary hero-cta" href=pages::SHOP>
-                        "Order Now"
+                        {if info.status.takes_orders() { "Order Now" } else { "Browse the Shop" }}
                     </a>
                 </div>
             </div>

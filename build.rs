@@ -13,6 +13,10 @@
 //!
 //! A value that isn't set shows its example on a sample shop, with a warning.
 //! The live site (demo = false) leaves it out instead.
+//!
+//! The settings that aren't in shop.toml (SHOP_STATUS and SHOP_STATUS_NOTE,
+//! see model::SETTINGS) go into OUT_DIR/details.json the same way, so
+//! `trunk serve` shows the shop open, busy or closed as your .env says.
 
 #[allow(dead_code)]
 #[path = "src/model.rs"]
@@ -47,7 +51,7 @@ fn main() {
         .unwrap_or_default();
     // The values found, for OUT_DIR/details.json.
     let found = RefCell::new(BTreeMap::new());
-    let filled = vars::fill(&text, vars::Unset::Example, |name| {
+    let value = |name: &str| {
         println!("cargo:rerun-if-env-changed={name}");
         let value = std::env::var(name)
             .ok()
@@ -58,16 +62,22 @@ fn main() {
             found.borrow_mut().insert(name.to_string(), value.clone());
         }
         value
-    });
+    };
+    let filled = vars::fill(&text, vars::Unset::Example, value);
     let filled = match filled {
         Ok(filled) => filled,
         Err(problems) => fail(&problems),
     };
 
-    let shop = match model::Shop::from_toml(&filled.text) {
+    let mut shop = match model::Shop::from_toml(&filled.text) {
         Ok(shop) => shop,
         Err(problems) => fail(&problems),
     };
+    // Whether the shop is open, as your .env says. A mistake there only
+    // closes the shop, so it's a warning.
+    if let Some(problem) = shop.apply_settings(value) {
+        println!("cargo:warning=.env: {problem}");
+    }
 
     let out = std::path::PathBuf::from(std::env::var("OUT_DIR").expect("Cargo sets OUT_DIR"));
     let json = serde_json::to_string(&found.into_inner()).expect("names and values are text");

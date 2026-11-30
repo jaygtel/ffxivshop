@@ -29,6 +29,18 @@ pub const CRAFTERS: [(&str, &str); 11] = [
     ("FSH", "Fisher"),
 ];
 
+/// The settings the server's .env can change without a new release: whether
+/// the shop takes orders (open, busy or closed), and a line about that in the
+/// owner's own words. They aren't in shop.toml. The site's container passes
+/// them to the page in /details.json (see src/details.rs), and the orders
+/// service reads them when it starts, so `docker compose up -d` after
+/// changing .env puts a change live.
+pub const SETTINGS: [&str; 2] = ["SHOP_STATUS", "SHOP_STATUS_NOTE"];
+
+/// What a closed shop says after "Closed for orders." when SHOP_STATUS_NOTE
+/// says nothing.
+pub const CLOSED_NOTE: &str = "Please check back soon.";
+
 fn yes() -> bool {
     true
 }
@@ -90,9 +102,12 @@ pub struct ShopInfo {
     pub owner_role: String,
     #[serde(default)]
     pub tagline: Option<String>,
-    #[serde(default)]
+    /// Whether the shop takes orders. Set by SHOP_STATUS (see SETTINGS), not
+    /// shop.toml: open until the server says otherwise.
+    #[serde(skip)]
     pub status: Status,
-    #[serde(default)]
+    /// A line beside the status, in the owner's own words (SHOP_STATUS_NOTE).
+    #[serde(skip)]
     pub status_note: Option<String>,
     /// Used for any item without its own `ready` time.
     #[serde(default)]
@@ -254,8 +269,7 @@ pub struct Item {
 // Small value types
 // ---------------------------------------------------------------------------
 
-#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Deserialize)]
-#[serde(rename_all = "lowercase")]
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
 pub enum Status {
     #[default]
     Open,
@@ -264,6 +278,21 @@ pub enum Status {
 }
 
 impl Status {
+    /// Reads "open", "busy" or "closed", in any case. None for anything else.
+    pub fn read(given: &str) -> Option<Status> {
+        match given.trim().to_ascii_lowercase().as_str() {
+            "open" => Some(Status::Open),
+            "busy" => Some(Status::Busy),
+            "closed" => Some(Status::Closed),
+            _ => None,
+        }
+    }
+
+    /// Whether the shop takes orders: it does while it's open or busy.
+    pub fn takes_orders(self) -> bool {
+        self != Status::Closed
+    }
+
     pub fn label(self) -> &'static str {
         match self {
             Status::Open => "Taking orders",
@@ -583,6 +612,41 @@ impl Shop {
         } else {
             Err(problems.join("\n"))
         }
+    }
+
+    /// Takes the shop's status and its note from the server's settings (see
+    /// SETTINGS), through `lookup`. Left empty, the shop is open, with no
+    /// note. Gives back what was wrong, if anything: a status that isn't
+    /// open, busy or closed counts as closed, so a mistake never opens the
+    /// shop.
+    pub fn apply_settings(&mut self, lookup: impl Fn(&str) -> Option<String>) -> Option<String> {
+        let [status_setting, note_setting] = SETTINGS;
+        let given = |name: &str| {
+            lookup(name)
+                .map(|value| value.trim().to_string())
+                .filter(|value| !value.is_empty())
+        };
+        self.shop.status_note = given(note_setting);
+        let (status, problem) = match given(status_setting) {
+            None => (Status::Open, None),
+            Some(given) => match Status::read(&given) {
+                Some(status) => (status, None),
+                None => (
+                    Status::Closed,
+                    Some(format!(
+                        "{status_setting} is \"{given}\", which isn't open, busy or closed, so the shop counts as closed"
+                    )),
+                ),
+            },
+        };
+        self.shop.status = status;
+        problem
+    }
+
+    /// What a closed shop says after "Closed for orders.": the owner's note,
+    /// or else a standard line.
+    pub fn closed_note(&self) -> &str {
+        self.shop.status_note.as_deref().unwrap_or(CLOSED_NOTE)
     }
 
     fn problems(&self) -> Vec<String> {
@@ -961,10 +1025,19 @@ mod tests {
         assert!(err.contains("undercutt"), "{err}");
     }
 
+    /// shop.toml as a sample shop or as the live site, whichever it is now.
+    fn shop_toml(demo: bool) -> String {
+        let text = include_str!("../shop.toml")
+            .replacen("\ndemo = true\n", "\ndemo = false\n", 1)
+            .replacen("\ndemo = false\n", &format!("\ndemo = {demo}\n"), 1);
+        assert!(text.contains(&format!("\ndemo = {demo}\n")));
+        text
+    }
+
     #[test]
     fn live_site_needs_min_prices() {
-        let demo = include_str!("../shop.toml");
-        let live = demo.replacen("demo = true", "demo = false", 1);
+        let demo = &shop_toml(true);
+        let live = shop_toml(false);
         assert!(Shop::from_toml(&live).is_ok());
 
         // The Rapier without its min_price: the live site stops, the demo
@@ -988,6 +1061,68 @@ mod tests {
         // Items that keep their written prices need none.
         let kept = live.replacen(floor, "auto_price = false\n", 1);
         assert!(Shop::from_toml(&kept).is_ok());
+    }
+
+    #[test]
+    fn the_server_says_whether_the_shop_is_open() {
+        let mut shop = Shop::from_toml(include_str!("../shop.toml")).unwrap();
+        let set = |pairs: &'static [(&'static str, &'static str)]| {
+            move |name: &str| {
+                pairs
+                    .iter()
+                    .find(|(n, _)| *n == name)
+                    .map(|(_, v)| v.to_string())
+            }
+        };
+
+        // Nothing set: open, with no note.
+        assert_eq!(shop.apply_settings(set(&[])), None);
+        assert_eq!(shop.shop.status, Status::Open);
+        assert_eq!(shop.shop.status_note, None);
+        assert!(shop.shop.status.takes_orders());
+
+        assert_eq!(
+            shop.apply_settings(set(&[
+                ("SHOP_STATUS", " Closed "),
+                ("SHOP_STATUS_NOTE", " Back on 12 February. ")
+            ])),
+            None
+        );
+        assert_eq!(shop.shop.status, Status::Closed);
+        assert!(!shop.shop.status.takes_orders());
+        assert_eq!(shop.closed_note(), "Back on 12 February.");
+
+        // A closed shop without a note says the standard line.
+        assert_eq!(
+            shop.apply_settings(set(&[("SHOP_STATUS", "closed"), ("SHOP_STATUS_NOTE", " ")])),
+            None
+        );
+        assert_eq!(shop.closed_note(), CLOSED_NOTE);
+
+        assert_eq!(shop.apply_settings(set(&[("SHOP_STATUS", "BUSY")])), None);
+        assert_eq!(shop.shop.status, Status::Busy);
+        assert!(shop.shop.status.takes_orders());
+
+        // A mistake never opens the shop.
+        let problem = shop
+            .apply_settings(set(&[("SHOP_STATUS", "opne")]))
+            .unwrap();
+        assert_eq!(shop.shop.status, Status::Closed);
+        assert!(problem.contains("\"opne\""), "{problem}");
+
+        // Back to open once it's emptied again.
+        assert_eq!(shop.apply_settings(set(&[("SHOP_STATUS", "")])), None);
+        assert_eq!(shop.shop.status, Status::Open);
+    }
+
+    #[test]
+    fn the_status_is_not_set_in_shop_toml() {
+        // It comes from the server's .env, so a status left in shop.toml stops
+        // the build and says which line.
+        let old =
+            include_str!("../shop.toml").replacen("\n[shop]\n", "\n[shop]\nstatus = \"open\"\n", 1);
+        let err = Shop::from_toml(&old).unwrap_err();
+        assert!(err.contains("status"), "{err}");
     }
 
     #[test]
