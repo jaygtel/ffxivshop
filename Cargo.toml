@@ -65,7 +65,7 @@ members = ["tools", "orders"]
 # Releases in the wiki), and run `cargo update --workspace` so Cargo.lock
 # matches.
 [workspace.package]
-version = "0.1.0"
+version = "0.2.0"
 
 [profile.release]
 opt-level = "z"
