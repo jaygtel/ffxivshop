@@ -5,14 +5,15 @@ mod app;
 mod basket;
 mod browser;
 mod components;
+mod details;
 mod message;
 mod model;
 mod order;
 mod pages;
 mod prices;
-// Fills in shop.toml's ${SHOP_…} values. build.rs uses it; it's compiled here
-// only so its tests run with `cargo test`.
-#[cfg(test)]
+// Fills in shop.toml's ${SHOP_…} values (see src/details.rs). Its .env
+// reading is for build.rs and the orders service: the site never reads .env.
+#[allow(dead_code)]
 mod vars;
 
 use app::App;
@@ -20,13 +21,17 @@ use leptos::prelude::*;
 
 fn main() {
     console_error_panic_hook::set_once();
-    // The market prices come first, so the page never shows one price and
-    // then another. Without them, shop.toml's prices are used.
+    // The market prices and the shop details come first, side by side, so the
+    // page never shows one price or contact and then another. Without the
+    // prices, shop.toml's are used; without the details, the ones build.rs
+    // found (see src/details.rs).
     wasm_bindgen_futures::spawn_local(async {
-        let prices = match browser::fetch_text(prices::ADDRESS, prices::WAIT_MS)
-            .await
-            .map(|text| prices::read(&text))
-        {
+        let (prices, details) = browser::both(
+            browser::fetch_text(prices::ADDRESS, prices::WAIT_MS),
+            browser::fetch_text(details::ADDRESS, prices::WAIT_MS),
+        )
+        .await;
+        let prices = match prices.map(|text| prices::read(&text)) {
             Some(Ok(prices)) => prices,
             Some(Err(problem)) => {
                 leptos::logging::warn!(
@@ -37,6 +42,17 @@ fn main() {
             }
             None => None,
         };
-        leptos::mount::mount_to_body(move || view! { <App prices /> });
+        let details = match details.map(|text| details::read(&text)) {
+            Some(Ok(details)) => details,
+            Some(Err(problem)) => {
+                leptos::logging::warn!(
+                    "{} isn't readable ({problem}); using the details the site was built with",
+                    details::ADDRESS
+                );
+                None
+            }
+            None => None,
+        };
+        leptos::mount::mount_to_body(move || view! { <App prices details /> });
     });
 }
