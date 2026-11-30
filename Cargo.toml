@@ -50,9 +50,11 @@ web-sys = { version = "0.3", features = [
   "Window",
 ] }
 
-# build.rs checks shop.toml with the same code the site uses.
+# build.rs checks shop.toml with the same code the site uses, and writes the
+# values it finds in .env as JSON (see src/details.rs).
 [build-dependencies]
 serde = { version = "1", features = ["derive"] }
+serde_json = "1"
 toml = { version = "1", default-features = false, features = ["std", "parse", "serde"] }
 
 [workspace]
