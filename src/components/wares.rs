@@ -381,19 +381,28 @@ fn WareRow(shop: &'static Shop, order: Order, index: usize, hidden: Signal<bool>
                     (None, false) => None,
                 }}
             </div>
-            <div class="ware-act">
-                <button
-                    type="button"
-                    class="btn add"
-                    aria-label=format!("Add {} to your order", item.name)
-                    on:click=move |_| order.add(index)
-                >
-                    "Add"
-                </button>
-                <span class="in-order" class:shown=move || in_order() != 0>
-                    {move || format!("{} in order", in_order())}
-                </span>
-            </div>
+            // While the shop is closed, the wares stay on show without Add.
+            {shop
+                .shop
+                .status
+                .takes_orders()
+                .then(|| {
+                    view! {
+                        <div class="ware-act">
+                            <button
+                                type="button"
+                                class="btn add"
+                                aria-label=format!("Add {} to your order", item.name)
+                                on:click=move |_| order.add(index)
+                            >
+                                "Add"
+                            </button>
+                            <span class="in-order" class:shown=move || in_order() != 0>
+                                {move || format!("{} in order", in_order())}
+                            </span>
+                        </div>
+                    }
+                })}
         </li>
     }
 }
