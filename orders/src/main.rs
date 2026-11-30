@@ -97,6 +97,11 @@ async fn main() {
             std::process::exit(1);
         }
     };
+    if !shop.shop.status.takes_orders() {
+        println!(
+            "The shop is closed (SHOP_STATUS), so orders are turned away. Messages from the contact page still go through."
+        );
+    }
 
     let missing = settings.missing();
     let mailer = if !missing.is_empty() {
@@ -226,15 +231,20 @@ fn make_mailer(settings: &Settings, addresses: &Addresses) -> Mailer {
 
 /// Reads shop.toml, filling in its ${SHOP_…} values as the site does. The
 /// service only needs the shop's items, prices and address, so values that
-/// aren't set just use their examples.
+/// aren't set just use their examples. Then whether the shop takes orders,
+/// from SHOP_STATUS (see model::SETTINGS).
 fn load_shop(path: &PathBuf) -> Result<Shop, String> {
     let text =
         std::fs::read_to_string(path).map_err(|e| format!("can't read {}: {e}", path.display()))?;
     let lookup = Lookup::new();
     let filled = vars::fill(&text, vars::Unset::Example, |name| lookup.get(name))
         .map_err(|problem| format!("{} needs fixing:\n{problem}", path.display()))?;
-    Shop::from_toml(&filled.text)
-        .map_err(|problem| format!("{} needs fixing:\n{problem}", path.display()))
+    let mut shop = Shop::from_toml(&filled.text)
+        .map_err(|problem| format!("{} needs fixing:\n{problem}", path.display()))?;
+    if let Some(problem) = shop.apply_settings(|name| lookup.get(name)) {
+        println!("{problem}");
+    }
+    Ok(shop)
 }
 
 /// Waits for Docker (or Ctrl-C) to stop the service.
@@ -366,6 +376,15 @@ async fn take_order(
     headers: HeaderMap,
     sent: Result<Json<EmailOrder>, JsonRejection>,
 ) -> (StatusCode, Json<Answer>) {
+    // The page doesn't offer to order while the shop is closed. This is for a
+    // page opened before it closed, or anything sent another way.
+    if !service.shop.shop.status.takes_orders() {
+        println!("Turned an order away: the shop is closed");
+        return answer(
+            StatusCode::SERVICE_UNAVAILABLE,
+            "The shop is closed for orders right now, so this order was not sent.".to_string(),
+        );
+    }
     let otherwise = service.otherwise();
     let Ok(Json(sent)) = sent else {
         return answer(
@@ -788,6 +807,38 @@ mod tests {
         // Another visitor, but the same email address.
         assert_eq!(status, StatusCode::TOO_MANY_REQUESTS);
         assert!(answer.problem.unwrap().contains("in the last hour"));
+        std::fs::remove_dir_all(folder).unwrap();
+    }
+
+    /// The same service, with the shop open, busy or closed.
+    fn with_status(service: Arc<Service>, status: model::Status) -> Arc<Service> {
+        let mut service = Arc::into_inner(service).expect("only the test holds it");
+        service.shop.shop.status = status;
+        Arc::new(service)
+    }
+
+    #[tokio::test]
+    async fn a_closed_shop_turns_orders_away() {
+        let folder = folder();
+        let closed = with_status(
+            service_with(Some(saving(&folder)), Some(saving_messages(&folder)), 3),
+            model::Status::Closed,
+        );
+        let (status, answer) = send(&closed, ORDER, "203.0.113.7").await;
+        assert_eq!(status, StatusCode::SERVICE_UNAVAILABLE);
+        assert_eq!(
+            answer.problem.as_deref(),
+            Some("The shop is closed for orders right now, so this order was not sent.")
+        );
+        assert!(saved(&folder).is_empty());
+        // Messages from the contact page still go through.
+        assert_eq!(
+            send_message(&closed, MESSAGE, "203.0.113.7").await.0,
+            StatusCode::OK
+        );
+        // A busy shop still takes orders.
+        let busy = with_status(service(Some(saving(&folder)), 3), model::Status::Busy);
+        assert_eq!(send(&busy, ORDER, "203.0.113.7").await.0, StatusCode::OK);
         std::fs::remove_dir_all(folder).unwrap();
     }
 
