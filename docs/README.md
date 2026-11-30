@@ -37,7 +37,7 @@ How to edit the shop, work on the site and run it on your server is in the
 ### The server
 
 - [Hosting on your server][]: what the server needs, and the first deploy
-- [Releases][]: making a release, the only thing the server ever builds
+- [Releases][]: making a release, and the images on Docker Hub that the server runs
 - [Updating the site][]: putting a new release live, and going back to an earlier one
 
 ### Reference
