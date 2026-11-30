@@ -12,7 +12,7 @@
 #  see [prices] below.
 #
 #  Your Discord name and email come from .env rather than this file: see
-#  [contact] below.
+#  [contact] below. So does whether you're taking orders: see [shop].
 # ─────────────────────────────────────────────────────────────────────────────
 
 [site]
@@ -22,17 +22,21 @@ since = 2026                             # the notice becomes "2026–2027" and 
 
 [shop]
 name = "Aether & Allure"
-# The hero on the homepage shows the name, title, tagline, status and
-# status note as written here. Its opening animation is drawn for the name
-# "Aether & Allure" (with another name the hero shows without it), and the
-# link preview image, og-card.png, has the name, title and tagline drawn in.
+# The hero on the homepage shows the name, title and tagline as written
+# here. Its opening animation is drawn for the name "Aether & Allure" (with
+# another name the hero shows without it), and the link preview image,
+# og-card.png, has the name, title and tagline drawn in.
 title = "Master Artisan"                 # shown above the name
 owner = "Sigrid Halvorsen"               # the character who owns the shop
 owner_role = "Owned and designed by"
 tagline = "Crafted gear, meals and furnishings, made to order in FINAL FANTASY XIV."
 
-status = "open"                          # open, busy or closed
-status_note = "Current wait is about a day on top of the times below."
+# Whether you're taking orders (open, busy or closed), and a line beside it
+# in your own words, come from .env rather than this file: SHOP_STATUS and
+# SHOP_STATUS_NOTE (see .env.example). The homepage shows both. While the
+# shop is closed, the wares stay on show, but nobody can order. On the
+# server, change them in .env and run docker compose up -d: no new release
+# is needed.
 
 default_ready = "1d"                     # used by any item without its own `ready`
 
@@ -43,7 +47,7 @@ tooltips = true                          # Square Enix's Eorzea Database hover t
 # Shows a "sample shop" notice. Set to false once your own details are in.
 # With false, the site is live: it never shows the examples, so a Discord
 # name or email that .env doesn't set is left out (see [contact]).
-demo = true
+demo = false
 
 how_to_order = [
   "Add what you'd like to your order.",
