@@ -10,6 +10,9 @@
 //! (demo = true), and the sample-shop notice says so. The live site
 //! (demo = false) never shows an example: it leaves that line of shop.toml
 //! out, so a contact it hasn't been given isn't shown at all.
+//!
+//! The same file carries the settings that aren't in shop.toml: whether the
+//! shop takes orders, and the note beside that (model::SETTINGS).
 
 use crate::model::Shop;
 use crate::vars::{self, Unset};
@@ -41,17 +44,22 @@ pub fn read(text: &str) -> Result<Option<Details>, String> {
         .map_err(|e| e.to_string())
 }
 
-/// The shop, with its `${SHOP_…}` values filled in from `served`
-/// (/details.json, if the page could load it), or else from the values
-/// build.rs found.
+/// The shop, with its `${SHOP_…}` values and settings filled in from
+/// `served` (/details.json, if the page could load it), or else from the
+/// values build.rs found.
 pub fn open_shop(served: Option<&Details>) -> Result<Shop, String> {
     let built = read(FROM_THE_BUILD).ok().flatten().unwrap_or_default();
-    fill_in(SHOP_TOML, |name| {
+    let lookup = |name: &str| {
         served
             .and_then(|served| served.get(name))
             .or_else(|| built.get(name))
             .cloned()
-    })
+    };
+    let mut shop = fill_in(SHOP_TOML, lookup)?;
+    if let Some(problem) = shop.apply_settings(lookup) {
+        leptos::logging::warn!("{problem}");
+    }
+    Ok(shop)
 }
 
 /// Reads `text` (shop.toml) with its values filled in. On the live site,
@@ -163,8 +171,41 @@ mod tests {
         open_shop(None).unwrap();
     }
 
-    /// The server passes every `${SHOP_…}` value shop.toml uses to the site's
-    /// container, which writes them where nginx serves them from.
+    #[test]
+    fn the_served_file_says_whether_the_shop_is_open() {
+        let served = Details::from([
+            ("SHOP_STATUS".to_string(), "closed".to_string()),
+            (
+                "SHOP_STATUS_NOTE".to_string(),
+                "Back on 12 February.".to_string(),
+            ),
+        ]);
+        let shop = open_shop(Some(&served)).unwrap();
+        assert!(!shop.shop.status.takes_orders());
+        assert_eq!(shop.closed_note(), "Back on 12 February.");
+        // They're settings, not shop.toml values, so nothing is left out.
+        assert!(
+            !shop
+                .unset
+                .iter()
+                .any(|name| name.starts_with("SHOP_STATUS"))
+        );
+    }
+
+    /// One service's part of compose.yaml.
+    fn service(compose: &str, name: &str) -> String {
+        let mut lines = compose
+            .lines()
+            .skip_while(|line| *line != format!("  {name}:"));
+        let mut part: Vec<&str> = lines.next().into_iter().collect();
+        assert!(!part.is_empty(), "compose.yaml has no {name} service");
+        part.extend(lines.take_while(|line| line.is_empty() || line.starts_with("    ")));
+        part.join("\n") + "\n"
+    }
+
+    /// The server passes every `${SHOP_…}` value shop.toml uses, and every
+    /// setting, to the site's container, which writes them where nginx serves
+    /// them from.
     #[test]
     fn the_server_hands_the_page_every_value_it_needs() {
         let compose = include_str!("../compose.yaml");
@@ -175,12 +216,19 @@ mod tests {
             .unwrap()
             .unset;
         assert!(!names.is_empty());
-        for (name, _) in names {
+        let site = service(compose, "site");
+        let settings = crate::model::SETTINGS.map(String::from);
+        for name in names.into_iter().map(|(name, _)| name).chain(settings) {
             assert!(
-                compose.contains(&format!("      {name}: ${{{name}:-}}\n")),
+                site.contains(&format!("      {name}: ${{{name}:-}}\n")),
                 "compose.yaml doesn't pass {name} to the site: add `{name}: ${{{name}:-}}` under its environment"
             );
         }
+        // The orders service turns orders away while the shop is closed.
+        assert!(
+            service(compose, "orders").contains("      SHOP_STATUS: ${SHOP_STATUS:-}\n"),
+            "compose.yaml doesn't pass SHOP_STATUS to the orders service"
+        );
         assert!(nginx.contains(&format!(
             "location = {ADDRESS} {{\n        alias /tmp/details.json;\n    }}"
         )));
