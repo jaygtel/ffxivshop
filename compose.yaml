@@ -3,15 +3,18 @@
 # orders sent with the order panel's Send by email, and the messages sent with
 # the contact page's form.
 #
-# On the server, deploy/deploy.sh runs this for you, from a published release:
+# The images come from Docker Hub, where the Release workflow puts them
+# (.github/workflows/release.yml). Each release has a copy of this file with
+# its images' version and digests written in, in place of ${RELEASE…}, so the
+# server runs exactly what that release built. Keep the copy beside your .env
+# and start or update the site from that folder (see Updating the site in the
+# wiki):
 #
-#   ./deploy.sh v1.2.0
-#   cp releases/v1.2.0/deploy/traefik/aether-allure.yml <your Traefik dynamic config folder>/
+#   curl -fsSLO https://github.com/jaygtel/ffxivshop/releases/download/v1.2.0/compose.yaml
+#   docker compose up -d
 #
-# It never runs from a copy of the repository (see Hosting on your server in
-# the wiki). Each release's images are tagged with its version, which
-# deploy.sh passes in as RELEASE; on your own computer, where RELEASE isn't
-# set, `docker compose up -d --build` tags them `dev`.
+# The images hold nothing secret. Your settings, the Discord name and email
+# included, stay in .env, and reach the containers when they start.
 #
 # No ports are published on the server. The site joins the existing
 # traefik_proxy network, where Traefik reaches it by name through Docker's
@@ -23,19 +26,17 @@ name: aether-allure
 
 services:
   site:
-    build:
-      context: .
-      target: site
-      # The shop details shop.toml reads from .env (see .env.example).
-      # Compose reads .env itself and hands these to the build; they end up
-      # on the page, so they aren't secrets.
-      args:
-        SHOP_DISCORD: ${SHOP_DISCORD:-}
-        SHOP_EMAIL: ${SHOP_EMAIL:-}
-    image: aether-allure-site:${RELEASE:-dev}
+    image: jgtel/aether-allure-site:${RELEASE:?download compose.yaml from a release}
     # The name Traefik uses to reach it (see deploy/traefik/aether-allure.yml).
     container_name: aether-allure-site
     restart: unless-stopped
+    # The shop details kept out of the code (see .env.example). The site
+    # writes them into /details.json when it starts, for the page to show
+    # (deploy/details.sh). Every visitor sees them, so they aren't secrets.
+    # A new ${SHOP_…} value in shop.toml needs a line here too.
+    environment:
+      SHOP_DISCORD: ${SHOP_DISCORD:-}
+      SHOP_EMAIL: ${SHOP_EMAIL:-}
     networks:
       - traefik_proxy
       # Where nginx finds the orders service (deploy/nginx.conf).
@@ -68,10 +69,7 @@ services:
   # for daily prices. If a run fails, it tries again an hour later, and the
   # site keeps the last prices. See what it did: docker compose logs prices
   prices:
-    build:
-      context: .
-      target: prices
-    image: aether-allure-prices:${RELEASE:-dev}
+    image: jgtel/aether-allure-prices:${RELEASE:?download compose.yaml from a release}
     container_name: aether-allure-prices
     command: ["prices", "--refresh", "--json", "/data/prices.json", "--every-days", "7", "/app/shop.toml"]
     restart: unless-stopped
@@ -103,10 +101,7 @@ services:
   # .env.example); until they're set, the order panel and the contact page
   # say sending isn't ready. See what it did: docker compose logs orders
   orders:
-    build:
-      context: .
-      target: orders
-    image: aether-allure-orders:${RELEASE:-dev}
+    image: jgtel/aether-allure-orders:${RELEASE:?download compose.yaml from a release}
     container_name: aether-allure-orders
     restart: unless-stopped
     # Passes on the stop signal, so it stops straight away.

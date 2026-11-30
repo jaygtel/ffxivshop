@@ -54,6 +54,12 @@ pub struct Shop {
     pub categories: Vec<Category>,
     #[serde(default, rename = "item")]
     pub items: Vec<Item>,
+    /// The `${SHOP_…}` values that weren't set when the site opened, by name.
+    /// A sample shop shows their examples, and its notice says which; the
+    /// live site leaves them out (see src/details.rs). Not read from
+    /// shop.toml.
+    #[serde(skip)]
+    pub unset: Vec<String>,
 }
 
 /// About the website itself, as opposed to the shop in the game.

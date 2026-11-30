@@ -17,10 +17,6 @@ use crate::order::Order;
 use leptos::prelude::*;
 use leptos_router::hooks::use_location;
 
-/// The ${SHOP_…} values that fell back to their examples because .env didn't
-/// set them, such as "SHOP_DISCORD,SHOP_EMAIL" (build.rs works this out).
-const EXAMPLES_IN_USE: &str = env!("EXAMPLES_IN_USE");
-
 #[component]
 pub fn ShopPage(shop: &'static Shop, order: Order) -> impl IntoView {
     let location = use_location();
@@ -47,7 +43,7 @@ pub fn ShopPage(shop: &'static Shop, order: Order) -> impl IntoView {
                                 view! {
                                     <p class="demo-notice" role="note">
                                         <strong>"Sample shop."</strong>
-                                        {sample_notice(EXAMPLES_IN_USE)}
+                                        {sample_notice(&shop.unset)}
                                     </p>
                                 }
                             })}
@@ -71,10 +67,12 @@ pub fn ShopPage(shop: &'static Shop, order: Order) -> impl IntoView {
     }
 }
 
-/// What the sample-shop notice says after "Sample shop.". The contact details
-/// are only called examples while they are: once .env sets them, they're real.
-fn sample_notice(examples_in_use: &str) -> String {
-    let example = |name: &str| examples_in_use.split(',').any(|used| used == name);
+/// What the sample-shop notice says after "Sample shop.", given the
+/// ${SHOP_…} values showing their examples (see src/details.rs). The contact
+/// details are only called examples while they are: once .env sets them,
+/// they're real.
+fn sample_notice(unset: &[String]) -> String {
+    let example = |name: &str| unset.iter().any(|unset| unset == name);
     let contact = match (example("SHOP_DISCORD"), example("SHOP_EMAIL")) {
         (true, true) => Some("contact details"),
         (true, false) => Some("Discord name"),
@@ -94,21 +92,30 @@ fn sample_notice(examples_in_use: &str) -> String {
 mod tests {
     use super::sample_notice;
 
+    fn names(names: &[&str]) -> Vec<String> {
+        names.iter().map(|name| name.to_string()).collect()
+    }
+
     #[test]
     fn the_notice_calls_only_the_examples_examples() {
         // .env set both contacts, so only the listings and prices are examples.
         assert_eq!(
-            sample_notice(""),
+            sample_notice(&[]),
             " The listings and prices here are examples. Edit shop.toml to make them yours, then set demo = false."
         );
         assert_eq!(
-            sample_notice("SHOP_DISCORD,SHOP_EMAIL"),
+            sample_notice(&names(&["SHOP_DISCORD", "SHOP_EMAIL"])),
             " The listings, prices and contact details here are examples. Edit shop.toml and .env to make them yours, then set demo = false."
         );
-        assert!(sample_notice("SHOP_DISCORD").contains(" prices and Discord name here "));
-        assert!(sample_notice("SHOP_EMAIL").contains(" prices and email address here "));
+        assert!(
+            sample_notice(&names(&["SHOP_DISCORD"])).contains(" prices and Discord name here ")
+        );
+        assert!(sample_notice(&names(&["SHOP_EMAIL"])).contains(" prices and email address here "));
         // A value of your own that's still an example doesn't touch the contacts.
-        assert_eq!(sample_notice("SHOP_LINKSHELL"), sample_notice(""));
-        assert_eq!(sample_notice("SHOP_EMAILS"), sample_notice(""));
+        assert_eq!(
+            sample_notice(&names(&["SHOP_LINKSHELL"])),
+            sample_notice(&[])
+        );
+        assert_eq!(sample_notice(&names(&["SHOP_EMAILS"])), sample_notice(&[]));
     }
 }

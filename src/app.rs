@@ -1,5 +1,6 @@
 use crate::browser;
 use crate::components::{AetherSky, MenuOpen, SiteNav};
+use crate::details::{self, Details};
 use crate::model::Shop;
 use crate::order::Order;
 use crate::pages::{self, ContactPage, HomePage, MessageDraft, ShopPage};
@@ -9,15 +10,20 @@ use leptos_router::components::{Redirect, Route, Router, Routes};
 use leptos_router::hooks::use_location;
 use leptos_router::{NavigateOptions, path};
 
-/// shop.toml is built into the site, with its ${SHOP_…} values filled in from
-/// .env by build.rs, which has already checked it.
-const SHOP_TOML: &str = include_str!(concat!(env!("OUT_DIR"), "/shop.toml"));
-
 /// `prices`: the market prices from prices.json, if the site could load them.
+/// `details`: the shop details from details.json, the same way: shop.toml is
+/// built into the site, and they fill in its ${SHOP_…} values (see
+/// src/details.rs). build.rs has already checked it.
 #[component]
-pub fn App(prices: Option<Prices>) -> impl IntoView {
-    match Shop::from_toml(SHOP_TOML) {
+pub fn App(prices: Option<Prices>, details: Option<Details>) -> impl IntoView {
+    match details::open_shop(details.as_ref()) {
         Ok(mut shop) => {
+            if !shop.shop.demo && !shop.unset.is_empty() {
+                leptos::logging::warn!(
+                    "The live site leaves out what the server's .env doesn't set: {}",
+                    shop.unset.join(", ")
+                );
+            }
             if let Some(prices) = &prices {
                 prices::apply(&mut shop, prices);
             }

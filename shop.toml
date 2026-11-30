@@ -41,8 +41,8 @@ icons = true                             # item icons, loaded from XIVAPI
 tooltips = true                          # Square Enix's Eorzea Database hover tooltips
 
 # Shows a "sample shop" notice. Set to false once your own details are in.
-# With false, the site is live: the build stops if SHOP_DISCORD or SHOP_EMAIL
-# isn't set in .env, so visitors never see the examples (see [contact]).
+# With false, the site is live: it never shows the examples, so a Discord
+# name or email that .env doesn't set is left out (see [contact]).
 demo = true
 
 how_to_order = [
@@ -82,11 +82,12 @@ friend_request = true
 message_book = true                      # visitors can leave a note in the estate's message book
 # linkshell = "Garden Crafters (CWLS)"
 # Your Discord username and email are set in .env, as SHOP_DISCORD and
-# SHOP_EMAIL, so they stay out of the code (the page still shows them).
-# Where they aren't set, the examples after :- are shown instead, and the
-# build warns you; with demo = false it stops instead. Any "double-quoted"
-# value in this file can do the same with a name of its own that starts with
-# SHOP_.
+# SHOP_EMAIL, so they stay out of the code. The page still shows them: on the
+# server, the site reads them from .env each time it starts. Where they aren't
+# set, the examples after :- are shown instead, and the build warns you; with
+# demo = false they're left out instead. Any "double-quoted" value in this
+# file can do the same with a name of its own that starts with SHOP_, if it's
+# also listed under the site's environment in compose.yaml.
 discord = "${SHOP_DISCORD:-your.discord.name}"
 # discord_server = "https://discord.gg/your-invite"
 email = "${SHOP_EMAIL:-commissions@example.com}"
