@@ -224,14 +224,14 @@ fn make_mailer(settings: &Settings, addresses: &Addresses) -> Mailer {
     })
 }
 
-/// Reads shop.toml, filling in its ${SHOP_…} values as build.rs does. The
+/// Reads shop.toml, filling in its ${SHOP_…} values as the site does. The
 /// service only needs the shop's items, prices and address, so values that
 /// aren't set just use their examples.
 fn load_shop(path: &PathBuf) -> Result<Shop, String> {
     let text =
         std::fs::read_to_string(path).map_err(|e| format!("can't read {}: {e}", path.display()))?;
     let lookup = Lookup::new();
-    let filled = vars::fill(&text, |name| lookup.get(name))
+    let filled = vars::fill(&text, vars::Unset::Example, |name| lookup.get(name))
         .map_err(|problem| format!("{} needs fixing:\n{problem}", path.display()))?;
     Shop::from_toml(&filled.text)
         .map_err(|problem| format!("{} needs fixing:\n{problem}", path.display()))
