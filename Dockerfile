@@ -12,14 +12,17 @@
 #   orders       what also runs on the server: the orders service, emailing
 #                the orders sent with the order panel's Send by email
 #
-# On the server, deploy/deploy.sh builds and runs `site`, `prices` and
-# `orders` from a published release (see compose.yaml). Zed builds `dev` (see
+# For each release, GitHub builds `site`, `prices` and `orders` and pushes
+# them to Docker Hub, and the server runs them from there (see
+# .github/workflows/release.yml and compose.yaml). Zed builds `dev` (see
 # .devcontainer/devcontainer.json).
 # Requires BuildKit, which Docker uses by default.
 #
 # Nothing secret is needed to build, and .dockerignore keeps .env out of the
 # build, so no image ever contains your settings. The orders service's
-# Postmark token reaches only its running container (see compose.yaml).
+# Postmark token reaches only its running container (see compose.yaml), and
+# the shop details in .env (the SHOP_ settings) only the site's, when it
+# starts (deploy/details.sh).
 #
 # The base images are written out in full and pinned by digest, so a release
 # always builds from exactly the same ones. Dependabot keeps them up to date
@@ -199,14 +202,9 @@ WORKDIR /home/${USERNAME}
 
 # =============================================================================
 # Compiles the site. The cache mounts keep downloaded crates and compiled
-# dependencies between builds, so after editing shop.toml a rebuild on the
-# server takes seconds rather than minutes.
+# dependencies between builds, so after editing shop.toml a rebuild takes
+# seconds rather than minutes.
 FROM tools AS build
-
-# The shop details shop.toml reads from .env, passed in by compose.yaml (.env
-# itself is never copied into a build). build.rs picks them up from here.
-ARG SHOP_DISCORD=
-ARG SHOP_EMAIL=
 
 WORKDIR /app
 COPY . .
@@ -221,6 +219,9 @@ RUN --mount=type=cache,target=/usr/local/cargo/registry \
 FROM nginx/nginx-unprivileged:1.30.7-alpine-slim@sha256:8432c57ac86f178741af2b89948bd9087cb9df1c415bc1ab4d23735c4f0e3e61 AS site
 
 COPY deploy/nginx.conf /etc/nginx/conf.d/default.conf
+# Writes /details.json from the server's .env each time the container starts:
+# nginx's image runs what's in /docker-entrypoint.d before nginx.
+COPY --chmod=0755 deploy/details.sh /docker-entrypoint.d/40-details.sh
 COPY --from=build /app/dist /usr/share/nginx/html
 
 # =============================================================================
