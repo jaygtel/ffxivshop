@@ -1,6 +1,7 @@
 //! Small wrappers around the browser features the shop uses. Each one fails
 //! quietly, so the shop still works where storage or the clipboard is blocked.
 
+use std::task::Poll;
 use wasm_bindgen::{JsCast, JsValue, closure::Closure};
 
 /// The part of the address after `#`, e.g. "housing".
@@ -179,6 +180,35 @@ pub async fn fetch_text(address: &str, wait_ms: i32) -> Option<String> {
     within(&window, response.text().ok()?, wait_ms)
         .await?
         .as_string()
+}
+
+/// Waits for both, letting them run side by side, so two files load in the
+/// time of the slower one.
+pub async fn both<A: Future, B: Future>(first: A, second: B) -> (A::Output, B::Output) {
+    let (mut first, mut second) = (std::pin::pin!(first), std::pin::pin!(second));
+    let (mut first_out, mut second_out) = (None, None);
+    std::future::poll_fn(move |cx| {
+        if first_out.is_none()
+            && let Poll::Ready(out) = first.as_mut().poll(cx)
+        {
+            first_out = Some(out);
+        }
+        if second_out.is_none()
+            && let Poll::Ready(out) = second.as_mut().poll(cx)
+        {
+            second_out = Some(out);
+        }
+        match (first_out.take(), second_out.take()) {
+            (Some(a), Some(b)) => Poll::Ready((a, b)),
+            // Not both yet: keep whichever is done for next time.
+            (a, b) => {
+                first_out = a;
+                second_out = b;
+                Poll::Pending
+            }
+        }
+    })
+    .await
 }
 
 /// Sends `json` to the site's own server, and gives back the answer's status
@@ -416,4 +446,46 @@ pub fn prefers_reduced_motion() -> bool {
                 .flatten()
         })
         .is_some_and(|query| query.matches())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::both;
+    use std::pin::pin;
+    use std::task::{Context, Poll, Waker};
+
+    /// Ready on its second poll, like a file that takes a moment to load.
+    struct Later {
+        value: u8,
+        polled: bool,
+    }
+
+    impl Future for Later {
+        type Output = u8;
+        fn poll(mut self: std::pin::Pin<&mut Self>, _: &mut Context) -> Poll<u8> {
+            if self.polled {
+                Poll::Ready(self.value)
+            } else {
+                self.polled = true;
+                Poll::Pending
+            }
+        }
+    }
+
+    #[test]
+    fn both_waits_for_the_slower_one() {
+        let mut cx = Context::from_waker(Waker::noop());
+        let mut quick = pin!(both(async { 1 }, std::future::ready("two")));
+        assert_eq!(quick.as_mut().poll(&mut cx), Poll::Ready((1, "two")));
+
+        // std's ready() panics if it's polled again once done, so this also
+        // checks that a finished one is left alone.
+        let later = Later {
+            value: 7,
+            polled: false,
+        };
+        let mut slow = pin!(both(std::future::ready("one"), later));
+        assert_eq!(slow.as_mut().poll(&mut cx), Poll::Pending);
+        assert_eq!(slow.as_mut().poll(&mut cx), Poll::Ready(("one", 7)));
+    }
 }
