@@ -2,9 +2,10 @@
 # workflow) once the version in Cargo.toml has been raised (see Releases in
 # the wiki).
 #
-# It checks the version, builds the site, the prices service and the orders
-# service from exactly that commit, the same way as the Build check, and
-# pushes their images to Docker Hub, tagged with the version. Then it makes a
+# It checks the version, builds the site, the prices service, the orders
+# service and the tales service from exactly that commit, the same way as the
+# Build check, and pushes their images to Docker Hub, tagged with the
+# version. Then it makes a
 # draft release with its notes and one file: compose.yaml, with each image's
 # version and digest written in, which is all the server needs beside its
 # .env. Publishing the draft on the Releases page makes the release: GitHub
@@ -61,12 +62,13 @@ jobs:
     timeout-minutes: 45
     env:
       TAG: ${{ needs.version.outputs.tag }}
-      # The images' name, before -site, -prices and -orders.
+      # The images' name, before -site, -prices, -orders and -tales.
       IMAGES: ${{ vars.DOCKERHUB_USERNAME }}/aether-allure
     outputs:
       site: ${{ steps.site.outputs.digest }}
       prices: ${{ steps.prices.outputs.digest }}
       orders: ${{ steps.orders.outputs.digest }}
+      tales: ${{ steps.tales.outputs.digest }}
     steps:
       - name: Check the Docker Hub settings
         env:
@@ -86,7 +88,7 @@ jobs:
       - name: Set up Docker Buildx
         uses: docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069 # v4.4.1
 
-      # All three are built before anything is pushed, so a release's images
+      # All four are built before anything is pushed, so a release's images
       # reach Docker Hub together or not at all. The pushes below reuse these
       # builds.
       - name: Build the site
@@ -108,6 +110,13 @@ jobs:
         with:
           context: .
           target: orders
+          outputs: type=cacheonly
+
+      - name: Build the tales service
+        uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc # v7.4.0
+        with:
+          context: .
+          target: tales
           outputs: type=cacheonly
 
       - name: Sign in to Docker Hub
@@ -143,6 +152,15 @@ jobs:
           push: true
           tags: ${{ env.IMAGES }}-orders:${{ env.TAG }}
 
+      - name: Push the tales service
+        id: tales
+        uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc # v7.4.0
+        with:
+          context: .
+          target: tales
+          push: true
+          tags: ${{ env.IMAGES }}-tales:${{ env.TAG }}
+
   release:
     name: Draft the release
     needs: [version, images]
@@ -158,6 +176,7 @@ jobs:
       SITE: ${{ needs.images.outputs.site }}
       PRICES: ${{ needs.images.outputs.prices }}
       ORDERS: ${{ needs.images.outputs.orders }}
+      TALES: ${{ needs.images.outputs.tales }}
     steps:
       - name: Get the code
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -193,7 +212,7 @@ jobs:
             "docker compose up -d" \
             '```' \
             "" \
-            "The images are \`$IMAGES-site:$TAG\`, \`$IMAGES-prices:$TAG\` and \`$IMAGES-orders:$TAG\` on Docker Hub, pinned by digest in this release's \`compose.yaml\`."
+            "The images are \`$IMAGES-site:$TAG\`, \`$IMAGES-prices:$TAG\`, \`$IMAGES-orders:$TAG\` and \`$IMAGES-tales:$TAG\` on Docker Hub, pinned by digest in this release's \`compose.yaml\`."
           gh release create "$TAG" --repo "$GITHUB_REPOSITORY" --draft \
             --target "$GITHUB_SHA" --title "$TAG" --notes "$notes" --generate-notes \
             "${prerelease[@]}" dist/compose.yaml
