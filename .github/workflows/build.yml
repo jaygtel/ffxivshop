@@ -1,9 +1,8 @@
 # The build check: builds the site, the prices service, the orders service
 # and the tales service on GitHub for every pull request into main, the same
 # way the Release workflow builds them, so a change that doesn't build can't
-# reach main. The
-# "Protect main" ruleset only lets a pull request merge once this check,
-# "Build", has passed.
+# reach main. The "Protect main" ruleset only lets a pull request merge once
+# this check, "Build", has passed.
 #
 # It only builds. Nothing is pushed and nothing is deployed, and it needs no
 # secrets: only the Release workflow signs in to Docker Hub
