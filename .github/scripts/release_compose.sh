@@ -4,8 +4,8 @@
 # just pushed, by version and digest, in place of ${RELEASE…}, so the server
 # runs exactly what this release built. Run by the Release workflow
 # (.github/workflows/release.yml), which sets IMAGES (the images' name before
-# -site, -prices and -orders), TAG, and SITE, PRICES and ORDERS (their
-# digests).
+# -site, -prices, -orders and -tales), TAG, and SITE, PRICES, ORDERS and
+# TALES (their digests).
 set -euo pipefail
 
 fail() {
@@ -15,7 +15,7 @@ fail() {
 
 out="$1"
 cp compose.yaml "$out"
-for service in site prices orders; do
+for service in site prices orders tales; do
     digest_name="${service^^}"
     digest="${!digest_name:-}"
     [[ $digest =~ ^sha256:[0-9a-f]{64}$ ]] ||
