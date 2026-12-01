@@ -3,10 +3,12 @@
 # Aether & Allure
 
 The website for **Aether & Allure**, Sigrid Halvorsen's crafting shop in
-FINAL FANTASY XIV, at [aetherandallure.com](https://aetherandallure.com).
+FINAL FANTASY XIV, at [aetherandallure.com](https://aetherandallure.com), and
+for **Tales From Eorzea**, her journal of her journey through Evercold.
 It's written in Rust and compiled to WebAssembly with [Leptos](https://leptos.dev),
-built with [Trunk](https://trunkrs.dev), and runs in a Docker container on your
-own server. The code is kept on GitHub.
+built with [Trunk](https://trunkrs.dev), and runs in Docker containers on your
+own server. The tales are written in [Ghost](https://ghost.org), which runs
+beside it. The code is kept on GitHub.
 
 © 2026 Jason Telford. The code is released under the
 [BSD 3-Clause License](../LICENSE); the logos, artwork and branding are not (see
@@ -14,8 +16,8 @@ own server. The code is kept on GitHub.
 
 ## Documentation
 
-How to edit the shop, work on the site and run it on your server is in the
-[wiki][wiki].
+How to edit the shop, write tales, work on the site and run it on your server
+is in the [wiki][wiki].
 
 ### The shop
 
@@ -24,6 +26,10 @@ How to edit the shop, work on the site and run it on your server is in the
 - [Settings and secrets][]: `.env`, your Discord name and email, and secrets
 - [Item links and icons][]: Eorzea Database links, tooltips and icons
 - [Visitor orders][]: how a visitor's order is kept in their browser
+
+### Tales From Eorzea
+
+- [Tales][]: writing, previewing and publishing a tale in Ghost, spoilers and link previews
 
 ### Working on the site
 
@@ -36,7 +42,7 @@ How to edit the shop, work on the site and run it on your server is in the
 
 ### The server
 
-- [Hosting on your server][]: what the server needs, and the first deploy
+- [Hosting on your server][]: what the server needs, the first deploy, and Ghost
 - [Releases][]: making a release, and the images on Docker Hub that the server runs
 - [Updating the site][]: putting a new release live, and going back to an earlier one
 
@@ -45,7 +51,7 @@ How to edit the shop, work on the site and run it on your server is in the
 - [Site design][]: the look, fonts, logo, icons, hero and intro, the pages and the navigation
 - [Assets][]: where the site's files live, and where the build puts them
 - [Project layout][]: what each file and folder is for
-- [License and credits][]: which licence covers the code, the art and branding, the fonts and the game material
+- [License and credits][]: which licence covers the code, the art and branding, the tales, the fonts and the game material
 
 ## License and credits
 
@@ -62,6 +68,10 @@ only. [`NOTICE.md`](NOTICE.md) lists what falls under each of these:
 | Third-party fonts: Cinzel, Cormorant Garamond and Alegreya Sans | Their own SIL Open Font License 1.1 (see [`assets/fonts`](../assets/fonts)) |
 | Third-party game data and assets | Their respective terms |
 
+The tales on Tales From Eorzea are kept in Ghost, not in this repository, and
+all rights in them are reserved too (see
+[`NOTICE.md`](NOTICE.md#the-tales-all-rights-reserved)).
+
 FINAL FANTASY XIV © SQUARE ENIX CO., LTD. All Rights Reserved. FINAL FANTASY is a
 registered trademark of Square Enix Holdings Co., Ltd. This is an unofficial fan
 site and isn't affiliated with or endorsed by Square Enix. The game material is
@@ -75,6 +85,7 @@ used under Square Enix's FINAL FANTASY XIV Materials Usage Policy
 [Settings and secrets]: https://github.com/jaygtel/ffxivshop/wiki/Settings-and-secrets
 [Item links and icons]: https://github.com/jaygtel/ffxivshop/wiki/Item-links-and-icons
 [Visitor orders]: https://github.com/jaygtel/ffxivshop/wiki/Visitor-orders
+[Tales]: https://github.com/jaygtel/ffxivshop/wiki/Tales
 [Developing in the dev container]: https://github.com/jaygtel/ffxivshop/wiki/Developing-in-the-dev-container
 [Running it without the container]: https://github.com/jaygtel/ffxivshop/wiki/Running-it-without-the-container
 [Making changes]: https://github.com/jaygtel/ffxivshop/wiki/Making-changes
