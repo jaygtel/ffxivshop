@@ -1,0 +1,106 @@
+# Traefik dynamic configuration for cms.aetherandallure.com (file provider),
+# where Ghost, the editor behind Tales From Eorzea, runs.
+#
+# Copy this file into the folder your Traefik file provider watches, beside
+# aether-allure.yml:
+#   cp deploy/traefik/cms.yml /opt/docker/traefik/dynamic/
+# Traefik picks it up straight away, as it watches that folder.
+#
+# Ghost's own website stays hidden. Only the paths Ghost needs for writing and
+# previewing reach it:
+#   /ghost          the editor, where you write and publish, and Ghost's APIs
+#   /p/             previews of tales before you publish them
+#   /private/       the page that asks for Ghost's access code
+#   /public/        stylesheets and scripts for that page and for previews
+#   /assets/        stylesheets and scripts of Ghost's theme, for previews
+#   /content/images/, /content/media/ and /content/files/
+#                   what you upload, which the editor and previews show
+#
+# Previews and the theme's files stay behind the access code while Ghost's
+# Access setting is Private, with a code only you know. The editor enters the
+# code for you, so previews open straight from it.
+#
+# Everything else redirects to the site:
+#   - an address with one part, such as /the-first-tale/, goes to
+#     aetherandallure.com/tales/the-first-tale, so Ghost's links to a
+#     published tale open it on the site;
+#   - any other address goes to aetherandallure.com/tales.
+# The redirects are temporary (302), so browsers do not hold on to them if
+# these routes change.
+#
+# Search engines: every answer from cms.aetherandallure.com, redirects
+# included, carries X-Robots-Tag: noindex, nofollow, so none of it is indexed.
+# There is deliberately no robots.txt shutting them out, because a search
+# engine has to fetch a page to see that it must not index it.
+#
+# Ghost joins the traefik_proxy network (see deploy/ghost/compose.yaml) and
+# publishes no ports on the server, so Traefik reaches it by name through
+# Docker's DNS.
+#
+# HTTPS: both routers use the `websecure` entry point with `tls: {}`, so Traefik
+# serves the certificate it already has there (your Cloudflare Origin
+# certificate, which covers *.aetherandallure.com). There is no certResolver.
+# In Cloudflare, cms needs its own proxied DNS record.
+
+http:
+  routers:
+    # The paths above, which go to Ghost. `>-` joins the lines of the rule into
+    # one. Traefik tries longer rules first, so this router wins over
+    # aether-allure-cms-redirect for these paths.
+    aether-allure-cms:
+      rule: >-
+        Host(`cms.aetherandallure.com`) && (
+        Path(`/ghost`) || PathPrefix(`/ghost/`) ||
+        PathPrefix(`/p/`) || PathPrefix(`/private/`) ||
+        PathPrefix(`/public/`) || PathPrefix(`/assets/`) ||
+        PathPrefix(`/content/images/`) || PathPrefix(`/content/media/`) ||
+        PathPrefix(`/content/files/`))
+      entryPoints:
+        - websecure
+      middlewares:
+        - aether-allure-cms-noindex
+      service: aether-allure-ghost
+      tls: {}
+
+    # Everything else on cms.aetherandallure.com redirects to the site.
+    aether-allure-cms-redirect:
+      rule: "Host(`cms.aetherandallure.com`)"
+      entryPoints:
+        - websecure
+      middlewares:
+        - aether-allure-cms-noindex
+        - aether-allure-cms-to-tale
+        - aether-allure-cms-to-tales
+      # Never reached, because one of the two redirects always answers.
+      service: noop@internal
+      tls: {}
+
+  middlewares:
+    aether-allure-cms-noindex:
+      headers:
+        customResponseHeaders:
+          X-Robots-Tag: "noindex, nofollow"
+
+    # /the-first-tale or /the-first-tale/ goes to
+    # aetherandallure.com/tales/the-first-tale, dropping any query string.
+    # Ghost makes its slugs from lowercase letters, digits, hyphens and
+    # underscores.
+    aether-allure-cms-to-tale:
+      redirectRegex:
+        regex: '^https?://[^/]+/([a-z0-9_-]+)/?(?:\?.*)?$'
+        replacement: 'https://aetherandallure.com/tales/${1}'
+        permanent: false
+
+    # Any other address goes to aetherandallure.com/tales.
+    aether-allure-cms-to-tales:
+      redirectRegex:
+        regex: '^.*$'
+        replacement: 'https://aetherandallure.com/tales'
+        permanent: false
+
+  services:
+    aether-allure-ghost:
+      loadBalancer:
+        servers:
+          # Ghost's container on the traefik_proxy network.
+          - url: "http://aether-allure-ghost:2368"

@@ -100,3 +100,37 @@ updates:
       default-days: 7
     labels: ["area: tooling"]
     assignees: ["jaygtel"]
+
+  # Ghost and MySQL in deploy/ghost/compose.yaml, the editor behind Tales From
+  # Eorzea and its database. Each is pinned by digest: new versions, and new
+  # digests for the same version when an image is rebuilt with fixes. Both
+  # come in one pull request.
+  #
+  # Ghost is not part of the shop's releases. Merging changes nothing on the
+  # server until you back up, fetch the file again and pull, as
+  # deploy/ghost/compose.yaml says.
+  - package-ecosystem: docker-compose
+    directory: /deploy/ghost
+    schedule:
+      interval: weekly
+      day: monday
+      time: "06:00"
+      timezone: Europe/London
+    groups:
+      ghost:
+        patterns: ["*"]
+    # Offered three days after they are pushed, like the Dockerfile's images.
+    cooldown:
+      default-days: 3
+    ignore:
+      # MySQL stays on 8.4, its long-term support release, because Ghost only
+      # supports MySQL 8.
+      - dependency-name: mysql
+        versions: [">= 8.5"]
+      # A new major version of Ghost can change what the tales service relies
+      # on, so moving to Ghost 7 is planned work, not a Monday merge. Ghost's
+      # admin shows Ghost's own release and security notices.
+      - dependency-name: ghost
+        versions: [">= 7"]
+    labels: ["area: tooling"]
+    assignees: ["jaygtel"]
