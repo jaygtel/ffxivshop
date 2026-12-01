@@ -1,6 +1,7 @@
 //! The site's pages, each at its own address: the homepage (the hero) at /,
-//! the shop at /shop, and the contact page at /contact. src/app.rs shows the
-//! page for the address, and the navigation at the top
+//! the shop at /shop, Tales From Eorzea at /tales (with each tale beneath
+//! it, at /tales/<slug>), and the contact page at /contact. src/app.rs shows
+//! the page for the address, and the navigation at the top
 //! (components/site_nav.rs) links to each one.
 //!
 //! The server answers each page's address with the same index.html, then the
@@ -11,20 +12,29 @@
 mod contact;
 mod home;
 mod shop;
+mod tales;
 
 pub use contact::{ContactPage, MessageDraft};
 pub use home::HomePage;
 pub use shop::ShopPage;
+pub use tales::{TalePage, TalesKept, TalesPage};
 
 /// The homepage's address.
 pub const HOME: &str = "/";
 /// The shop page's address.
 pub const SHOP: &str = "/shop";
+/// The Tales page's address. Each tale has its own page beneath it.
+pub const TALES: &str = crate::tales::ADDRESS;
 /// The contact page's address.
 pub const CONTACT: &str = "/contact";
 
 /// Every page's name and address, in the order the navigation lists them.
-pub const PAGES: [(&str, &str); 3] = [("Home", HOME), ("Shop", SHOP), ("Contact", CONTACT)];
+pub const PAGES: [(&str, &str); 4] = [
+    ("Home", HOME),
+    ("Shop", SHOP),
+    ("Tales", TALES),
+    ("Contact", CONTACT),
+];
 
 /// The page's own address for `path`: the homepage's for its file name,
 /// /index.html (which the site sends on to /), and `path` otherwise.
@@ -41,10 +51,15 @@ pub fn name(path: &str) -> Option<&'static str> {
 }
 
 /// The browser tab's title on the page at `path`: just the shop's name on
-/// the homepage, with the page's name before it on the others.
+/// the homepage, with the page's name before it on the others, and the
+/// journal's whole name on the Tales page. (Each tale's page sets its own:
+/// see src/pages/tales.rs.)
 pub fn title(path: &str, shop_name: &str) -> String {
     if path == HOME {
         return shop_name.to_string();
+    }
+    if path == TALES {
+        return crate::tales::list_title(shop_name);
     }
     let page = name(path).unwrap_or("Page not found");
     format!("{page} – {shop_name}")
@@ -52,7 +67,7 @@ pub fn title(path: &str, shop_name: &str) -> String {
 
 #[cfg(test)]
 mod tests {
-    use super::{CONTACT, HOME, PAGES, SHOP, name, page_address, title};
+    use super::{CONTACT, HOME, PAGES, SHOP, TALES, name, page_address, title};
 
     /// The server's settings, which must answer every page's address.
     const NGINX: &str = include_str!("../../deploy/nginx.conf");
@@ -80,11 +95,17 @@ mod tests {
             "Contact – Aether & Allure"
         );
         assert_eq!(
+            title(TALES, "Aether & Allure"),
+            "Tales From Eorzea – Aether & Allure"
+        );
+        assert_eq!(
             title("/nowhere", "Aether & Allure"),
             "Page not found – Aether & Allure"
         );
         assert_eq!(name(SHOP), Some("Shop"));
         assert_eq!(name(CONTACT), Some("Contact"));
+        assert_eq!(name(TALES), Some("Tales"));
+        assert_eq!(name("/tales/day-one"), None);
         assert_eq!(name("/shop/"), None);
     }
 
@@ -94,6 +115,7 @@ mod tests {
         assert_eq!(page_address(HOME), HOME);
         assert_eq!(page_address(SHOP), SHOP);
         assert_eq!(page_address(CONTACT), CONTACT);
+        assert_eq!(page_address(TALES), TALES);
         assert_eq!(page_address("/nowhere"), "/nowhere");
     }
 }
