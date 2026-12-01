@@ -22,7 +22,8 @@ Everything in this repository is under the BSD 3-Clause License in
   Cargo files;
 - the JavaScript and development tools:
   [`assets/js/intro.js`](../assets/js/intro.js), shop-tools in [`tools/`](../tools),
-  the orders service in [`orders/`](../orders),
+  the orders service in [`orders/`](../orders), the tales service in
+  [`tales/`](../tales),
   the [`Dockerfile`](../Dockerfile), [`compose.yaml`](../compose.yaml),
   [`deploy/`](../deploy), the build check in [`.github/`](../.github), the git hook
   in [`.githooks/`](../.githooks), and the dev container and editor settings in
@@ -42,6 +43,8 @@ Jason Telford's written permission:
 - the hero picture, [`assets/img/hero.svg`](../assets/img/hero.svg), and the link
   preview image, [`assets/img/og-card.png`](../assets/img/og-card.png), which is
   also the README's banner;
+- the Tales card, [`assets/img/tales-card.png`](../assets/img/tales-card.png),
+  the link preview image for Tales From Eorzea;
 - the emblem, corner pieces and divider drawn inline in
   [`src/components/hero.rs`](../src/components/hero.rs) (`EMBLEM`, `CORNERS` and
   `DIVIDER`), and the window corner pieces drawn in
@@ -56,9 +59,21 @@ The code that draws or loads them stays under the BSD licence. If you reuse
 it, put your own name, logo and artwork in their place, and don't present your
 site as Aether & Allure.
 
-The lettering in `hero.svg`, `og-card.png` and the intro is drawn from Cinzel
-and Cormorant Garamond. The fonts' licence covers the fonts, not the artwork
-drawn with them.
+The lettering in `hero.svg`, `og-card.png`, `tales-card.png` and the intro is
+drawn from Cinzel and Cormorant Garamond. The fonts' licence covers the fonts,
+not the artwork drawn with them.
+
+## The tales: all rights reserved
+
+© Jason Telford. All rights reserved. The tales on Tales From Eorzea, and
+Sigrid Halvorsen's profile shown with them, are written and kept in Ghost, not
+in this repository. The BSD 3-Clause License does not cover them, and they may
+not be copied, changed or reused without Jason Telford's written permission.
+Screenshots of the game in them are Square Enix's: see
+[below](#final-fantasy-xiv-game-data-and-assets-their-respective-terms).
+
+The tales service in [`tales/`](../tales) only reads the published tales from
+Ghost and passes them on. Its code stays under the BSD licence.
 
 ## Fonts: SIL Open Font License
 
@@ -85,6 +100,8 @@ Telford's copyright covers:
 - the names of the crafting and gathering jobs, and other game terms;
 - the item icons, which visitors' browsers load from
   [XIVAPI](https://v2.xivapi.com) and which aren't kept in this repository;
+- screenshots of the game in the tales, which the tales service passes on from
+  Ghost and which aren't kept in this repository either;
 - the [Eorzea Database](https://eu.finalfantasyxiv.com/lodestone/playguide/db/)
   that item names link to, and its tooltips, which load from Square Enix's
   own servers.
@@ -118,4 +135,6 @@ the recipes in FFXIV Teamcraft's game data.
 
 The Rust crates listed in [`Cargo.lock`](../Cargo.lock), and the tools that build
 and serve the site (such as Trunk, wasm-bindgen, Binaryen and nginx, set in the
-`Dockerfile`), keep their own licences.
+`Dockerfile`), keep their own licences. So do Ghost, where the tales are
+written, and the MySQL database it keeps them in, both set in
+[`deploy/ghost/compose.yaml`](../deploy/ghost/compose.yaml).
