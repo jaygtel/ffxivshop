@@ -8,7 +8,7 @@
 # Traefik is: the shop's releases never build or run it. On the server it has
 # its own folder, with its own .env beside it (see .env.example here):
 #
-#   mkdir -p /opt/docker/ghost && cd /opt/docker/ghost
+#   mkdir -p /opt/docker/tales && cd /opt/docker/tales
 #   curl -fsSLO https://raw.githubusercontent.com/jaygtel/ffxivshop/main/deploy/ghost/compose.yaml
 #   curl -fsSL -o .env https://raw.githubusercontent.com/jaygtel/ffxivshop/main/deploy/ghost/.env.example
 #   chmod 600 .env
@@ -51,9 +51,9 @@ services:
       database__connection__password: ${GHOST_DB_PASSWORD:?set it in .env (see .env.example)}
       database__connection__database: ghost
       # Sign-in codes, password resets and invitations, sent through
-      # Postmark's SMTP server with the SMTP token from your Tales CMS server
-      # in Postmark. The connection must be encrypted (requireTLS). The From
-      # address stays in .env, like the shop's other addresses.
+      # Postmark's SMTP server, signed in with your Tales CMS server's Server
+      # Token. The connection must be encrypted (requireTLS). The From address
+      # stays in .env, like the shop's other addresses.
       mail__transport: SMTP
       mail__from: ${GHOST_MAIL_FROM:?set it in .env (see .env.example)}
       mail__options__host: smtp.postmarkapp.com
