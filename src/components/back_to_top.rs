@@ -1,7 +1,7 @@
-//! A button in the bottom-right corner of the shop page that goes back to the
-//! top. It never shows on the first screen of the page, the height of the
-//! window (where the hero used to be, before the shop had a page of its own).
-//! After that:
+//! A button in the bottom-right corner of the shop page, and of each tale's
+//! page, that goes back to the top. It never shows on the first screen of
+//! the page, the height of the window (where the hero used to be, before the
+//! shop had a page of its own). After that:
 //!
 //! - where the margin beside the page content has room for it (wide windows),
 //!   it shows as soon as the first screen has scrolled away;
@@ -23,8 +23,10 @@ const CLEARANCE: f64 = 16.0;
 /// How close to the very bottom counts as scrolled all the way down, in pixels.
 const BOTTOM_SLACK: f64 = 2.0;
 
+/// `content`: the page's content, which the button keeps clear of: the
+/// shop's wares and order (.market) unless another is given.
 #[component]
-pub fn BackToTop() -> impl IntoView {
+pub fn BackToTop(#[prop(default = ".market")] content: &'static str) -> impl IntoView {
     let button = NodeRef::<leptos::html::Button>::new();
     let shown = RwSignal::new(false);
 
@@ -35,8 +37,8 @@ pub fn BackToTop() -> impl IntoView {
         // "Past" means none of the first screen is left on screen.
         let past_first_screen = browser::past_first_screen();
         // The button keeps its place while hidden, so its left edge shows how
-        // much room the corner has beside the page content (the shop's width).
-        let room = browser::rect(".market").is_some_and(|content| {
+        // much room the corner has beside the page content.
+        let room = browser::rect(content).is_some_and(|content| {
             button.get_bounding_client_rect().left() - CLEARANCE >= content.right()
         });
         let show = past_first_screen && (room || browser::at_bottom(BOTTOM_SLACK));
