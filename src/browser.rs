@@ -182,6 +182,21 @@ pub async fn fetch_text(address: &str, wait_ms: i32) -> Option<String> {
         .as_string()
 }
 
+/// Reads an answer from the site's own server: its status and text. None if
+/// it couldn't be read, such as when the visitor is offline, or no answer
+/// came within `wait_ms`.
+pub async fn get_text(address: &str, wait_ms: i32) -> Option<(u16, String)> {
+    let window = web_sys::window()?;
+    let response = within(&window, window.fetch_with_str(address), wait_ms).await?;
+    let response: web_sys::Response = response.dyn_into().ok()?;
+    let status = response.status();
+    let text = within(&window, response.text().ok()?, wait_ms)
+        .await?
+        .as_string()
+        .unwrap_or_default();
+    Some((status, text))
+}
+
 /// Waits for both, letting them run side by side, so two files load in the
 /// time of the slower one.
 pub async fn both<A: Future, B: Future>(first: A, second: B) -> (A::Output, B::Output) {
