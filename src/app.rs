@@ -3,8 +3,11 @@ use crate::components::{AetherSky, MenuOpen, SiteNav};
 use crate::details::{self, Details};
 use crate::model::Shop;
 use crate::order::Order;
-use crate::pages::{self, ContactPage, HomePage, MessageDraft, ShopPage};
+use crate::pages::{
+    self, ContactPage, HomePage, MessageDraft, ShopPage, TalePage, TalesKept, TalesPage,
+};
 use crate::prices::{self, Prices};
+use crate::tales;
 use leptos::prelude::*;
 use leptos_router::components::{Redirect, Route, Router, Routes};
 use leptos_router::hooks::use_location;
@@ -41,10 +44,11 @@ pub fn App(prices: Option<Prices>, details: Option<Details>) -> impl IntoView {
 /// the page and updates the address, and Back and Forward work as usual.
 #[component]
 fn Site(shop: &'static Shop) -> impl IntoView {
-    // The order lasts the whole visit, whichever page is showing, and so does
-    // a message being written on the contact page.
+    // The order lasts the whole visit, whichever page is showing, and so do
+    // a message being written on the contact page and the tales' cards.
     let order = Order::new(shop);
     let draft = MessageDraft::new();
+    let tales_kept = TalesKept::new();
     let menu_open = RwSignal::new(false);
     provide_context(MenuOpen(menu_open));
     // While the menu is open, the page behind it doesn't scroll (main.css).
@@ -80,6 +84,11 @@ fn Site(shop: &'static Shop) -> impl IntoView {
                     // site once opened: see src/pages/shop.rs.
                     <Route path=path!("/shop") view=|| () />
                     <Route
+                        path=path!("/tales")
+                        view=move || view! { <TalesPage shop kept=tales_kept /> }
+                    />
+                    <Route path=path!("/tales/:slug") view=move || view! { <TalePage shop /> } />
+                    <Route
                         path=path!("/contact")
                         view=move || view! { <ContactPage shop draft /> }
                     />
@@ -103,10 +112,11 @@ fn NavBar(shop: &'static Shop) -> impl IntoView {
 }
 
 /// Keeps the browser tab's title and the page's canonical address in step
-/// with the page showing. After a move to another page, it also closes the
-/// menu and moves keyboard focus: back on the homepage to Order Now (the
-/// hero shows finished, as its opening only plays when the site is opened
-/// there), and elsewhere to the top, as opening a page does.
+/// with the page showing. (Each tale's page sets its own, once the tale has
+/// come: see src/pages/tales.rs.) After a move to another page, it also
+/// closes the menu and moves keyboard focus: back on the homepage to Order
+/// Now (the hero shows finished, as its opening only plays when the site is
+/// opened there), and elsewhere to the top, as opening a page does.
 #[component]
 fn PageChanges(shop: &'static Shop) -> impl IntoView {
     let location = use_location();
@@ -116,15 +126,17 @@ fn PageChanges(shop: &'static Shop) -> impl IntoView {
         if menu_open.get_untracked() {
             menu_open.set(false);
         }
-        browser::set_title(&pages::title(&path, &shop.shop.name));
-        // Search engines learn each page's own address from this.
-        let canonical = shop
-            .site
-            .address
-            .as_deref()
-            .filter(|_| pages::name(&path).is_some())
-            .map(|address| format!("{}{path}", address.trim_end_matches('/')));
-        browser::set_canonical(canonical.as_deref());
+        if tales::slug_at(&path).is_none() {
+            browser::set_title(&pages::title(&path, &shop.shop.name));
+            // Search engines learn each page's own address from this.
+            let canonical = shop
+                .site
+                .address
+                .as_deref()
+                .filter(|_| pages::name(&path).is_some())
+                .map(|address| format!("{}{path}", address.trim_end_matches('/')));
+            browser::set_canonical(canonical.as_deref());
+        }
         if before.is_some_and(|before| before != path) {
             let home = path == pages::HOME;
             // Once the new page is on screen.

@@ -1,7 +1,8 @@
 # Runs the site on your server, behind your Traefik, the prices service that
-# keeps its market prices up to date, and the orders service that emails the
+# keeps its market prices up to date, the orders service that emails the
 # orders sent with the order panel's Send by email, and the messages sent with
-# the contact page's form.
+# the contact page's form, and the tales service that reads Tales From Eorzea
+# from Ghost for the Tales pages.
 #
 # The images come from Docker Hub, where the Release workflow puts them
 # (.github/workflows/release.yml). Each release has a copy of this file with
@@ -19,8 +20,8 @@
 # No ports are published on the server. The site joins the existing
 # traefik_proxy network, where Traefik reaches it by name through Docker's
 # DNS: http://aether-allure-site:8080. It also joins this project's own
-# network, where it passes orders and messages on to the orders service,
-# which nothing else can reach.
+# network, where it passes orders and messages on to the orders service, and
+# the Tales pages to the tales service, which nothing else can reach.
 
 name: aether-allure
 
@@ -43,7 +44,7 @@ services:
       SHOP_STATUS_NOTE: ${SHOP_STATUS_NOTE:-}
     networks:
       - traefik_proxy
-      # Where nginx finds the orders service (deploy/nginx.conf).
+      # Where nginx finds the orders and tales services (deploy/nginx.conf).
       - default
     # prices.json from the prices service, which nginx serves (read-only).
     volumes:
@@ -144,13 +145,55 @@ services:
         max-size: "10m"
         max-file: "3"
 
+  # Reads Tales From Eorzea from Ghost, which runs in its own folder on the
+  # server (see deploy/ghost/compose.yaml), and gives the site its Tales
+  # pages: the cards and tales they show, their pictures, and each page with
+  # its own link-preview tags. The site's nginx passes it everything under
+  # /tales and /api/tales. Until GHOST_CONTENT_API_KEY is set in .env (see
+  # .env.example), the Tales pages say the tales cannot be loaded. See what
+  # it did: docker compose logs tales
+  tales:
+    image: jgtel/aether-allure-tales:${RELEASE:?download compose.yaml from a release}
+    container_name: aether-allure-tales
+    restart: unless-stopped
+    # Passes on the stop signal, so it stops straight away.
+    init: true
+    environment:
+      # Ghost's Content API key. Only this container is given it.
+      GHOST_CONTENT_API_KEY: ${GHOST_CONTENT_API_KEY:-}
+      GHOST_URL: ${GHOST_URL:-http://aether-allure-ghost:2368}
+    networks:
+      # Where the site reaches it (deploy/nginx.conf).
+      - default
+      # Where it reaches Ghost, by its container's name. Traefik has no route
+      # to it, so nothing reaches it from outside.
+      - traefik_proxy
+    read_only: true
+    tmpfs:
+      - /tmp
+    cap_drop:
+      - ALL
+    security_opt:
+      - no-new-privileges:true
+    healthcheck:
+      test: ["CMD", "shop-tales", "--check", "--listen", "0.0.0.0:8080"]
+      interval: 30s
+      timeout: 5s
+      retries: 3
+      start_period: 10s
+    logging:
+      driver: json-file
+      options:
+        max-size: "10m"
+        max-file: "3"
+
 networks:
   # Traefik's existing network. Compose joins it but never creates or removes it.
   traefik_proxy:
     name: traefik_proxy
     external: true
   # This project's own network (aether-allure_default), which Compose makes:
-  # the site, the prices service and the orders service.
+  # the site, the prices service, the orders service and the tales service.
   default: {}
 
 volumes:

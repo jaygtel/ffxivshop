@@ -1,8 +1,8 @@
-# The build check: builds the site, the prices service and the orders service
-# on GitHub for every pull request into main, the same way the Release
-# workflow builds them, so a change that doesn't build can't reach main. The
-# "Protect main" ruleset only lets a pull request merge once this check,
-# "Build", has passed.
+# The build check: builds the site, the prices service, the orders service
+# and the tales service on GitHub for every pull request into main, the same
+# way the Release workflow builds them, so a change that doesn't build can't
+# reach main. The "Protect main" ruleset only lets a pull request merge once
+# this check, "Build", has passed.
 #
 # It only builds. Nothing is pushed and nothing is deployed, and it needs no
 # secrets: only the Release workflow signs in to Docker Hub
@@ -67,4 +67,14 @@ jobs:
         with:
           context: .
           target: orders
+          outputs: type=cacheonly
+
+      # And the "tales" stage: the service that reads Tales From Eorzea from
+      # Ghost for the Tales pages, with the site's index.html from the same
+      # build. It needs no settings to build either.
+      - name: Build the tales service
+        uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc # v7.4.0
+        with:
+          context: .
+          target: tales
           outputs: type=cacheonly

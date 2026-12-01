@@ -12,8 +12,8 @@ publish = false
 
 [dependencies]
 leptos = { version = "0.8", features = ["csr"] }
-# The pages' addresses (/, /shop and /contact), and moving between them
-# without reloading the site.
+# The pages' addresses (/, /shop, /tales and /contact), and moving between
+# them without reloading the site.
 leptos_router = "0.8"
 serde = { version = "1", features = ["derive"] }
 # Reads prices.json, the market prices the server writes (src/prices.rs).
@@ -58,12 +58,12 @@ serde_json = "1"
 toml = { version = "1", default-features = false, features = ["std", "parse", "serde"] }
 
 [workspace]
-members = ["tools", "orders"]
+members = ["tools", "orders", "tales"]
 
-# One version for the site, shop-tools and the orders service: the version of
-# each release. Raise it in a pull request before making a release (see
-# Releases in the wiki), and run `cargo update --workspace` so Cargo.lock
-# matches.
+# One version for the site, shop-tools, the orders service and the tales
+# service: the version of each release. Raise it in a pull request before
+# making a release (see Releases in the wiki), and run `cargo update
+# --workspace` so Cargo.lock matches.
 [workspace.package]
 version = "0.3.0"
 
