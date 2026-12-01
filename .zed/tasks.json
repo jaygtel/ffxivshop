@@ -70,6 +70,19 @@
     "save": "all"
   },
   {
+    "label": "tales service",
+    // Runs the tales service, so the Tales pages work in trunk serve. It
+    // reads the tales from Ghost through cms.aetherandallure.com, with the
+    // Content API key from .env (GHOST_CONTENT_API_KEY: see .env.example).
+    // Stop it with ctrl-c.
+    "command": "cargo run -q -p shop-tales",
+    "env": { "GHOST_URL": "https://cms.aetherandallure.com" },
+    "use_new_terminal": false,
+    "allow_concurrent_runs": false,
+    "reveal": "always",
+    "save": "all"
+  },
+  {
     "label": "shop-tools: find selected item",
     // Select an item name in the editor, then run this.
     "command": "cargo",
