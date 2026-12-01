@@ -1,10 +1,10 @@
 [build]
 target = "index.html"
 dist = "dist"
-# Relative links to the site's files, so it works on any domain. Its pages
-# have their own addresses (/, /shop and /contact), so it's served from the
-# top of the domain, not from a folder.
-public_url = "./"
+# The site's files are linked from the top of the domain (/assets/…), so
+# they load from every page, a tale's page at /tales/<slug> included. The
+# links have no domain in them, so it still works on any domain.
+public_url = "/"
 
 [serve]
 port = 8080
@@ -27,3 +27,14 @@ backend = "http://127.0.0.1:8081/api/order"
 
 [[proxy]]
 backend = "http://127.0.0.1:8081/api/contact"
+
+# It passes the Tales pages' cards, tales and pictures on to the tales
+# service too, which reads them from Ghost through cms.aetherandallure.com.
+# Start it with the "tales service" task; without it, the Tales pages say
+# the tales cannot be loaded. (trunk serve answers the Tales pages
+# themselves, without their link-preview tags.)
+[[proxy]]
+backend = "http://127.0.0.1:8082/api/tales"
+
+[[proxy]]
+backend = "http://127.0.0.1:8082/tales/images"
