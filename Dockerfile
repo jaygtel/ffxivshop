@@ -11,18 +11,21 @@
 #   shop-orders  compiles the orders service
 #   orders       what also runs on the server: the orders service, emailing
 #                the orders sent with the order panel's Send by email
+#   shop-tales   compiles the tales service
+#   tales        what also runs on the server: the tales service, reading
+#                Tales From Eorzea from Ghost for the site's Tales pages
 #
-# For each release, GitHub builds `site`, `prices` and `orders` and pushes
-# them to Docker Hub, and the server runs them from there (see
+# For each release, GitHub builds `site`, `prices`, `orders` and `tales` and
+# pushes them to Docker Hub, and the server runs them from there (see
 # .github/workflows/release.yml and compose.yaml). Zed builds `dev` (see
 # .devcontainer/devcontainer.json).
 # Requires BuildKit, which Docker uses by default.
 #
 # Nothing secret is needed to build, and .dockerignore keeps .env out of the
 # build, so no image ever contains your settings. The orders service's
-# Postmark token reaches only its running container (see compose.yaml), and
-# the shop details in .env (the SHOP_ settings) only the site's, when it
-# starts (deploy/details.sh).
+# Postmark token reaches only its running container (see compose.yaml), as
+# does the tales service's Ghost key, and the shop details in .env (the SHOP_
+# settings) only the site's, when it starts (deploy/details.sh).
 #
 # The base images are written out in full and pinned by digest, so a release
 # always builds from exactly the same ones. Dependabot keeps them up to date
@@ -30,8 +33,9 @@
 # in rust-toolchain.toml, which the Rust image should match so Rust isn't
 # downloaded twice. Debian and Alpine security fixes arrive the same way, as
 # new digests. The Debian release (trixie) is the same under Rust and under
-# the prices and orders images, so shop-tools runs where it was built. It must
-# be trixie or newer: Trunk's prebuilt binary needs glibc 2.39 or newer.
+# the prices, orders and tales images, so shop-tools runs where it was built.
+# It must be trixie or newer: Trunk's prebuilt binary needs glibc 2.39 or
+# newer.
 
 # =============================================================================
 # Reads the wasm-bindgen version from Cargo.lock in a stage of its own, so
@@ -297,3 +301,39 @@ COPY shop.toml /app/shop.toml
 USER orders
 ENTRYPOINT ["shop-orders"]
 CMD ["--listen", "0.0.0.0:8080", "--prices", "/srv/prices/prices.json", "/app/shop.toml"]
+
+# =============================================================================
+# Compiles the tales service, with the same caches as `build`.
+FROM tools AS shop-tales
+
+WORKDIR /app
+COPY . .
+RUN --mount=type=cache,target=/usr/local/cargo/registry \
+    --mount=type=cache,target=/app/target \
+    cargo build --release --locked -p shop-tales \
+    && cp target/release/shop-tales /usr/local/bin/shop-tales
+
+# =============================================================================
+# What also runs on the server: the tales service. It reads Tales From
+# Eorzea from Ghost (see deploy/ghost/compose.yaml) and gives the site its
+# Tales pages, which the site's nginx passes on to it (see deploy/nginx.conf):
+# the cards and tales the pages show, their pictures, and each page itself,
+# with its own link-preview tags. It makes the pages from the site's
+# index.html, which comes from the `build` stage, the same build as the site
+# image's, so their script and stylesheet names always match. Its settings
+# come from .env through compose.yaml. It runs as an unprivileged user and
+# only reaches out to Ghost, inside Docker. It needs no CA certificates from
+# Debian: it carries its own.
+FROM debian:trixie-slim@sha256:8aa5a7bf5a1955bddbe7d74fcdd0b91ab30e74362a8b73af672b0481b35b44a0 AS tales
+
+RUN set -eux; \
+    groupadd --system --gid 10003 tales; \
+    useradd --system --uid 10003 --gid tales --no-create-home --shell /usr/sbin/nologin tales
+
+COPY --from=shop-tales /usr/local/bin/shop-tales /usr/local/bin/shop-tales
+COPY --from=build /app/dist/index.html /app/index.html
+COPY shop.toml /app/shop.toml
+
+USER tales
+ENTRYPOINT ["shop-tales"]
+CMD ["--listen", "0.0.0.0:8080", "--page", "/app/index.html", "/app/shop.toml"]
