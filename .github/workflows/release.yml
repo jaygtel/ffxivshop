@@ -4,13 +4,12 @@
 #
 # It checks the version, builds the site, the prices service, the orders
 # service and the tales service from exactly that commit, the same way as the
-# Build check, and pushes their images to Docker Hub, tagged with the
-# version. Then it makes a
-# draft release with its notes and one file: compose.yaml, with each image's
-# version and digest written in, which is all the server needs beside its
-# .env. Publishing the draft on the Releases page makes the release: GitHub
-# creates its tag then, and from that moment the release, its tag and its
-# compose.yaml can't change.
+# Build check, and pushes their images to Docker Hub, tagged with the version.
+# Then it makes a draft release with its notes and one file: compose.yaml,
+# with each image's version and digest written in, which is all the server
+# needs beside its .env. Publishing the draft on the Releases page makes the
+# release: GitHub creates its tag then, and from that moment the release, its
+# tag and its compose.yaml can't change.
 #
 # Versions with a hyphen, like 1.2.0-rc.1, become pre-releases.
 #
