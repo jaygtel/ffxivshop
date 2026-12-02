@@ -2521,6 +2521,43 @@ code.ch-value {
   font-size: var(--step--1);
 }
 
+/* From 961px wide, where the full bar takes over from the menu, a tale's
+   title and byline sit in the middle, over the text. The title's diamond
+   moves into the title, hanging just before its first word, the same
+   distance away as before, so it stays beside the words however many lines
+   they take, and the words themselves sit in the middle. Narrower, both keep
+   to the left, as in every other window. */
+@media (min-width: 961px) {
+  .tale-window .window-title {
+    justify-content: center;
+  }
+
+  .tale-window .window-title::before {
+    display: none;
+  }
+
+  .tale-window .window-title h1,
+  .tale-byline {
+    text-align: center;
+  }
+
+  .tale-window .window-title h1::before {
+    content: "";
+    display: inline-block;
+    position: relative;
+    top: calc(0.625em - 5px);
+    width: 10px;
+    height: 10px;
+    margin: 0 12px 0 -22px;
+    padding: 2px;
+    border: 1px solid var(--gold-hi);
+    background: var(--aether) content-box;
+    vertical-align: top;
+    transform: rotate(45deg);
+    box-shadow: 0 0 10px rgba(127, 216, 255, 0.45);
+  }
+}
+
 .spoiler-note {
   display: grid;
   justify-items: center;
