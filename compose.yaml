@@ -38,6 +38,10 @@ services:
     environment:
       SHOP_DISCORD: ${SHOP_DISCORD:-}
       SHOP_EMAIL: ${SHOP_EMAIL:-}
+      # The footer's links to your Discord, X and Lodestone profiles.
+      SHOP_DISCORD_PROFILE: ${SHOP_DISCORD_PROFILE:-}
+      SHOP_X_PROFILE: ${SHOP_X_PROFILE:-}
+      SHOP_LODESTONE_PROFILE: ${SHOP_LODESTONE_PROFILE:-}
       # Whether the shop takes orders (open, busy or closed), and the note
       # beside it. Change them in .env, then run docker compose up -d.
       SHOP_STATUS: ${SHOP_STATUS:-}
