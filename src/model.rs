@@ -61,6 +61,8 @@ pub struct Shop {
     pub location: Location,
     pub contact: Contact,
     #[serde(default)]
+    pub social: Social,
+    #[serde(default)]
     pub prices: Option<Prices>,
     #[serde(default, rename = "category")]
     pub categories: Vec<Category>,
@@ -184,6 +186,50 @@ pub struct Contact {
 pub struct Link {
     pub label: String,
     pub url: String,
+}
+
+/// Your profiles elsewhere, shown as icons in every page's footer, beside
+/// your email from [contact]. They come from .env (see shop.toml), so they
+/// aren't checked when the site is built: the footer leaves out any that
+/// isn't a web address.
+#[derive(Debug, Clone, Default, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct Social {
+    /// Your Discord profile, such as https://discord.com/users/…
+    #[serde(default)]
+    pub discord: Option<String>,
+    /// Your X profile, such as https://x.com/…
+    #[serde(default)]
+    pub x: Option<String>,
+    /// Your character's page on the Lodestone.
+    #[serde(default)]
+    pub lodestone: Option<String>,
+}
+
+impl Social {
+    /// Each profile that's set to a web address, by the name of the site it's
+    /// on, in the order the footer shows them.
+    pub fn profiles(&self) -> Vec<(SocialSite, String)> {
+        [
+            (SocialSite::Discord, &self.discord),
+            (SocialSite::X, &self.x),
+            (SocialSite::Lodestone, &self.lodestone),
+        ]
+        .into_iter()
+        .filter_map(|(site, url)| {
+            let url = url.as_deref()?.trim();
+            is_web_url(url).then(|| (site, url.to_string()))
+        })
+        .collect()
+    }
+}
+
+/// Where a profile in [social] is.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum SocialSite {
+    Discord,
+    X,
+    Lodestone,
 }
 
 /// How shop-tools sets prices from the market board (`prices`). The page
@@ -919,6 +965,29 @@ mod tests {
         for item in &shop.items {
             assert!(shop.category(&item.category).is_some(), "{}", item.name);
         }
+    }
+
+    #[test]
+    fn the_footer_only_links_to_web_addresses() {
+        let social = Social {
+            discord: Some("https://discord.com/users/123".into()),
+            x: Some("x.com/someone".into()),
+            lodestone: Some(" https://eu.finalfantasyxiv.com/lodestone/character/1/ ".into()),
+        };
+        assert_eq!(
+            social.profiles(),
+            vec![
+                (
+                    SocialSite::Discord,
+                    "https://discord.com/users/123".to_string()
+                ),
+                (
+                    SocialSite::Lodestone,
+                    "https://eu.finalfantasyxiv.com/lodestone/character/1/".to_string()
+                ),
+            ]
+        );
+        assert!(Social::default().profiles().is_empty());
     }
 
     #[test]
