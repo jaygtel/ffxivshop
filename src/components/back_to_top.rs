@@ -3,12 +3,13 @@
 //! the page, the height of the window (where the hero used to be, before the
 //! shop had a page of its own). After that:
 //!
-//! - where the margin beside the page content has room for it (wide windows),
-//!   it shows as soon as the first screen has scrolled away;
+//! - where the margin beside the page content, and beside the footer's
+//!   columns, has room for it (wide windows), it shows as soon as the first
+//!   screen has scrolled away;
 //! - where it doesn't, it would cover the page as it scrolls past, so it waits
-//!   until the page is scrolled all the way down, then shows in the empty space
-//!   below the footer. If the page then grows (another tab of wares, say),
-//!   that's no longer the bottom, so it hides again.
+//!   until the page is scrolled all the way down, then shows over the footer's
+//!   lower band, beside its notices. If the page then grows (another tab of
+//!   wares, say), that's no longer the bottom, so it hides again.
 //!
 //! The stacked layout (narrow screens) hides it altogether: see the 960px
 //! block in main.css. The homepage doesn't have it.
@@ -20,6 +21,10 @@ use leptos::prelude::*;
 
 /// The least space kept between the button and the page content, in pixels.
 const CLEARANCE: f64 = 16.0;
+/// The footer's right-hand column, which the button also keeps clear of: the
+/// footer is as wide as the shop, wider than a tale, so on a tale's page it
+/// reaches further across than the tale does.
+const FOOTER_COLUMN: &str = ".footer-tales";
 /// How close to the very bottom counts as scrolled all the way down, in pixels.
 const BOTTOM_SLACK: f64 = 2.0;
 
@@ -37,10 +42,10 @@ pub fn BackToTop(#[prop(default = ".market")] content: &'static str) -> impl Int
         // "Past" means none of the first screen is left on screen.
         let past_first_screen = browser::past_first_screen();
         // The button keeps its place while hidden, so its left edge shows how
-        // much room the corner has beside the page content.
-        let room = browser::rect(content).is_some_and(|content| {
-            button.get_bounding_client_rect().left() - CLEARANCE >= content.right()
-        });
+        // much room the corner has beside the page content and the footer.
+        let left = button.get_bounding_client_rect().left() - CLEARANCE;
+        let room = browser::rect(content).is_some_and(|content| left >= content.right())
+            && browser::rect(FOOTER_COLUMN).is_none_or(|column| left >= column.right());
         let show = past_first_screen && (room || browser::at_bottom(BOTTOM_SLACK));
         if shown.get_untracked() != show {
             shown.set(show);
