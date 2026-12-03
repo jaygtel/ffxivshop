@@ -100,6 +100,18 @@ email = "${SHOP_EMAIL:-commissions@example.com}"
 # label = "Bluesky"
 # url = "https://bsky.app/profile/your-handle"
 
+# ─── Footer ──────────────────────────────────────────────────────────────────
+# The icons in every page's footer link to your profiles elsewhere, and to
+# your email from [contact]. Like your Discord username and email, the links
+# are set in .env, as SHOP_DISCORD_PROFILE, SHOP_X_PROFILE and
+# SHOP_LODESTONE_PROFILE, so they stay out of the code. Where one isn't set,
+# a sample shop links to the example after :-, and the live site
+# (demo = false) leaves its icon out.
+[social]
+discord = "${SHOP_DISCORD_PROFILE:-https://discord.com/users/your-user-id}"
+x = "${SHOP_X_PROFILE:-https://x.com/your-handle}"
+lodestone = "${SHOP_LODESTONE_PROFILE:-https://eu.finalfantasyxiv.com/lodestone/character/your-character-id/}"
+
 # ─── Categories ──────────────────────────────────────────────────────────────
 # The tabs above the item list, in this order. `key` is what items use and
 # what appears in links such as yoursite/shop#housing. `glyph` is the
