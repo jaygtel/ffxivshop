@@ -13,10 +13,10 @@
 //!
 //! Where the pages and the tales fit side by side, but not beside the middle
 //! column too (641–960px wide), the columns become two panels in one place:
-//! the middle column first, then the pages (with a Navigation heading) and
-//! the tales, with a fading gold line between them, row by row: the email
-//! box beside the profiles, as round as their icons, and Subscribe beside
-//! Member Login. Swiping either way, with a finger or the mouse, or the
+//! first the pages (with a Navigation heading) and the tales, with a fading
+//! gold line between them, row by row: the email box beside the profiles,
+//! as round as their icons, and Subscribe beside Member Login; then the
+//! middle column. Swiping either way, with a finger or the mouse, or the
 //! diamonds under them, switch panels, and moving keyboard focus into the
 //! pages and the tales brings them into view. On phones all three columns
 //! stack, the middle one first.
@@ -60,12 +60,12 @@ const SWIPE: f64 = 48.0;
 /// any further, it was dragging.
 const SLOP: f64 = 8.0;
 
-/// Which panel shows where the columns swipe: the middle column, or the
-/// pages and the tales.
+/// Which panel shows where the columns swipe: the pages and the tales, or
+/// the middle column.
 #[derive(Clone, Copy, PartialEq)]
 enum Panel {
-    Shop,
     More,
+    Shop,
 }
 
 /// Which way the panels are moving while they slide, so the new one comes
@@ -96,8 +96,8 @@ pub fn Footer(shop: &'static Shop) -> impl IntoView {
     let divider = divider_art(&ids);
     let status = shop.shop.status;
 
-    // Where the columns swipe, the middle column shows first.
-    let panel = RwSignal::new(Panel::Shop);
+    // Where the columns swipe, the pages and the tales show first.
+    let panel = RwSignal::new(Panel::More);
     let moved = RwSignal::new(Moved::Not);
     let show = move |next: Panel, way: Moved| {
         if panel.get_untracked() != next {
@@ -139,8 +139,8 @@ pub fn Footer(shop: &'static Shop) -> impl IntoView {
                 browser::clear_selection();
             }
             let next = match panel.get_untracked() {
-                Panel::Shop => Panel::More,
                 Panel::More => Panel::Shop,
+                Panel::Shop => Panel::More,
             };
             let way = if across < 0.0 {
                 Moved::Left
@@ -161,8 +161,8 @@ pub fn Footer(shop: &'static Shop) -> impl IntoView {
                 <div
                     class="footer-columns"
                     data-panel=move || match panel.get() {
-                        Panel::Shop => "shop",
                         Panel::More => "more",
+                        Panel::Shop => "shop",
                     }
                     data-moved=move || match moved.get() {
                         Moved::Not => "not",
@@ -219,14 +219,14 @@ pub fn Footer(shop: &'static Shop) -> impl IntoView {
                             .clone()
                             .map(|note| view! { <p class="footer-note">{note}</p> })}
                     </div>
-                    // The other panel, where the columns swipe; elsewhere
+                    // The first panel, where the columns swipe; elsewhere
                     // its parts lay out with the rest. Keyboard focus moving
                     // into it brings it into view.
                     <div
                         class="footer-more"
                         on:focusin=move |_| {
                             if panels_showing() {
-                                show(Panel::More, Moved::Left);
+                                show(Panel::More, Moved::Right);
                             }
                         }
                     >
@@ -269,16 +269,16 @@ pub fn Footer(shop: &'static Shop) -> impl IntoView {
                         <button
                             type="button"
                             class="footer-dot"
-                            aria-label="Show the shop's details"
-                            aria-current=move || (panel.get() == Panel::Shop).then_some("true")
-                            on:click=move |_| show(Panel::Shop, Moved::Right)
+                            aria-label=format!("Show Navigation and {}", tales::NAME)
+                            aria-current=move || (panel.get() == Panel::More).then_some("true")
+                            on:click=move |_| show(Panel::More, Moved::Right)
                         ></button>
                         <button
                             type="button"
                             class="footer-dot"
-                            aria-label=format!("Show Navigation and {}", tales::NAME)
-                            aria-current=move || (panel.get() == Panel::More).then_some("true")
-                            on:click=move |_| show(Panel::More, Moved::Left)
+                            aria-label="Show the shop's details"
+                            aria-current=move || (panel.get() == Panel::Shop).then_some("true")
+                            on:click=move |_| show(Panel::Shop, Moved::Left)
                         ></button>
                     </div>
                 </div>
