@@ -72,8 +72,8 @@ pub fn ShopPage(shop: &'static Shop, order: Order) -> impl IntoView {
                             <ContactCard shop />
                             <FindMe shop />
                         </div>
-                        <Footer shop />
                     </div>
+                    <Footer shop />
                     <BackToTop />
                 </div>
             }
