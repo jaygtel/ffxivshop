@@ -23,7 +23,7 @@ is in the [wiki][wiki].
 
 - [Editing the shop][]: what each part of [`shop.toml`](../shop.toml) controls
 - [Adding items][]: looking items up, and setting prices from the market board, with shop-tools
-- [Settings and secrets][]: `.env`, your Discord name and email, and secrets
+- [Settings and secrets][]: `.env`, your Discord name, email and profile links, and secrets
 - [Item links and icons][]: Eorzea Database links, tooltips and icons
 - [Visitor orders][]: how a visitor's order is kept in their browser
 
@@ -48,10 +48,10 @@ is in the [wiki][wiki].
 
 ### Reference
 
-- [Site design][]: the look, fonts, logo, icons, hero and intro, the pages and the navigation
+- [Site design][]: the look, fonts, logo, icons, hero and intro, the pages, the navigation and the footer
 - [Assets][]: where the site's files live, and where the build puts them
 - [Project layout][]: what each file and folder is for
-- [License and credits][]: which licence covers the code, the art and branding, the tales, the fonts and the game material
+- [License and credits][]: which licence covers the code, the art and branding, the tales, the fonts, the Discord and X marks, and the game material
 
 ## License and credits
 
@@ -66,6 +66,7 @@ only. [`NOTICE.md`](NOTICE.md) lists what falls under each of these:
 | Original logos and artwork | All rights reserved |
 | Original branding and visual identity | All rights reserved |
 | Third-party fonts: Cinzel, Cormorant Garamond and Alegreya Sans | Their own SIL Open Font License 1.1 (see [`assets/fonts`](../assets/fonts)) |
+| Third-party marks: Discord and X | Their owners' trademarks |
 | Third-party game data and assets | Their respective terms |
 
 The tales on Tales From Eorzea are kept in Ghost, not in this repository, and
