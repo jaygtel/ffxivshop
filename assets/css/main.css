@@ -3044,9 +3044,9 @@ code.ch-value {
    middle; and the newest tales' pictures on the right. Member Login and the
    subscribe box share a row under the left and right columns. From 641px to
    960px wide the columns become two panels in one place that swipe, the
-   middle column first, and on phones all three stack in one centred column,
-   the middle first (the blocks below). The lower band, deeper night, holds
-   the notices. */
+   pages and the tales first, and on phones all three stack in one centred
+   column, the middle first (the blocks below). The lower band, deeper
+   night, holds the notices. */
 .footer {
   position: relative;
   z-index: 1;
@@ -3128,7 +3128,7 @@ code.ch-value {
   gap: 16px;
 }
 
-/* The pages, Member Login, the tales and the subscribe box: the second panel
+/* The pages, Member Login, the tales and the subscribe box: the first panel
    where the columns swipe (the 641px to 960px block); elsewhere they lay
    out with the rest of the columns. */
 .footer-more {
@@ -3585,17 +3585,17 @@ code.ch-value {
 }
 
 /* Where the pages and the tales fit side by side, but not beside the middle
-   column too (footer.rs asks the same): two panels in one place. The middle
-   column shows first; the other panel has the pages, under a Navigation
-   heading, and the tales side by side, with a gold line standing between
-   them that fades out at both ends, like the rule under a window's title.
-   Its two columns share their rows: the headings; the pages and the
-   pictures; the profiles and the email box; Member Login and Subscribe.
-   Swiping either way, or the diamonds under them, switch panels (footer.rs
-   sets data-panel and data-moved): the panel showing slides out the way the
-   swipe went, and the other slides in behind it. Both share one place, so
-   the footer keeps the taller one's height whichever shows, with the
-   shorter one in the middle of it. */
+   column too (footer.rs asks the same): two panels in one place. The panel
+   that shows first has the pages, under a Navigation heading, and the tales
+   side by side, with a gold line standing between them that fades out at
+   both ends, like the rule under a window's title; the other has the middle
+   column. The first panel's two columns share their rows: the headings; the
+   pages and the pictures; the profiles and the email box; Member Login and
+   Subscribe. Swiping either way, or the diamonds under them, switch panels
+   (footer.rs sets data-panel and data-moved): the panel showing slides out
+   the way the swipe went, and the other slides in behind it. Both share one
+   place, so the footer keeps the taller one's height whichever shows, with
+   the shorter one in the middle of it. */
 @media (min-width: 641px) and (max-width: 960px) {
   .footer-columns {
     grid-template-columns: minmax(0, 1fr);
@@ -3666,8 +3666,8 @@ code.ch-value {
   /* Between Navigation and Home, a divider like the ones in the tales
      (.tale-text hr): the gold line fading out at both ends, with the
      windows' diamond at its centre, filled. Its line is level with the top
-     of the pictures' top row, and it's as wide as the first panel's
-     divider. */
+     of the pictures' top row, and it's as wide as the divider under the
+     shop's name. */
   .footer-links > nav::before,
   .footer-links > nav::after {
     content: "";
