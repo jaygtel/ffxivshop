@@ -11,6 +11,7 @@ and the [BSD 3-Clause License](../LICENSE) covers only the software:
 | Original logos and artwork | [All rights reserved](#logos-artwork-and-branding-all-rights-reserved) |
 | Original branding and visual identity | [All rights reserved](#logos-artwork-and-branding-all-rights-reserved) |
 | Third-party fonts | [Their own SIL Open Font License 1.1](#fonts-sil-open-font-license) |
+| Third-party marks | [Their owners' trademarks](#discords-and-xs-marks-their-owners-trademarks) |
 | Third-party game data and assets | [Their respective terms](#final-fantasy-xiv-game-data-and-assets-their-respective-terms) |
 
 ## Software: BSD 3-Clause License
@@ -85,6 +86,22 @@ Each keeps its own SIL Open Font License 1.1, in the file beside it:
 | Cinzel | `cinzel.woff2` | Copyright 2020 The Cinzel Project Authors (https://github.com/NDISCOVER/Cinzel) | [`OFL-Cinzel.txt`](../assets/fonts/OFL-Cinzel.txt) |
 | Cormorant Garamond | `cormorant-garamond-italic.woff2` | Copyright 2015 the Cormorant Project Authors (github.com/CatharsisFonts/Cormorant) | [`OFL-Cormorant-Garamond.txt`](../assets/fonts/OFL-Cormorant-Garamond.txt) |
 | Alegreya Sans | `alegreya-sans-latin-*.woff2` | Copyright 2013 The Alegreya Sans Project Authors (https://github.com/huertatipografica/Alegreya-Sans) | [`OFL-Alegreya-Sans.txt`](../assets/fonts/OFL-Alegreya-Sans.txt) |
+
+## Discord's and X's marks: their owners' trademarks
+
+The footer links to the shop's profiles on Discord and X with each site's mark,
+drawn inline in [`src/components/glyphs.rs`](../src/components/glyphs.rs)
+(`DiscordIcon` and `XIcon`). The drawings come from
+[Simple Icons](https://simpleicons.org), which releases them to the public
+domain under [CC0 1.0](https://creativecommons.org/publicdomain/zero/1.0/).
+The marks themselves are trademarks of their owners: Discord's of
+Discord Inc., and X's of X Corp. Neither the BSD licence nor Jason Telford's
+copyright covers them. The site shows them only to link to the shop's own
+profiles, and the shop is not affiliated with or endorsed by either company.
+
+The footer's other two icons, a profile card for the link to the Lodestone
+and an envelope for the email, are drawn for the shop in the same file. Like
+the shop's other small icons, they are under the BSD licence.
 
 ## FINAL FANTASY XIV game data and assets: their respective terms
 
