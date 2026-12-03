@@ -49,6 +49,8 @@ fn Site(shop: &'static Shop) -> impl IntoView {
     let order = Order::new(shop);
     let draft = MessageDraft::new();
     let tales_kept = TalesKept::new();
+    // Every page's footer shows the newest tales' pictures from those cards.
+    provide_context(tales_kept);
     let menu_open = RwSignal::new(false);
     provide_context(MenuOpen(menu_open));
     // While the menu is open, the page behind it doesn't scroll (main.css).

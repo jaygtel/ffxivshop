@@ -13,8 +13,6 @@ pub fn HomePage(shop: &'static Shop) -> impl IntoView {
         <main class="home">
             <Hero shop />
         </main>
-        <div class="page home-footer">
-            <Footer shop />
-        </div>
+        <Footer shop />
     }
 }

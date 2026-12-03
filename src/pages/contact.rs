@@ -369,8 +369,8 @@ pub fn ContactPage(shop: &'static Shop, draft: MessageDraft) -> impl IntoView {
                     </div>
                 </section>
             </main>
-            <Footer shop />
         </div>
+        <Footer shop />
     }
 }
 

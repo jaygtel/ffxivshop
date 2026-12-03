@@ -263,7 +263,8 @@ mod tests {
                 .text
                 .contains("email = \"commissions@example.com\"")
         );
-        assert_eq!(examples.unset.len(), 2);
+        assert!(examples.text.contains("x = \"https://x.com/your-handle\""));
+        assert_eq!(examples.unset.len(), 5);
         crate::model::Shop::from_toml(&examples.text).expect("filled-in shop.toml should be valid");
 
         let left_out = fill(shop, Unset::LeaveOut, from(&[])).unwrap();
@@ -273,6 +274,7 @@ mod tests {
             .expect("shop.toml without its contacts should be valid");
         assert_eq!(without.contact.discord, None);
         assert_eq!(without.contact.email, None);
+        assert!(without.social.profiles().is_empty());
 
         let real = fill(
             shop,
@@ -280,11 +282,18 @@ mod tests {
             from(&[
                 ("SHOP_DISCORD", "someone"),
                 ("SHOP_EMAIL", "shop@example.net"),
+                ("SHOP_DISCORD_PROFILE", "https://discord.com/users/1"),
+                ("SHOP_X_PROFILE", "https://x.com/someone"),
+                (
+                    "SHOP_LODESTONE_PROFILE",
+                    "https://eu.finalfantasyxiv.com/lodestone/character/1/",
+                ),
             ]),
         )
         .unwrap();
         assert!(real.text.contains("discord = \"someone\""));
         assert!(real.text.contains("email = \"shop@example.net\""));
+        assert!(real.text.contains("x = \"https://x.com/someone\""));
         assert!(real.unset.is_empty());
     }
 

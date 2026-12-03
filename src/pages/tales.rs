@@ -36,13 +36,53 @@ const CARD_SIZES: &str = "(min-width: 700px) 440px, 100vw";
 
 /// The cards loaded so far, which src/app.rs keeps for the whole visit:
 /// coming back to the Tales page from a tale shows them straight away, as
-/// they were.
+/// they were. Every page's footer shows the newest tales' pictures from them
+/// too (components/footer.rs), so the first page of cards is asked for once,
+/// by whichever wants it first.
 #[derive(Clone, Copy)]
-pub struct TalesKept(RwSignal<Option<Cards>>);
+pub struct TalesKept {
+    cards: RwSignal<Option<Cards>>,
+    /// Whether the first page of cards is on its way.
+    asking: StoredValue<bool>,
+    /// Whether the last try at the first page failed.
+    failed: RwSignal<bool>,
+}
 
 impl TalesKept {
     pub fn new() -> Self {
-        TalesKept(RwSignal::new(None))
+        TalesKept {
+            cards: RwSignal::new(None),
+            asking: StoredValue::new(false),
+            failed: RwSignal::new(false),
+        }
+    }
+
+    /// Asks the tales service for the first page of cards, unless they're
+    /// kept already or on their way.
+    pub fn load_first(self) {
+        if self.cards.with_untracked(Option::is_some) || self.asking.get_value() {
+            return;
+        }
+        self.asking.set_value(true);
+        self.failed.set(false);
+        spawn_local(async move {
+            match get::<Cards>(&tales::cards_address(1)).await {
+                Got::Found(first) => self.cards.set(Some(first)),
+                Got::Missing | Got::Failed => self.failed.set(true),
+            }
+            self.asking.set_value(false);
+        });
+    }
+
+    /// The newest tales' cards, up to `count`: none until the first page has
+    /// come.
+    pub fn newest(self, count: usize) -> Vec<Card> {
+        self.cards.with(|cards| {
+            cards
+                .iter()
+                .flat_map(|cards| cards.tales.iter().take(count).cloned())
+                .collect()
+        })
     }
 }
 
@@ -132,18 +172,10 @@ enum More {
 /// /tales: a card for each tale, newest first.
 #[component]
 pub fn TalesPage(shop: &'static Shop, kept: TalesKept) -> impl IntoView {
-    let TalesKept(cards) = kept;
-    let failed = RwSignal::new(false);
+    let TalesKept { cards, failed, .. } = kept;
     let more = RwSignal::new(More::Ready);
     // The cards kept from earlier in the visit, or else the first page.
-    if cards.get_untracked().is_none() {
-        spawn_local(async move {
-            match get::<Cards>(&tales::cards_address(1)).await {
-                Got::Found(first) => cards.set(Some(first)),
-                Got::Missing | Got::Failed => failed.set(true),
-            }
-        });
-    }
+    kept.load_first();
     let load_more = move |_| {
         if more.get_untracked() == More::Loading {
             return;
@@ -241,8 +273,8 @@ pub fn TalesPage(shop: &'static Shop, kept: TalesKept) -> impl IntoView {
                 </section>
                 {list}
             </main>
-            <Footer shop />
         </div>
+        <Footer shop />
     }
 }
 
@@ -443,8 +475,8 @@ pub fn TalePage(shop: &'static Shop) -> impl IntoView {
                     Some(Got::Failed) => notice_view(tales::NAME, CANNOT_LOAD_TALE, true).into_any(),
                 }}
             </main>
-            <Footer shop />
         </div>
+        <Footer shop />
         <BackToTop content=".tale-window" />
     }
 }

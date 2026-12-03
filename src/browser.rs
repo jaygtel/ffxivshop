@@ -453,14 +453,22 @@ pub fn rect(selector: &str) -> Option<web_sys::DomRect> {
     Some(element.get_bounding_client_rect())
 }
 
-pub fn prefers_reduced_motion() -> bool {
+/// Whether the window matches a media query, as the stylesheet sees it.
+pub fn media_matches(query: &str) -> bool {
     web_sys::window()
-        .and_then(|w| {
-            w.match_media("(prefers-reduced-motion: reduce)")
-                .ok()
-                .flatten()
-        })
-        .is_some_and(|query| query.matches())
+        .and_then(|w| w.match_media(query).ok().flatten())
+        .is_some_and(|list| list.matches())
+}
+
+pub fn prefers_reduced_motion() -> bool {
+    media_matches("(prefers-reduced-motion: reduce)")
+}
+
+/// Unselects whatever words are selected on the page.
+pub fn clear_selection() {
+    if let Some(selection) = web_sys::window().and_then(|w| w.get_selection().ok().flatten()) {
+        let _ = selection.remove_all_ranges();
+    }
 }
 
 #[cfg(test)]

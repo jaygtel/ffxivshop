@@ -127,37 +127,79 @@ mod tests {
     fn a_sample_shop_shows_the_examples_it_needs() {
         let shop = fill_in(
             &shop_toml(true),
-            from(&[("SHOP_EMAIL", "mira@example.com")]),
+            from(&[
+                ("SHOP_EMAIL", "mira@example.com"),
+                ("SHOP_DISCORD_PROFILE", "https://discord.com/users/123"),
+                (
+                    "SHOP_LODESTONE_PROFILE",
+                    "https://eu.finalfantasyxiv.com/lodestone/character/1/",
+                ),
+            ]),
         )
         .unwrap();
         assert!(shop.shop.demo);
         assert_eq!(shop.contact.discord.as_deref(), Some("your.discord.name"));
         assert_eq!(shop.contact.email.as_deref(), Some("mira@example.com"));
-        assert_eq!(shop.unset, ["SHOP_DISCORD"]);
+        assert_eq!(shop.social.x.as_deref(), Some("https://x.com/your-handle"));
+        assert_eq!(shop.unset, ["SHOP_DISCORD", "SHOP_X_PROFILE"]);
     }
 
     #[test]
     fn the_live_site_never_shows_an_example() {
         let live = shop_toml(false);
-        let shop = fill_in(&live, from(&[("SHOP_EMAIL", "mira@example.com")])).unwrap();
+        let shop = fill_in(
+            &live,
+            from(&[
+                ("SHOP_EMAIL", "mira@example.com"),
+                ("SHOP_X_PROFILE", "https://x.com/mira"),
+            ]),
+        )
+        .unwrap();
         assert!(!shop.shop.demo);
         assert_eq!(shop.contact.discord, None);
         assert_eq!(shop.contact.email.as_deref(), Some("mira@example.com"));
-        assert_eq!(shop.unset, ["SHOP_DISCORD"]);
+        assert_eq!(shop.social.discord, None);
+        assert_eq!(shop.social.x.as_deref(), Some("https://x.com/mira"));
+        assert_eq!(shop.social.lodestone, None);
+        assert_eq!(
+            shop.unset,
+            [
+                "SHOP_DISCORD",
+                "SHOP_DISCORD_PROFILE",
+                "SHOP_LODESTONE_PROFILE"
+            ]
+        );
 
         let shop = fill_in(&live, from(&[])).unwrap();
         assert_eq!((shop.contact.discord, shop.contact.email), (None, None));
-        assert_eq!(shop.unset, ["SHOP_DISCORD", "SHOP_EMAIL"]);
+        assert!(shop.social.profiles().is_empty());
+        assert_eq!(
+            shop.unset,
+            [
+                "SHOP_DISCORD",
+                "SHOP_EMAIL",
+                "SHOP_DISCORD_PROFILE",
+                "SHOP_X_PROFILE",
+                "SHOP_LODESTONE_PROFILE"
+            ]
+        );
 
         let shop = fill_in(
             &live,
             from(&[
                 ("SHOP_DISCORD", "mira.crafts"),
                 ("SHOP_EMAIL", "mira@example.com"),
+                ("SHOP_DISCORD_PROFILE", "https://discord.com/users/123"),
+                ("SHOP_X_PROFILE", "https://x.com/mira"),
+                (
+                    "SHOP_LODESTONE_PROFILE",
+                    "https://eu.finalfantasyxiv.com/lodestone/character/1/",
+                ),
             ]),
         )
         .unwrap();
         assert_eq!(shop.contact.discord.as_deref(), Some("mira.crafts"));
+        assert_eq!(shop.social.profiles().len(), 3);
         assert!(shop.unset.is_empty());
     }
 
