@@ -3,7 +3,7 @@
 #   wasm-bindgen-version   the wasm-bindgen version in Cargo.lock, on its own
 #   tools        Rust (from rust-toolchain.toml), Trunk, wasm-bindgen and wasm-opt
 #   dev          the dev container Zed opens: tools + git, leptosfmt and a user account
-#   build        compiles the site with `trunk build --release`
+#   build        compiles the site with `trunk build --release --locked`
 #   site         what runs on the server: nginx serving the built site (behind Traefik)
 #   shop-tools   compiles shop-tools
 #   prices       what also runs on the server: shop-tools updating the market
@@ -205,16 +205,18 @@ USER ${USERNAME}
 WORKDIR /home/${USERNAME}
 
 # =============================================================================
-# Compiles the site. The cache mounts keep downloaded crates and compiled
-# dependencies between builds, so after editing shop.toml a rebuild takes
-# seconds rather than minutes.
+# Compiles the site, with exactly the crates in Cargo.lock (--locked, as the
+# other images do), so a Cargo.lock that has fallen behind Cargo.toml stops
+# the build rather than changing quietly. The cache mounts keep downloaded
+# crates and compiled dependencies between builds, so after editing shop.toml
+# a rebuild takes seconds rather than minutes.
 FROM tools AS build
 
 WORKDIR /app
 COPY . .
 RUN --mount=type=cache,target=/usr/local/cargo/registry \
     --mount=type=cache,target=/app/target \
-    trunk build --release
+    trunk build --release --locked
 
 # =============================================================================
 # What runs on the server: nginx serving the finished site over HTTP on port
