@@ -1,0 +1,36 @@
+a {
+  color: var(--aether);
+}
+
+::selection {
+  background: rgba(127, 216, 255, 0.28);
+  color: #fff;
+}
+
+h1,
+h2,
+h3 {
+  text-wrap: balance;
+}
+
+// Small headings, like the coming-soon page's overline.
+h3 {
+  margin: 0;
+  color: rgba(248, 233, 187, 0.86);
+  font-family: var(--font-display);
+  font-size: 0.8125rem;
+  font-weight: 600;
+  letter-spacing: 0.16em;
+  text-transform: uppercase;
+}
+
+.lede {
+  margin: 0;
+  color: var(--muted);
+}
+
+.small {
+  margin: 0;
+  color: var(--muted);
+  font-size: var(--step--1);
+}
