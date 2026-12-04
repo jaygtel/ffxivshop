@@ -1,0 +1,267 @@
+@use '../abstracts/media';
+
+.order {
+  grid-area: order;
+  position: sticky;
+  top: 16px;
+}
+
+// The order slip's boxes go by its own width (see .field-pair below).
+.order .window-body {
+  container: order / inline-size;
+}
+
+.order-empty {
+  margin: 0;
+  color: var(--muted);
+}
+
+.order-lines {
+  display: grid;
+  gap: 10px;
+  max-height: 38vh;
+  margin: 0;
+  padding: 0 4px 0 0;
+  overflow-y: auto;
+  list-style: none;
+}
+
+.order-line {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  grid-template-areas:
+    "name name"
+    "qty price";
+  align-items: center;
+  gap: 4px 10px;
+  font-size: var(--step--1);
+}
+
+.ol-name {
+  grid-area: name;
+}
+
+.stepper {
+  grid-area: qty;
+  justify-self: start;
+  display: inline-flex;
+  align-items: center;
+  border: 1px solid var(--edge);
+  border-radius: 3px;
+  background: var(--well);
+}
+
+.stepper button {
+  width: 30px;
+  height: 28px;
+  border: 0;
+  background: none;
+  color: var(--ink);
+  font: inherit;
+  font-size: var(--step-0);
+  cursor: pointer;
+}
+
+.stepper button:hover {
+  color: var(--gold-1);
+}
+
+.stepper output {
+  min-width: 2.2ch;
+  text-align: center;
+  font-variant-numeric: tabular-nums lining-nums;
+}
+
+.ol-price {
+  grid-area: price;
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  font-variant-numeric: tabular-nums lining-nums;
+}
+
+.order-total {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  padding-top: 12px;
+  border-top: 1px solid var(--gold-faint);
+}
+
+.order-total > span {
+  color: rgba(248, 233, 187, 0.86);
+  font-family: var(--font-display);
+  font-size: 0.875rem;
+  font-weight: 600;
+  letter-spacing: 0.16em;
+  text-transform: uppercase;
+}
+
+.order-total strong {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  color: var(--bright);
+  font-size: var(--step-2);
+  font-weight: 500;
+  font-variant-numeric: tabular-nums lining-nums;
+}
+
+.order-total .gil {
+  width: 20px;
+  height: 20px;
+}
+
+// "Ask" in a total, or "+ Ask" after the gil: styled like "Ask" in the
+// shop list, and a step smaller than the number.
+.order-total .ask,
+.order-peek .ask {
+  color: var(--muted);
+}
+
+.order-total .ask {
+  font-size: var(--step-1);
+}
+
+.order-small {
+  margin: -8px 0 0;
+  color: var(--muted);
+  font-size: var(--step--1);
+}
+
+.check {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  font-size: var(--step--1);
+  cursor: pointer;
+}
+
+.check input {
+  // Keeps its size beside a long label on a narrow screen.
+  flex: none;
+  width: 16px;
+  height: 16px;
+  // The browsers' usual margin, written down so .mats-rule can line up.
+  margin: 3px 3px 3px 4px;
+  accent-color: var(--gold-2);
+}
+
+// The rule for bringing materials, under the tick while it's ticked. The
+// dashed line marks it out; the left margin lines it up with the tick's
+// words (the box's 4px + 16px + 3px, then the 9px gap above).
+.mats-rule {
+  margin: -8px 0 0 32px;
+  padding: 6px 8px;
+  border: 1px dashed rgba(240, 214, 140, 0.7); // --gold-hi at 70%
+  border-radius: var(--radius);
+  color: var(--muted);
+  font-size: var(--step--1);
+}
+
+@container order (max-width: 279.98px) {
+  .field-pair {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+
+// An order that has just been emailed.
+.order-sent {
+  display: grid;
+  gap: 8px;
+}
+
+.order-sent p {
+  margin: 0;
+}
+
+.order-sent .order-small {
+  margin: 0;
+}
+
+.order-number {
+  color: var(--gold-1);
+  font-weight: 700;
+  letter-spacing: 0.02em;
+  white-space: nowrap;
+}
+
+.order-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.by-hand {
+  display: grid;
+  gap: 6px;
+  font-size: var(--step--1);
+}
+
+.by-hand textarea {
+  resize: vertical;
+}
+
+// On small screens: a bar that keeps the order in reach.
+.order-peek {
+  display: none;
+}
+
+@include media.stacked {
+  // Not sticky here; still positioned, for its corner pieces.
+  .order {
+    position: relative;
+  }
+
+  .order-peek {
+    position: fixed;
+    right: 12px;
+    bottom: 12px;
+    left: 12px;
+    z-index: 5;
+    display: flex;
+    align-items: center;
+    gap: 12px;
+    padding: 10px 10px 10px 16px;
+    border: 1px solid var(--gold-line);
+    border-radius: var(--radius);
+    background: linear-gradient(180deg, var(--glass-solid-top), var(--glass-solid-bottom));
+    box-shadow:
+      0 0 0 4px rgba(6, 10, 26, 0.6),
+      0 0 0 5px rgba(217, 180, 90, 0.2),
+      0 12px 30px rgba(0, 0, 0, 0.6);
+    -webkit-backdrop-filter: blur(12px) saturate(125%);
+    backdrop-filter: blur(12px) saturate(125%);
+    font-variant-numeric: tabular-nums lining-nums;
+  }
+
+  .order-peek strong {
+    display: inline-flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 0 6px;
+    margin-right: auto;
+    color: var(--bright);
+  }
+
+  // On the narrowest phones the total can't always fit with "+ Ask" beside
+  // it, so "+ Ask" drops below the gil in one piece, and the item count
+  // stays on one line.
+  .order-peek .ask,
+  .order-peek > span {
+    white-space: nowrap;
+  }
+
+  .order-peek > span {
+    flex-shrink: 0;
+  }
+}
+
+// The narrowest phones: a little less space around the order bar's parts, so
+// a large total still fits beside the item count and the button.
+@include media.narrowest-phone {
+  .order-peek {
+    gap: 8px;
+    padding-left: 12px;
+  }
+}

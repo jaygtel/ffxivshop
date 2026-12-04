@@ -1,0 +1,46 @@
+@use '../abstracts/media';
+
+.channels {
+  display: grid;
+  gap: 8px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.channel {
+  display: grid;
+  grid-template-columns: 7.5rem minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 4px 12px;
+  padding: 8px 10px 8px 12px;
+  border: 1px solid var(--edge);
+  border-radius: 3px;
+  background: var(--well);
+}
+
+.ch-label {
+  color: var(--muted);
+  font-size: var(--step--1);
+}
+
+.ch-value {
+  overflow-wrap: anywhere;
+}
+
+code.ch-value {
+  color: var(--bright);
+  font-family: inherit;
+  font-weight: 500;
+  user-select: all;
+}
+
+@include media.phone {
+  .channel {
+    grid-template-columns: minmax(0, 1fr) auto;
+  }
+
+  .channel .ch-label {
+    grid-column: 1 / -1;
+  }
+}

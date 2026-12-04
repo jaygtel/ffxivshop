@@ -1,0 +1,838 @@
+@use '../abstracts/media';
+@use '../abstracts/supports';
+
+// The foot of every page (footer.rs), across the whole width of the window,
+// in two bands. The upper band is the bar's dark glass, with the bar's gold
+// line along its top, running into the ring of the emblem that sits on it.
+// From 961px wide it has three columns: the pages and the profiles on the
+// left; under the emblem, «title», the name and the divider (as the hero
+// sets them), the tagline, whether orders are open and the note in the
+// middle; and the newest tales' pictures on the right. Member Login and the
+// subscribe box share a row under the left and right columns. From 641px to
+// 960px wide the columns become two panels in one place that swipe, the
+// pages and the tales first, and on phones all three stack in one centred
+// column, the middle first (the blocks below). The lower band, deeper
+// night, holds the notices.
+.footer {
+  position: relative;
+  z-index: 1;
+  // Room above it for the top half of the emblem.
+  margin-top: calc(var(--nav-emblem) / 2 + 24px);
+  color: var(--muted);
+}
+
+.footer p {
+  margin: 0;
+}
+
+.footer-top {
+  position: relative;
+  background: linear-gradient(180deg, var(--glass-top), var(--glass-bottom));
+  box-shadow: 0 -2px 10px rgba(0, 0, 0, 0.3);
+  -webkit-backdrop-filter: blur(12px) saturate(125%);
+  backdrop-filter: blur(12px) saturate(125%);
+}
+
+// The bar's gold line, stopping at the emblem's outer ring on each side.
+.footer-top::before {
+  content: "";
+  position: absolute;
+  top: 0;
+  right: 0;
+  left: 0;
+  height: 1px;
+  background:
+    linear-gradient(90deg, rgba(217, 180, 90, 0), var(--gold-2)) left / calc(50% - var(--nav-emblem) * 0.485) 100% no-repeat,
+    linear-gradient(90deg, var(--gold-2), rgba(217, 180, 90, 0)) right / calc(50% - var(--nav-emblem) * 0.485) 100% no-repeat;
+  pointer-events: none;
+}
+
+.footer-columns {
+  --footer-pad: 44px;
+  // How tall Member Login, the email box and Subscribe are.
+  --footer-control: 47px;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1.4fr) minmax(0, 1fr);
+  // Member Login and the subscribe box share the second row, level with
+  // each other, under the left and right columns.
+  grid-template-areas:
+    "links brand tales"
+    "login brand subscribe";
+  // The first line of each column (Home, «title», the tales' heading) sits
+  // on one baseline: the middle column's room for the emblem moves the
+  // others down to match.
+  align-items: baseline;
+  gap: 22px 32px;
+  max-width: 1280px;
+  margin: 0 auto;
+  padding: var(--footer-pad) clamp(16px, 3vw, 40px) 52px;
+  text-align: center;
+}
+
+.footer-brand,
+.footer-links,
+.footer-tales {
+  display: grid;
+  justify-items: center;
+  min-width: 0;
+}
+
+.footer-brand {
+  grid-area: brand;
+  gap: 12px;
+  // Room for the bottom half of the emblem, and a little more below it.
+  padding-top: calc(var(--nav-emblem) / 2 + 24px - var(--footer-pad));
+}
+
+.footer-links {
+  grid-area: links;
+  gap: 22px;
+}
+
+.footer-tales {
+  grid-area: tales;
+  gap: 16px;
+}
+
+// The pages, Member Login, the tales and the subscribe box: the first panel
+// where the columns swipe (the panels block below); elsewhere they lay out
+// with the rest of the columns.
+.footer-more {
+  display: contents;
+}
+
+// Only where the columns swipe.
+.footer-nav-heading,
+.footer-dots {
+  display: none;
+}
+
+// The emblem's middle on the gold line, as in the bar, over the middle column.
+// Everything else about it is the hero's (shared rules in
+// components/_hero.scss), with its crystal floating a little less, for its
+// size.
+.footer .emblem {
+  position: absolute;
+  top: calc(var(--nav-emblem) / -2);
+  left: 50%;
+  z-index: 1;
+  width: var(--nav-emblem);
+  height: var(--nav-emblem);
+  translate: -50% 0;
+  pointer-events: none;
+  --float: 4px;
+}
+
+// «title», set like the hero's overline.
+.footer-overline {
+  color: var(--gold-1);
+  font-family: var(--font-display);
+  font-size: 0.8rem;
+  font-weight: 500;
+  letter-spacing: 0.44em;
+  text-indent: 0.44em;
+  text-transform: uppercase;
+  opacity: 0.78;
+}
+
+// Whether orders are open, set like the hero's (.hero .soon), smaller: the
+// status dot (shared rules in components/_hero.scss), then the words. Like the
+// hero's, the busy and closed wordings are longer, so they're tracked closer.
+.footer-status {
+  color: var(--bright);
+  font-family: var(--font-display);
+  font-size: 0.75rem;
+  font-weight: 500;
+  letter-spacing: 0.44em;
+  text-indent: 0.44em;
+  text-shadow:
+    0 0 12px rgba(127, 216, 255, 0.6),
+    0 0 22px rgba(42, 127, 212, 0.35);
+  text-transform: uppercase;
+  text-wrap: balance;
+}
+
+.footer-status.status-busy,
+.footer-status.status-closed {
+  letter-spacing: 0.2em;
+  text-indent: 0.2em;
+}
+
+.footer-status .status-dot {
+  display: inline-block;
+  width: 0.55em;
+  height: 0.55em;
+  margin-right: 0.7em;
+  vertical-align: 0.1em;
+}
+
+// The note beside the status, set like the hero's (.hero .lore .call).
+.footer-note {
+  // Wider than the tagline, as on the homepage, where it keeps to one line
+  // if there's room: two lines here.
+  max-width: 36ch;
+  color: #c8d6f3;
+  font-family: var(--font-lore);
+  font-size: 1.125rem;
+  font-style: italic;
+  font-weight: 500;
+  line-height: 1.45;
+  text-wrap: balance;
+}
+
+// The tagline, and the journal's line while there are no pictures, set
+// like the hero's lore.
+.footer-lore {
+  max-width: 30ch;
+  font-family: var(--font-lore);
+  font-size: 1.25rem;
+  font-style: italic;
+  font-weight: 500;
+  line-height: 1.5;
+  text-wrap: balance;
+}
+
+.footer-pages,
+.footer-profiles,
+.footer-pictures {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+// The pages, set like the bar's (shared rules in components/_site-nav.scss).
+.footer-pages {
+  display: grid;
+  justify-items: center;
+}
+
+// Each page is 44px tall and wider than its word, so it's easy to tap or
+// click.
+.footer-pages a {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 160px;
+  min-height: 44px;
+  padding-block: 0;
+}
+
+.footer-profiles {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 12px;
+}
+
+// Drawn like Back to top: the emblem's night disc in a gold ring.
+.footer-icon {
+  display: grid;
+  place-items: center;
+  width: 42px;
+  height: 42px;
+  border: 1px solid var(--gold-line);
+  border-radius: 50%;
+  background: radial-gradient(circle at 50% 45%, #10204a 0%, #0a1433 55%, #060c22 100%);
+  box-shadow:
+    0 6px 16px rgba(0, 0, 0, 0.45),
+    inset 0 1px 0 rgba(248, 233, 187, 0.12);
+  color: var(--gold-2);
+  transition: border-color 0.2s ease, color 0.2s ease, box-shadow 0.2s ease;
+}
+
+.footer-icon:hover {
+  border-color: var(--gold-hi);
+  color: var(--gold-1);
+  box-shadow:
+    0 6px 16px rgba(0, 0, 0, 0.45),
+    0 0 18px rgba(127, 216, 255, 0.3),
+    inset 0 1px 0 rgba(248, 233, 187, 0.12);
+}
+
+// Keep the focus ring round (the site-wide one rounds corners to 3px).
+.footer-icon:focus-visible {
+  border-radius: 50%;
+}
+
+.footer-icon .brand-icon {
+  width: 18px;
+  height: 18px;
+}
+
+.footer-icon .glyph-icon {
+  width: 22px;
+  height: 22px;
+}
+
+// Set like the hero's button (shared rules in components/_hero.scss), on the
+// row it shares with the subscribe box.
+.btn.footer-login {
+  grid-area: login;
+  justify-self: center;
+  align-self: start;
+  min-width: 200px;
+  min-height: var(--footer-control);
+  padding-block: 0;
+}
+
+// Set like a window's title.
+.footer-heading {
+  margin: 0;
+  font-family: var(--font-display);
+  font-size: 1.125rem;
+  font-weight: 600;
+  letter-spacing: 0.05em;
+  line-height: 1.3;
+}
+
+.footer-heading a,
+.footer-nav-heading span {
+  color: var(--gold-2);
+  text-decoration: none;
+}
+
+.footer-heading a:hover {
+  text-decoration: underline;
+  text-decoration-color: rgba(217, 180, 90, 0.6);
+  text-underline-offset: 4px;
+}
+
+@include supports.text-clip {
+  .footer-heading a,
+  .footer-nav-heading span {
+    background: var(--gold-text) 50% 50% / 240% 100%;
+    -webkit-background-clip: text;
+    background-clip: text;
+    -webkit-text-fill-color: transparent;
+    color: transparent;
+  }
+}
+
+// Up to four pictures, two by two. One alone fills the space.
+.footer-pictures {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 10px;
+  width: min(100%, 260px);
+}
+
+.footer-pictures.one {
+  grid-template-columns: minmax(0, 1fr);
+}
+
+// An odd one out, after the first, sits centred under the others.
+.footer-pictures li:nth-child(odd):last-child:not(:first-child) {
+  grid-column: 1 / -1;
+  justify-self: center;
+  width: calc(50% - 5px);
+}
+
+// Framed like a window: a gold border, a dark gap, then a faint gold ring.
+// Landscape, the shape of a screenshot; a picture of another shape is made
+// smaller to fit inside, whole, with the night showing around it.
+.footer-picture {
+  position: relative;
+  display: block;
+  aspect-ratio: 3 / 2;
+  overflow: hidden;
+  border: 1px solid var(--gold-line);
+  border-radius: var(--radius);
+  background:
+    radial-gradient(120% 140% at 50% 120%, rgba(42, 127, 212, 0.3), transparent 60%),
+    radial-gradient(90% 120% at 85% 0%, rgba(107, 75, 196, 0.3), transparent 60%),
+    var(--night-1);
+  box-shadow:
+    0 0 0 3px rgba(6, 10, 26, 0.55),
+    0 0 0 4px rgba(217, 180, 90, 0.18);
+  transition: border-color 0.2s ease, box-shadow 0.2s ease;
+}
+
+.footer-picture img {
+  display: block;
+  width: 100%;
+  height: 100%;
+  object-fit: contain;
+}
+
+// A picture on its own: its frame takes the picture's own shape once it has
+// loaded, so nothing shows around it, and keeps the landscape shape until
+// then (no taller than it is wide, as most are).
+.footer-pictures.one .footer-picture:has(img) {
+  aspect-ratio: auto;
+}
+
+.footer-pictures.one .footer-picture img {
+  height: auto;
+  max-height: 260px;
+  aspect-ratio: auto 3 / 2;
+}
+
+.footer-picture:hover {
+  border-color: var(--gold-hi);
+  box-shadow:
+    0 0 0 3px rgba(6, 10, 26, 0.55),
+    0 0 0 4px rgba(217, 180, 90, 0.3),
+    0 0 22px rgba(127, 216, 255, 0.25);
+}
+
+.footer-picture .spoiler-mark {
+  top: 6px;
+  left: 6px;
+}
+
+// The mailing list's box, as wide as the pictures above it, level with
+// Member Login and as tall: the email box and Subscribe side by side.
+.footer-subscribe {
+  grid-area: subscribe;
+  justify-self: center;
+  align-self: start;
+  display: flex;
+  gap: 12px;
+  width: min(100%, 260px);
+  margin: 0;
+}
+
+.footer-email {
+  flex: 1;
+  min-width: 0;
+}
+
+// Framed exactly like Member Login and Subscribe beside it (a gold border,
+// a dark gap and a faint gold ring), around the bar's glass navy, a step
+// lighter than the footer behind it, so it reads clearly as a box to type
+// in.
+.footer-email input {
+  height: var(--footer-control);
+  padding: 0 12px;
+  border-color: var(--gold-hi);
+  background: var(--glass-solid-top);
+  box-shadow:
+    0 0 0 4px rgba(6, 10, 26, 0.55),
+    0 0 0 5px rgba(217, 180, 90, 0.24),
+    inset 0 1px 2px rgba(0, 0, 0, 0.35);
+}
+
+.footer-email input::placeholder {
+  color: #93a1c6;
+}
+
+.footer-email input:hover {
+  border-color: #fff3cf;
+}
+
+// Set like Member Login (shared rules in components/_hero.scss), narrower.
+.btn.footer-join {
+  flex: none;
+  min-height: var(--footer-control);
+  padding: 0 14px;
+}
+
+// Where the columns swipe, a diamond for each panel, drawn like the one on
+// a window's title: the panel showing has the aether heart and the glow,
+// the other is the gold outline alone. Each is a 44px target.
+.footer-dot {
+  display: grid;
+  place-items: center;
+  width: 44px;
+  height: 44px;
+  padding: 0;
+  border: 0;
+  background: none;
+  cursor: pointer;
+}
+
+.footer-dot::before {
+  content: "";
+  width: 10px;
+  height: 10px;
+  padding: 2px;
+  border: 1px solid var(--gold-2);
+  background: transparent content-box;
+  transform: rotate(45deg);
+  transition: border-color 0.2s ease, box-shadow 0.2s ease;
+}
+
+.footer-dot:hover::before {
+  border-color: var(--gold-hi);
+  box-shadow: 0 0 10px rgba(127, 216, 255, 0.3);
+}
+
+.footer-dot[aria-current="true"]::before {
+  border-color: var(--gold-hi);
+  background-color: var(--aether);
+  box-shadow: 0 0 10px rgba(127, 216, 255, 0.45);
+}
+
+// Keep the focus ring round (the site-wide one rounds corners to 3px).
+.footer-dot:focus-visible {
+  border-radius: 50%;
+}
+
+.footer-notices {
+  position: relative;
+  display: grid;
+  justify-items: center;
+  gap: 8px;
+  padding: 30px clamp(16px, 3vw, 40px) 34px;
+  background: rgba(3, 5, 13, 0.78);
+  color: rgba(163, 179, 214, 0.82);
+  font-size: var(--step--2);
+  text-align: center;
+}
+
+// A faint gold rule between the bands, fading out at both ends.
+.footer-notices::before {
+  content: "";
+  position: absolute;
+  top: 0;
+  right: 0;
+  left: 0;
+  height: 1px;
+  background: linear-gradient(90deg, rgba(217, 180, 90, 0), rgba(217, 180, 90, 0.3) 25%,
+    rgba(217, 180, 90, 0.3) 75%, rgba(217, 180, 90, 0));
+}
+
+.footer-notices p {
+  max-width: 78ch;
+  text-wrap: pretty;
+}
+
+// The name under «title», set exactly like the hero's (shared rules in
+// components/_hero.scss), smaller, with the hero's divider under it.
+.footer-name {
+  font-size: 1.75rem;
+  line-height: 1.1;
+}
+
+.footer-brand .divider-line {
+  display: block;
+}
+
+.footer-brand .divider {
+  display: block;
+  width: min(240px, 80%);
+  height: 22px;
+  margin: 0 auto;
+  overflow: visible;
+}
+
+// Set like the coming-soon page's footer.
+.footer-copyright {
+  color: rgba(163, 179, 214, 0.82);
+  font-family: var(--font-display);
+  font-size: 0.75rem;
+  font-weight: 500;
+  letter-spacing: 0.2em;
+  text-transform: uppercase;
+}
+
+// Narrower: the middle column across the top, with the pages and the tales
+// side by side under it. The panels take over from 641px to 960px wide and
+// phones stack the columns (the blocks below), so this shows only between
+// those, where a zoomed window can be a fraction of a pixel wider than
+// 640px.
+@include media.stacked {
+  .footer-columns {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    grid-template-areas:
+      "brand brand"
+      "links tales"
+      "login subscribe";
+    gap: 22px 24px;
+  }
+
+  .footer-brand {
+    margin-bottom: 18px;
+  }
+
+  // Room under the notices for the shop page's order bar, while it shows.
+  .shop-page:has(.order-peek:not([hidden])) .footer-notices {
+    padding-bottom: 104px;
+  }
+}
+
+// Where the pages and the tales fit side by side, but not beside the middle
+// column too (footer.rs asks the same): two panels in one place. The panel
+// that shows first has the pages, under a Navigation heading, and the tales
+// side by side, with a gold line standing between them that fades out at
+// both ends, like the rule under a window's title; the other has the middle
+// column. The first panel's two columns share their rows: the headings; the
+// pages and the pictures; the profiles and the email box; Member Login and
+// Subscribe. Swiping either way, or the diamonds under them, switch panels
+// (footer.rs sets data-panel and data-moved): the panel showing slides out
+// the way the swipe went, and the other slides in behind it. Both share one
+// place, so the footer keeps the taller one's height whichever shows, with
+// the shorter one in the middle of it.
+@include media.panels {
+  .footer-columns {
+    grid-template-columns: minmax(0, 1fr);
+    grid-template-areas:
+      "panel"
+      "dots";
+    gap: 26px;
+    padding-bottom: 36px;
+    overflow-x: clip;
+    // Sideways moves are swipes; up and down still scroll the page, and
+    // pinching still zooms.
+    touch-action: pan-y pinch-zoom;
+  }
+
+  .footer-brand,
+  .footer-more {
+    grid-area: panel;
+    align-self: center;
+    margin-bottom: 0;
+    animation-duration: 0.45s;
+    animation-timing-function: cubic-bezier(0.22, 1, 0.36, 1);
+  }
+
+  // Room for the bottom half of the emblem, as the middle column has, then
+  // the rows both columns share, 22px apart, as the pages' column always
+  // was. --pictures-rise draws the pictures up under their heading, as close
+  // as before; --pages-drop sets the pages a little lower than their place
+  // in the row, so the foot of Contact's letters lines up with the foot of
+  // the pictures' bottom row (two rows of 260px-wide pictures end 170.67px
+  // down the row; the foot of Contact's letters, 14px Cinzel 25.59px down
+  // its 44px row, 157.59px).
+  .footer-more {
+    --pictures-rise: 6px;
+    --pages-drop: 13.08px;
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) 1px minmax(0, 1fr);
+    grid-template-areas:
+      "nav-heading line tales-heading"
+      "pages line pictures"
+      "profiles line email"
+      "login line join";
+    align-items: start;
+    gap: 22px 24px;
+    padding-top: calc(var(--nav-emblem) / 2 + 24px - var(--footer-pad));
+  }
+
+  // Their parts take their places in those rows.
+  .footer-links,
+  .footer-tales,
+  .footer-subscribe {
+    display: contents;
+  }
+
+  .footer-tales > .footer-heading {
+    grid-area: tales-heading;
+    justify-self: center;
+  }
+
+  // Contact ends up as far above the icons as the pictures are above the
+  // email box.
+  .footer-links > nav {
+    grid-area: pages;
+    justify-self: center;
+    position: relative;
+    top: var(--pages-drop);
+  }
+
+  // Between Navigation and Home, a divider like the ones in the tales
+  // (.tale-text hr): the gold line fading out at both ends, with the
+  // windows' diamond at its centre, filled. Its line is level with the top
+  // of the pictures' top row, and it's as wide as the divider under the
+  // shop's name.
+  .footer-links > nav::before,
+  .footer-links > nav::after {
+    content: "";
+    position: absolute;
+    top: calc(-1 * (var(--pictures-rise) + var(--pages-drop)));
+    left: 50%;
+  }
+
+  .footer-links > nav::before {
+    width: 240px;
+    height: 1px;
+    background: linear-gradient(90deg, rgba(217, 180, 90, 0), rgba(217, 180, 90, 0.5) 30%,
+      rgba(217, 180, 90, 0.5) 70%, rgba(217, 180, 90, 0));
+    translate: -50% 0;
+  }
+
+  // Centred on the line, the aether heart inside, and the footer's glass
+  // between the heart and the outline, so the line stops at the diamond. (A
+  // colour can only be the last of several backgrounds, so the heart is a
+  // gradient of one colour.)
+  .footer-links > nav::after {
+    width: 10px;
+    height: 10px;
+    margin-top: 0.5px;
+    padding: 2px;
+    border: 1px solid var(--gold-hi);
+    background:
+      linear-gradient(var(--aether), var(--aether)) content-box,
+      var(--glass-solid-top) padding-box;
+    translate: -50% -50%;
+    rotate: 45deg;
+    box-shadow: 0 0 10px rgba(127, 216, 255, 0.45);
+  }
+
+  .footer-profiles {
+    grid-area: profiles;
+    justify-self: center;
+  }
+
+  .footer-pictures,
+  .footer-tales > .footer-lore {
+    grid-area: pictures;
+    justify-self: center;
+    margin-top: calc(-1 * var(--pictures-rise));
+  }
+
+  // The email box and Subscribe, each as wide as the pictures above them.
+  .footer-email {
+    grid-area: email;
+    justify-self: center;
+    width: min(100%, 260px);
+  }
+
+  .btn.footer-join {
+    grid-area: join;
+    justify-self: center;
+    width: min(100%, 260px);
+  }
+
+  // As tall as the icons beside it, as round, with their border and no
+  // frame or shadow: its lighter inside shows it's a box to type in.
+  .footer-email input {
+    display: block;
+    height: 42px;
+    padding: 0 18px;
+    border-color: var(--gold-line);
+    border-radius: 21px;
+    box-shadow: none;
+  }
+
+  .footer-email input:hover {
+    border-color: var(--gold-hi);
+  }
+
+  .footer-more::before {
+    content: "";
+    grid-area: line;
+    align-self: stretch;
+    background: linear-gradient(180deg, rgba(217, 180, 90, 0) 0%, rgba(217, 180, 90, 0.36) 14%,
+      rgba(217, 180, 90, 0.36) 86%, rgba(217, 180, 90, 0));
+  }
+
+  .footer-nav-heading {
+    display: block;
+    grid-area: nav-heading;
+    justify-self: center;
+  }
+
+  .footer-dots {
+    grid-area: dots;
+    display: flex;
+    justify-content: center;
+    gap: 4px;
+  }
+
+  // The panel not showing: unseen and out of the pointer's way, but where
+  // it shows, so its pictures load, and still there for the keyboard, as
+  // moving into it brings it into view (footer.rs).
+  .footer-columns[data-panel="shop"] .footer-more,
+  .footer-columns[data-panel="more"] .footer-brand {
+    opacity: 0;
+    pointer-events: none;
+  }
+
+  .footer-columns[data-moved="left"][data-panel="shop"] .footer-brand,
+  .footer-columns[data-moved="left"][data-panel="more"] .footer-more {
+    animation-name: footer-in-from-right;
+  }
+
+  .footer-columns[data-moved="left"][data-panel="shop"] .footer-more,
+  .footer-columns[data-moved="left"][data-panel="more"] .footer-brand {
+    animation-name: footer-out-to-left;
+  }
+
+  .footer-columns[data-moved="right"][data-panel="shop"] .footer-brand,
+  .footer-columns[data-moved="right"][data-panel="more"] .footer-more {
+    animation-name: footer-in-from-left;
+  }
+
+  .footer-columns[data-moved="right"][data-panel="shop"] .footer-more,
+  .footer-columns[data-moved="right"][data-panel="more"] .footer-brand {
+    animation-name: footer-out-to-right;
+  }
+}
+
+// The footer's panels coming in and going out, sliding and fading. Off to
+// one side, a panel is wholly out of the window.
+@keyframes footer-in-from-right {
+  from {
+    translate: calc(100% + 48px) 0;
+    opacity: 0;
+  }
+
+  to {
+    translate: 0 0;
+    opacity: 1;
+  }
+}
+
+@keyframes footer-in-from-left {
+  from {
+    translate: calc(-100% - 48px) 0;
+    opacity: 0;
+  }
+
+  to {
+    translate: 0 0;
+    opacity: 1;
+  }
+}
+
+@keyframes footer-out-to-left {
+  from {
+    translate: 0 0;
+    opacity: 1;
+  }
+
+  to {
+    translate: calc(-100% - 48px) 0;
+    opacity: 0;
+  }
+}
+
+@keyframes footer-out-to-right {
+  from {
+    translate: 0 0;
+    opacity: 1;
+  }
+
+  to {
+    translate: calc(100% + 48px) 0;
+    opacity: 0;
+  }
+}
+
+// Phones: one centred column, the middle one first.
+@include media.phone {
+  .footer-columns {
+    grid-template-columns: minmax(0, 1fr);
+    grid-template-areas:
+      "brand"
+      "links"
+      "login"
+      "tales"
+      "subscribe";
+  }
+
+  .footer-tales {
+    margin-top: 18px;
+  }
+}
+
+// The narrowest phones: the longer status wordings tracked closer, to keep
+// to one line, as in the hero.
+@include media.narrowest-phone {
+  .footer-status.status-busy,
+  .footer-status.status-closed {
+    letter-spacing: 0.1em;
+    text-indent: 0.1em;
+  }
+}

@@ -1,0 +1,25 @@
+// Icons
+
+.gil {
+  flex: none;
+  width: 16px;
+  height: 16px;
+}
+
+.gil-rim {
+  fill: var(--gold-3);
+}
+
+.gil-face {
+  fill: var(--gold-2);
+  stroke: var(--gold-1);
+  stroke-width: 0.7;
+}
+
+.gil-shine {
+  fill: none;
+  stroke: #fff8de;
+  stroke-width: 1;
+  stroke-linecap: round;
+  opacity: 0.85;
+}
