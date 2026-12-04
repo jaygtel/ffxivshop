@@ -1,0 +1,84 @@
+// The screen sizes the layout changes at, each written once and used by
+// name: @use '../abstracts/media'; then @include media.phone { … }.
+
+$stacked-width: 960px;
+$phone-width: 640px;
+$small-phone-width: 480px;
+$narrowest-phone-width: 359.98px;
+$short-screen-height: 800px;
+$short-phone-height: 700px;
+$on-side-height: 500px;
+
+// The full navigation bar, and the shop's windows side by side.
+@mixin wide {
+  @media (min-width: $stacked-width + 1px) {
+    @content;
+  }
+}
+
+// The menu instead of the bar, and the shop's windows one above the other.
+@mixin stacked {
+  @media (max-width: $stacked-width) {
+    @content;
+  }
+}
+
+// Stacked, but wider than a phone: where the footer's columns become two
+// panels that swipe.
+@mixin panels {
+  @media (min-width: $phone-width + 1px) and (max-width: $stacked-width) {
+    @content;
+  }
+}
+
+@mixin phone {
+  @media (max-width: $phone-width) {
+    @content;
+  }
+}
+
+@mixin small-phone {
+  @media (max-width: $small-phone-width) {
+    @content;
+  }
+}
+
+// Narrower than 360px.
+@mixin narrowest-phone {
+  @media (max-width: $narrowest-phone-width) {
+    @content;
+  }
+}
+
+// Shorter screens, such as most laptops'.
+@mixin short-screen {
+  @media (max-height: $short-screen-height) {
+    @content;
+  }
+}
+
+// Short phones, such as the iPhone SE.
+@mixin short-phone {
+  @media (max-width: $small-phone-width) and (max-height: $short-phone-height) {
+    @content;
+  }
+}
+
+@mixin phone-on-side {
+  @media (max-height: $on-side-height) {
+    @content;
+  }
+}
+
+// The stacked layout on a phone on its side.
+@mixin stacked-on-side {
+  @media (max-width: $stacked-width) and (max-height: $on-side-height) {
+    @content;
+  }
+}
+
+@mixin reduced-motion {
+  @media (prefers-reduced-motion: reduce) {
+    @content;
+  }
+}

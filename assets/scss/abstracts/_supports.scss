@@ -1,0 +1,7 @@
+// Where the browser can fill text with a gradient, for the gold lettering:
+// @use '../abstracts/supports'; then @include supports.text-clip { … }.
+@mixin text-clip {
+  @supports ((-webkit-background-clip: text) or (background-clip: text)) {
+    @content;
+  }
+}
