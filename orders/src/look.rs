@@ -18,8 +18,9 @@
 
 use crate::model::Shop;
 
-// The colours are the site's (assets/css/main.css), worked out as they look
-// over its night sky, since email programs can't blend see-through colours.
+// The colours are the site's (assets/scss/base/_custom-properties.scss),
+// worked out as they look over its night sky, since email programs can't
+// blend see-through colours.
 pub const SKY: &str = "#060a1a"; // the page, and the gap inside the frame
 pub const RING: &str = "#302c27"; // the frame's faint outer ring
 pub const LINE: &str = "#61563e"; // the frame's gold line, and the total's dashes

@@ -5,8 +5,8 @@ Dependabot (.github/dependabot.yml) updates the crates in Cargo.lock within
 what Cargo.toml allows, the Rust version, the base images and the actions.
 This checks the rest, every Monday from .github/workflows/versions.yml:
 
-- the build tools pinned in the Dockerfile: Trunk and wasm-opt (binaryen),
-  with the SHA-256 of each download, and leptosfmt;
+- the build tools pinned in the Dockerfile: Trunk, wasm-opt (binaryen) and
+  dart-sass, with the SHA-256 of each download, and leptosfmt;
 - crates whose newest version is outside what Cargo.toml allows, so moving to
   it means changing Cargo.toml, and usually the code.
 
@@ -31,6 +31,8 @@ from pathlib import Path
 USER_AGENT = "aether-allure-versions-check (https://github.com/jaygtel/ffxivshop)"
 # The Dockerfile's names for each CPU, as in its download URLs and ARGs.
 CPUS = {"x86_64": "AMD64", "aarch64": "ARM64"}
+# dart-sass's names for them, in its download names.
+SASS_CPUS = {"x86_64": "x64", "aarch64": "arm64"}
 
 
 def open_url(url, accept):
@@ -148,6 +150,25 @@ def check_binaryen(args):
         downloads[cpu] = (name, f"{base}/{name}")
     lines, note = checksum_lines("BINARYEN", release, downloads)
     return ("wasm-opt (binaryen)", pinned, newest, [f"ARG BINARYEN_VERSION={newest}", *lines], note)
+
+
+def check_dart_sass(args):
+    pinned = args["DART_SASS_VERSION"]
+    release = latest_release("sass/dart-sass")
+    newest = release["tag_name"]
+    if version_tuple(newest) <= version_tuple(pinned):
+        return None
+    base = f"https://github.com/sass/dart-sass/releases/download/{newest}"
+    downloads = {}
+    for cpu in CPUS:
+        name = f"dart-sass-{newest}-linux-{SASS_CPUS[cpu]}.tar.gz"
+        downloads[cpu] = (name, f"{base}/{name}")
+    lines, note = checksum_lines("DART_SASS", release, downloads)
+    note += (
+        f' Change `sass = "{pinned}"` in `Trunk.toml` to `sass = "{newest}"` as well: '
+        "the build stops if the two differ."
+    )
+    return ("dart-sass", pinned, newest, [f"ARG DART_SASS_VERSION={newest}", *lines], note)
 
 
 def newest_crate_version(name):
@@ -312,7 +333,7 @@ def main():
         sys.exit("usage: check_versions.py REPORT.md")
     root = Path.cwd()
     args = dockerfile_args(root / "Dockerfile")
-    tools = [found for check in (check_trunk, check_binaryen, check_leptosfmt) if (found := check(args))]
+    tools = [found for check in (check_trunk, check_binaryen, check_dart_sass, check_leptosfmt) if (found := check(args))]
     crates = check_crates(root)
     found = bool(tools or crates)
     text = report(tools, crates) if found else "Everything pinned by hand is up to date.\n"

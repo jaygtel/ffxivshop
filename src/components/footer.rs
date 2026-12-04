@@ -43,14 +43,15 @@ use wasm_bindgen::JsCast;
 const NEWEST: usize = 4;
 
 /// The picture widths for the footer's tales (see .footer-pictures in
-/// main.css): the grid is never wider than 260px, which one picture fills
-/// and two share across.
+/// assets/scss/components/_footer.scss): the grid is never wider than 260px,
+/// which one picture fills and two share across.
 const ONE_SIZE: &str = "260px";
 const SHARED_SIZE: &str = "125px";
 
 /// Where the columns become panels that swipe: where the pages and the
 /// tales fit side by side, but not beside the middle column too. The same
-/// as the block in main.css that lays the panels out.
+/// as the breakpoint the footer's styles lay the panels out at (media.panels,
+/// in assets/scss/abstracts/_media.scss).
 const PANELS: &str = "(min-width: 641px) and (max-width: 960px)";
 
 /// How far a finger or the mouse has to move sideways to swipe, in pixels.

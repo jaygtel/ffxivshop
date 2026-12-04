@@ -1,0 +1,68 @@
+@use '../abstracts/media';
+
+// The sample-shop notice, and the closed notice while the shop isn't taking
+// orders (SHOP_STATUS).
+.demo-notice,
+.closed-notice {
+  margin: 0;
+  padding: 10px 14px;
+  border: 1px dashed rgba(217, 180, 90, 0.4);
+  border-radius: 3px;
+  background: rgba(217, 180, 90, 0.07);
+  font-size: var(--step--1);
+  max-width: 75ch;
+}
+
+.demo-notice strong,
+.closed-notice strong {
+  color: var(--gold-1);
+  font-weight: 700;
+}
+
+// ------------------------------------------------------------------ market
+
+.market {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(300px, 350px);
+  // The crafting jobs sit just above the wares window, in its column, so the
+  // order slip still lines up with the top of the wares.
+  grid-template-areas:
+    "jobs ."
+    "wares order";
+  align-items: start;
+  gap: clamp(18px, 2.4vw, 28px);
+}
+
+// No jobs listed in shop.toml: no empty row above the wares.
+.market:not(:has(> .crafters)) {
+  grid-template-areas: "wares order";
+}
+
+// ------------------------------------------------------------------ visit
+
+.visit {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  align-items: start;
+  gap: clamp(18px, 2.4vw, 28px);
+}
+
+@include media.stacked {
+  .market,
+  .visit {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .market {
+    grid-template-areas:
+      "jobs"
+      "wares"
+      "order";
+  }
+
+  .market:not(:has(> .crafters)) {
+    grid-template-areas:
+      "wares"
+      "order";
+  }
+}

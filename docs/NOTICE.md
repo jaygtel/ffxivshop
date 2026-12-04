@@ -29,7 +29,7 @@ Everything in this repository is under the BSD 3-Clause License in
   [`deploy/`](../deploy), the build check in [`.github/`](../.github), the git hook
   in [`.githooks/`](../.githooks), and the dev container and editor settings in
   [`.devcontainer/`](../.devcontainer) and [`.zed/`](../.zed);
-- the CSS implementation: [`assets/css/main.css`](../assets/css/main.css).
+- the CSS implementation, written in Sass: [`assets/scss/`](../assets/scss).
 
 ## Logos, artwork and branding: all rights reserved
 
@@ -49,7 +49,8 @@ Jason Telford's written permission:
 - the emblem, corner pieces and divider drawn inline in
   [`src/components/hero.rs`](../src/components/hero.rs) (`EMBLEM`, `CORNERS` and
   `DIVIDER`), and the window corner pieces drawn in
-  [`assets/css/main.css`](../assets/css/main.css) (`.window::before`);
+  [`assets/scss/components/_window.scss`](../assets/scss/components/_window.scss)
+  (`.window::before`);
 - the emails' pictures in [`assets/img/email/`](../assets/img/email), used in
   the order receipt and the contact page's messages: the emblem, the divider,
   the diamond and the frame's corner pieces, drawn from the pieces above;
@@ -151,7 +152,7 @@ the recipes in FFXIV Teamcraft's game data.
 ## Other software
 
 The Rust crates listed in [`Cargo.lock`](../Cargo.lock), and the tools that build
-and serve the site (such as Trunk, wasm-bindgen, Binaryen and nginx, set in the
-`Dockerfile`), keep their own licences. So do Ghost, where the tales are
-written, and the MySQL database it keeps them in, both set in
+and serve the site (such as Trunk, wasm-bindgen, Binaryen, Dart Sass and nginx,
+set in the `Dockerfile`), keep their own licences. So do Ghost, where the tales
+are written, and the MySQL database it keeps them in, both set in
 [`deploy/ghost/compose.yaml`](../deploy/ghost/compose.yaml).

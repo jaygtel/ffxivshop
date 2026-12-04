@@ -53,7 +53,8 @@ fn Site(shop: &'static Shop) -> impl IntoView {
     provide_context(tales_kept);
     let menu_open = RwSignal::new(false);
     provide_context(MenuOpen(menu_open));
-    // While the menu is open, the page behind it doesn't scroll (main.css).
+    // While the menu is open, the page behind it doesn't scroll (see
+    // assets/scss/components/_site-nav.scss).
     Effect::new(move |_| browser::set_root_class("menu-open", menu_open.get()));
 
     view! {

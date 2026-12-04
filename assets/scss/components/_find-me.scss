@@ -1,0 +1,74 @@
+@use '../abstracts/supports';
+
+.plaque {
+  padding: 16px 18px;
+  border: 1px solid var(--gold-faint);
+  border-radius: 3px;
+  background:
+    radial-gradient(130% 150% at 0% 0%, rgba(217, 180, 90, 0.1), transparent 60%),
+    radial-gradient(120% 140% at 100% 100%, rgba(42, 127, 212, 0.14), transparent 60%),
+    var(--well);
+  box-shadow: inset 0 1px 0 rgba(248, 233, 187, 0.06);
+}
+
+.plaque-district {
+  margin: 0;
+  color: var(--gold-2);
+  font-family: var(--font-display);
+  font-size: 1.5625rem;
+  font-weight: 600;
+  letter-spacing: 0.04em;
+  line-height: 1.2;
+}
+
+@include supports.text-clip {
+  .plaque-district {
+    // Only as wide as the name, so the gold's bright centre falls on it.
+    width: fit-content;
+    background: var(--gold-text) 50% 50% / 240% 100%;
+    -webkit-background-clip: text;
+    background-clip: text;
+    -webkit-text-fill-color: transparent;
+    color: transparent;
+  }
+}
+
+.plaque-plot {
+  margin: 6px 0 0;
+  font-size: var(--step-1);
+}
+
+.plaque-plot b {
+  color: var(--gold-1);
+  font-family: var(--font-display);
+  font-size: 1.15em;
+  font-weight: 700;
+}
+
+.plaque-world {
+  margin: 4px 0 0;
+  color: var(--muted);
+  font-size: var(--step--1);
+}
+
+.facts {
+  display: grid;
+  grid-template-columns: max-content minmax(0, 1fr);
+  gap: 6px 18px;
+  margin: 0;
+}
+
+.facts dt {
+  padding-top: 2px;
+  color: var(--muted);
+  font-size: var(--step--1);
+}
+
+.facts dd {
+  margin: 0;
+}
+
+.facts strong {
+  color: var(--bright);
+  font-weight: 700;
+}

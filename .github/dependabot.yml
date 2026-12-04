@@ -9,8 +9,9 @@
 # updates" in the repository's Advanced Security settings).
 #
 # Two things Dependabot can't update by itself are checked every Monday by
-# .github/workflows/versions.yml instead: Trunk, wasm-opt and leptosfmt in the
-# Dockerfile, and crates whose newer versions need Cargo.toml changing.
+# .github/workflows/versions.yml instead: Trunk, wasm-opt, dart-sass and
+# leptosfmt in the Dockerfile, and crates whose newer versions need Cargo.toml
+# changing.
 
 version: 2
 

@@ -11,8 +11,8 @@
 //!   lower band, beside its notices. If the page then grows (another tab of
 //!   wares, say), that's no longer the bottom, so it hides again.
 //!
-//! The stacked layout (narrow screens) hides it altogether: see the 960px
-//! block in main.css. The homepage doesn't have it.
+//! The stacked layout (narrow screens) hides it altogether: see media.stacked
+//! in assets/scss/components/_back-to-top.scss. The homepage doesn't have it.
 
 use super::glyphs::ArrowUpIcon;
 use crate::browser;

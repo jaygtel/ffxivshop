@@ -30,8 +30,8 @@ const NOT_FOUND: &str = "This tale could not be found.";
 const SPOILERS: &str = "This tale has spoilers.";
 
 /// The picture widths for a card, by the card's width (see .tale-cards in
-/// main.css): a card is never wider than about 440px beside others, or the
-/// window's width alone on a phone.
+/// assets/scss/pages/_tales.scss): a card is never wider than about 440px
+/// beside others, or the window's width alone on a phone.
 const CARD_SIZES: &str = "(min-width: 700px) 440px, 100vw";
 
 /// The cards loaded so far, which src/app.rs keeps for the whole visit:
@@ -149,8 +149,8 @@ fn card_view(card: Card) -> impl IntoView {
                     })}
             </div>
             <div class="tale-card-body">
-                // The whole card opens the tale (main.css stretches the link
-                // across it).
+                // The whole card opens the tale (assets/scss/pages/_tales.scss
+                // stretches the link across it).
                 <h2 class="tale-card-title">
                     <a href=address>{card.title}</a>
                 </h2>

@@ -1,0 +1,50 @@
+:root {
+  color-scheme: dark;
+
+  // Palette: the coming-soon page's
+  --night-0: #04060f;    // the deepest sky, behind everything
+  --night-1: #08102a;
+  --night-2: #0e1a3c;
+  --aether: #7fd8ff;     // links, focus, the selected row
+  --aether-deep: #2a7fd4;
+  --violet: #6b4bc4;
+  --gold-1: #f8e9bb;     // light gold: button text, highlights
+  --gold-2: #d9b45a;     // frames, ornaments, gil
+  --gold-3: #9c7228;     // deep gold
+  --gold-hi: #f0d68c;    // ornament highlights
+  --ink: #e3ecff;        // text
+  --bright: #eaf4ff;     // prices and other figures that lead
+  --muted: #a3b3d6;      // quieter text
+
+  // Derived
+  --gold-line: rgba(217, 180, 90, 0.42);
+  --gold-faint: rgba(217, 180, 90, 0.16);
+  --glass-top: rgba(16, 30, 66, 0.58);
+  --glass-bottom: rgba(8, 14, 34, 0.62);
+  --glass-solid-top: rgba(16, 30, 66, 0.94);
+  --glass-solid-bottom: rgba(8, 14, 34, 0.96);
+  --edge: rgba(163, 179, 214, 0.16);
+  --well: rgba(4, 8, 22, 0.5);
+  --placeholder: #6f7fa5;
+  --ok: #8edfae;
+  --busy: #efc66b;
+  --stop: #f08f86;
+  --ink-on-gold: #0b1226;
+  // The title's gold, as on the coming-soon page.
+  --gold-text: linear-gradient(100deg, var(--gold-3) 0%, var(--gold-1) 20%, var(--gold-2) 38%, #fff8de 50%,
+    var(--gold-2) 62%, var(--gold-1) 80%, var(--gold-3) 100%);
+
+  // Type
+  --font-display: "Cinzel", "Trajan Pro", Georgia, serif;
+  --font-body: "Alegreya Sans", "Gill Sans", "Segoe UI", "Helvetica Neue", Arial, sans-serif;
+  --font-lore: "Cormorant Garamond", "Cormorant", Garamond, Georgia, "Times New Roman", serif;
+  --step--2: 0.8125rem;
+  --step--1: 0.875rem;
+  --step-0: 1.0625rem;
+  --step-1: 1.25rem;
+  --step-2: 1.5625rem;
+  --step-3: 2rem;
+  --step-4: clamp(2.6rem, 5.5vw + 0.5rem, 4.4rem);
+
+  --radius: 4px;
+}

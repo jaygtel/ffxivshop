@@ -1,0 +1,655 @@
+@use '../abstracts/media';
+
+// Tales From Eorzea (src/pages/tales.rs): the journal's name in a window of
+// its own, with a card for each tale below it; and each tale in a window,
+// in a narrower column than the shop's. The tales' HTML comes cleaned by
+// the tales service, with Ghost's card classes (kg-…) on its pictures,
+// galleries, quotes, callouts and spoiler blocks.
+.tales {
+  display: grid;
+  gap: clamp(22px, 3vw, 34px);
+}
+
+// Set like the hero's lore.
+.tales-about {
+  margin: 0;
+  color: var(--muted);
+  font-family: var(--font-lore);
+  font-size: clamp(1.12rem, 2.8vw, 1.42rem);
+  font-style: italic;
+  font-weight: 500;
+  line-height: 1.55;
+  text-wrap: balance;
+}
+
+.tales-status {
+  margin: 0;
+  color: var(--muted);
+}
+
+// As many cards to a row as fit at 300px or more.
+.tale-cards {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(min(100%, 300px), 1fr));
+  gap: clamp(18px, 2.4vw, 28px);
+}
+
+.tale-card {
+  display: flex;
+  flex-direction: column;
+  transition: border-color 0.2s ease, translate 0.2s ease;
+}
+
+.tale-card:hover,
+.tale-card:focus-within {
+  border-color: rgba(240, 214, 140, 0.72);
+  translate: 0 -2px;
+}
+
+.tale-card-body {
+  display: grid;
+  align-content: start;
+  gap: 6px;
+  padding: 14px 18px 18px;
+}
+
+.tale-card-title {
+  margin: 0;
+  font-family: var(--font-display);
+  font-size: 1.125rem;
+  font-weight: 600;
+  letter-spacing: 0.03em;
+  line-height: 1.3;
+}
+
+.tale-card-title a {
+  color: var(--gold-1);
+  text-decoration: none;
+}
+
+// The whole card opens the tale: the title's link reaches over all of it,
+// and its focus ring goes round the card.
+.tale-card-title a::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  z-index: 2;
+  border-radius: var(--radius);
+}
+
+.tale-card-title a:focus-visible {
+  outline: none;
+}
+
+.tale-card-title a:focus-visible::after {
+  outline: 2px solid var(--aether);
+  outline-offset: 8px;
+}
+
+.tale-meta {
+  margin: 0;
+  color: var(--muted);
+  font-size: var(--step--1);
+}
+
+.tale-dot {
+  margin-inline: 0.45em;
+  color: var(--gold-3);
+}
+
+.tale-summary {
+  margin: 0;
+}
+
+.tales-more {
+  display: grid;
+  justify-items: center;
+  gap: 10px;
+  text-align: center;
+}
+
+.tales-more .btn {
+  padding: 9px 22px;
+  font-family: var(--font-display);
+  letter-spacing: 0.06em;
+}
+
+// A tale: about 70 characters to a line (--measure), with wide pictures
+// spreading wider and full-width ones across the whole window.
+.tale-page {
+  max-width: 1080px;
+}
+
+.tale-window {
+  --measure: 37.5rem;
+  --tale-columns:
+    [full-start] minmax(0, 1fr)
+    [wide-start] minmax(0, 6rem)
+    [text-start] min(100%, var(--measure)) [text-end]
+    minmax(0, 6rem) [wide-end]
+    minmax(0, 1fr) [full-end];
+}
+
+.tale-window .window-title h1 {
+  font-size: clamp(1.35rem, 1.05rem + 1.2vw, 1.875rem);
+  line-height: 1.25;
+}
+
+.tale-body {
+  gap: 24px;
+  padding: clamp(18px, 3vw, 30px) clamp(18px, 4vw, 44px) clamp(22px, 3vw, 34px);
+}
+
+.tale-byline,
+.tale-foot,
+.spoiler-note {
+  justify-self: center;
+  width: min(100%, var(--measure));
+}
+
+.tale-byline {
+  margin: 0;
+  color: var(--muted);
+  font-size: var(--step--1);
+}
+
+// From 961px wide, where the full bar takes over from the menu, a tale's
+// title and byline sit in the middle, over the text. The title's diamond
+// moves into the title, hanging just before its first word, the same
+// distance away as before, so it stays beside the words however many lines
+// they take, and the words themselves sit in the middle. Narrower, both keep
+// to the left, as in every other window.
+@include media.wide {
+  .tale-window .window-title {
+    justify-content: center;
+  }
+
+  .tale-window .window-title::before {
+    display: none;
+  }
+
+  .tale-window .window-title h1,
+  .tale-byline {
+    text-align: center;
+  }
+
+  .tale-window .window-title h1::before {
+    content: "";
+    display: inline-block;
+    position: relative;
+    top: calc(0.625em - 5px);
+    width: 10px;
+    height: 10px;
+    margin: 0 12px 0 -22px;
+    padding: 2px;
+    border: 1px solid var(--gold-hi);
+    background: var(--aether) content-box;
+    vertical-align: top;
+    transform: rotate(45deg);
+    box-shadow: 0 0 10px rgba(127, 216, 255, 0.45);
+  }
+}
+
+.spoiler-note {
+  display: grid;
+  justify-items: center;
+  gap: 14px;
+  padding: 28px 20px;
+  border: 1px dashed rgba(217, 180, 90, 0.4);
+  border-radius: 3px;
+  background: rgba(217, 180, 90, 0.07);
+  text-align: center;
+}
+
+.spoiler-note p {
+  margin: 0;
+  color: var(--gold-1);
+  font-family: var(--font-lore);
+  font-size: 1.35rem;
+  font-style: italic;
+  font-weight: 500;
+}
+
+.tale-content,
+.tale-text {
+  display: grid;
+  grid-template-columns: var(--tale-columns);
+}
+
+// Keyboard focus moves here once a tale with spoilers is shown; it isn't a
+// control, so it gets no focus ring.
+.tale-content:focus {
+  outline: none;
+}
+
+.tale-feature {
+  grid-column: wide;
+  margin: 0 0 1.8em;
+}
+
+.tale-text {
+  grid-column: full;
+  font-size: 1.125rem;
+  line-height: 1.7;
+  overflow-wrap: break-word;
+}
+
+.tale-text > * {
+  grid-column: text;
+  min-width: 0;
+  margin: 0 0 1.1em;
+}
+
+.tale-text > :last-child {
+  margin-bottom: 0;
+}
+
+.tale-text > .kg-width-wide {
+  grid-column: wide;
+}
+
+.tale-text > .kg-width-full {
+  grid-column: full;
+}
+
+.tale-text h1,
+.tale-text h2,
+.tale-text h3,
+.tale-text h4,
+.tale-text h5,
+.tale-text h6 {
+  margin: 1.5em 0 0.55em;
+  color: var(--gold-1);
+  font-family: var(--font-display);
+  font-weight: 600;
+  letter-spacing: 0.03em;
+  line-height: 1.3;
+  text-transform: none;
+}
+
+.tale-text h1,
+.tale-text h2 {
+  font-size: 1.5rem;
+}
+
+.tale-text h3 {
+  font-size: 1.25rem;
+}
+
+.tale-text h4,
+.tale-text h5,
+.tale-text h6 {
+  font-size: 1.0625rem;
+}
+
+.tale-text > :first-child {
+  margin-top: 0;
+}
+
+.tale-text ul,
+.tale-text ol {
+  padding-left: 1.4em;
+}
+
+.tale-text li + li {
+  margin-top: 0.35em;
+}
+
+.tale-text blockquote {
+  margin: 0.4em 0 1.5em;
+  padding: 0.1em 0 0.1em 1.1em;
+  border-left: 2px solid var(--gold-line);
+  color: #d4e0f8;
+  font-family: var(--font-lore);
+  font-size: 1.32rem;
+  font-style: italic;
+  font-weight: 500;
+  line-height: 1.5;
+}
+
+.tale-text blockquote.kg-blockquote-alt {
+  padding: 0.2em 1em;
+  border: 0;
+  color: var(--gold-1);
+  font-size: 1.6rem;
+  text-align: center;
+  text-wrap: balance;
+}
+
+// Pictures in a thin gold frame, like a window's: a gold border, a dark gap,
+// then a fainter gold ring.
+.tale-text img,
+.tale-feature-img {
+  display: block;
+  max-width: 100%;
+  height: auto;
+}
+
+.tale-feature-img,
+.tale-text .kg-image-card img,
+.tale-text .kg-gallery-image img {
+  border: 1px solid rgba(217, 180, 90, 0.5);
+  border-radius: 2px;
+  box-shadow:
+    0 0 0 4px rgba(6, 10, 26, 0.55),
+    0 0 0 5px rgba(217, 180, 90, 0.18),
+    0 16px 34px -14px rgba(0, 0, 0, 0.7);
+}
+
+.tale-feature-img,
+.tale-text .kg-image-card img {
+  margin-inline: auto;
+}
+
+.tale-feature figcaption,
+.tale-text figcaption {
+  margin-top: 14px;
+  color: var(--muted);
+  font-size: var(--step--1);
+  font-style: italic;
+  line-height: 1.5;
+  text-align: center;
+}
+
+.tale-text figure {
+  margin: 0.5em 0 1.6em;
+}
+
+// Each picture's share of its row comes with it (its width over its
+// height), so every picture in a row is the same height.
+.tale-text .kg-gallery-container {
+  display: grid;
+  gap: 14px;
+}
+
+.tale-text .kg-gallery-row {
+  display: flex;
+  gap: 14px;
+}
+
+.tale-text .kg-gallery-image {
+  flex: 1 1 0;
+  min-width: 0;
+}
+
+.tale-text .kg-gallery-image img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+
+.tale-text .kg-callout-card {
+  display: flex;
+  gap: 12px;
+  padding: 14px 18px;
+  border: 1px solid var(--gold-faint);
+  border-radius: 3px;
+  background: var(--well);
+}
+
+.tale-text .kg-callout-emoji {
+  flex: none;
+  font-size: 1.25rem;
+  line-height: 1.6;
+}
+
+.tale-text .kg-callout-text {
+  min-width: 0;
+}
+
+.tale-text .kg-callout-card-grey {
+  background: rgba(163, 179, 214, 0.1);
+}
+
+.tale-text .kg-callout-card-white {
+  background: rgba(234, 244, 255, 0.08);
+}
+
+.tale-text .kg-callout-card-blue {
+  border-color: rgba(127, 216, 255, 0.26);
+  background: rgba(42, 127, 212, 0.14);
+}
+
+.tale-text .kg-callout-card-green {
+  border-color: rgba(142, 223, 174, 0.26);
+  background: rgba(142, 223, 174, 0.1);
+}
+
+.tale-text .kg-callout-card-yellow,
+.tale-text .kg-callout-card-accent {
+  border-color: var(--gold-line);
+  background: rgba(217, 180, 90, 0.1);
+}
+
+.tale-text .kg-callout-card-red,
+.tale-text .kg-callout-card-pink {
+  border-color: rgba(240, 143, 134, 0.26);
+  background: rgba(240, 143, 134, 0.1);
+}
+
+.tale-text .kg-callout-card-purple {
+  border-color: rgba(107, 75, 196, 0.4);
+  background: rgba(107, 75, 196, 0.16);
+}
+
+// A divider: the gold line fading out at both ends, with the windows'
+// diamond at its centre.
+.tale-text hr {
+  position: relative;
+  overflow: visible;
+  height: 1px;
+  margin: 1.8em 0;
+  border: 0;
+  background: linear-gradient(90deg, rgba(217, 180, 90, 0), rgba(217, 180, 90, 0.5) 30%,
+    rgba(217, 180, 90, 0.5) 70%, rgba(217, 180, 90, 0));
+}
+
+.tale-text hr::after {
+  content: "";
+  position: absolute;
+  top: 50%;
+  left: 50%;
+  width: 10px;
+  height: 10px;
+  padding: 2px;
+  border: 1px solid var(--gold-hi);
+  background: var(--aether) content-box, #0b1430 padding-box;
+  transform: translate(-50%, -50%) rotate(45deg);
+  box-shadow: 0 0 10px rgba(127, 216, 255, 0.45);
+}
+
+// Spoiler blocks (Ghost's toggle cards): a gold-edged bar with the block's
+// heading, opening on a click or Enter.
+.tale-text .kg-toggle-card {
+  border: 1px solid var(--gold-line);
+  border-radius: 3px;
+  background: linear-gradient(180deg, rgba(217, 180, 90, 0.08), rgba(217, 180, 90, 0.02)), var(--well);
+}
+
+.tale-text .kg-toggle-heading {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  padding: 12px 16px;
+  color: var(--gold-1);
+  font-family: var(--font-display);
+  font-size: 1rem;
+  font-weight: 600;
+  letter-spacing: 0.04em;
+  line-height: 1.35;
+  list-style: none;
+  cursor: pointer;
+}
+
+.tale-text .kg-toggle-heading::-webkit-details-marker {
+  display: none;
+}
+
+.tale-text .kg-toggle-heading::after {
+  content: "";
+  flex: none;
+  width: 8px;
+  height: 8px;
+  margin-left: auto;
+  border-right: 1.5px solid var(--gold-2);
+  border-bottom: 1.5px solid var(--gold-2);
+  transform: translateY(-2px) rotate(45deg);
+  transition: transform 0.2s ease;
+}
+
+.tale-text .kg-toggle-card[open] > .kg-toggle-heading::after {
+  transform: translateY(2px) rotate(225deg);
+}
+
+.tale-text .kg-toggle-heading:focus-visible {
+  outline-offset: -2px;
+}
+
+.tale-text .kg-toggle-content {
+  padding: 12px 16px 14px;
+  border-top: 1px solid var(--gold-faint);
+}
+
+.tale-text .kg-toggle-content > :first-child {
+  margin-top: 0;
+}
+
+.tale-text .kg-toggle-content > :last-child {
+  margin-bottom: 0;
+}
+
+.tale-text code {
+  padding: 0.1em 0.35em;
+  border-radius: 3px;
+  background: var(--well);
+  font-size: 0.875em;
+}
+
+.tale-text pre {
+  overflow-x: auto;
+  padding: 12px 14px;
+  border: 1px solid var(--edge);
+  border-radius: 3px;
+  background: var(--well);
+  font-size: 0.875rem;
+  line-height: 1.5;
+}
+
+.tale-text pre code {
+  padding: 0;
+  background: none;
+  font-size: inherit;
+}
+
+// A wide table scrolls by itself rather than widening the page.
+.tale-text table {
+  display: block;
+  overflow-x: auto;
+  border-collapse: collapse;
+  font-size: var(--step--1);
+}
+
+.tale-text th,
+.tale-text td {
+  padding: 6px 10px;
+  border: 1px solid var(--edge);
+  text-align: left;
+}
+
+// The foot of a tale: Sigrid's picture and bio, then the tales either side
+// and all the tales.
+.tale-foot {
+  display: grid;
+  gap: 22px;
+  padding-top: 24px;
+  border-top: 1px solid var(--gold-faint);
+}
+
+.tale-author {
+  display: flex;
+  align-items: center;
+  gap: 16px;
+}
+
+.tale-author-picture {
+  flex: none;
+  width: 72px;
+  height: 72px;
+  border: 1px solid var(--gold-line);
+  border-radius: 50%;
+  object-fit: cover;
+  box-shadow:
+    0 0 0 3px rgba(6, 10, 26, 0.55),
+    0 0 0 4px rgba(217, 180, 90, 0.2);
+}
+
+.tale-author-words {
+  display: grid;
+  gap: 2px;
+  min-width: 0;
+}
+
+.tale-author-name {
+  margin: 0;
+  color: var(--gold-1);
+  font-family: var(--font-display);
+  font-weight: 600;
+  letter-spacing: 0.04em;
+}
+
+.tale-author-bio {
+  margin: 0;
+  color: var(--muted);
+  font-size: var(--step--1);
+}
+
+.tale-links {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 11rem), 1fr));
+  gap: 10px;
+}
+
+.tale-link {
+  display: grid;
+  align-content: start;
+  gap: 3px;
+  padding: 10px 14px;
+  border: 1px solid var(--gold-faint);
+  border-radius: 3px;
+  background: var(--well);
+  text-decoration: none;
+  transition: border-color 0.2s ease;
+}
+
+.tale-link:hover {
+  border-color: var(--gold-line);
+}
+
+.tale-link-label {
+  color: var(--muted);
+  font-family: var(--font-display);
+  font-size: 0.6875rem;
+  font-weight: 600;
+  letter-spacing: 0.16em;
+  text-transform: uppercase;
+}
+
+.tale-link-title {
+  color: var(--gold-1);
+  line-height: 1.35;
+}
+
+@include media.small-phone {
+  .tale-text {
+    font-size: 1.0625rem;
+    line-height: 1.65;
+  }
+
+  .tale-text blockquote {
+    font-size: 1.22rem;
+  }
+
+  .tale-text blockquote.kg-blockquote-alt {
+    font-size: 1.4rem;
+  }
+}

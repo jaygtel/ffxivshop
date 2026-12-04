@@ -1,0 +1,20 @@
+// The parts of the site, one partial each, in the order they load. Where two
+// rules set the same property at the same specificity, the later one wins,
+// so the order matters: the footer's Member Login and Subscribe override the
+// padding of the hero's shared button rule, so the footer loads after the
+// hero.
+@use 'hero';
+@use 'site-nav';
+@use 'window';
+@use 'buttons';
+@use 'crafters';
+@use 'wares';
+@use 'icons';
+@use 'fields';
+@use 'order-slip';
+@use 'find-me';
+@use 'steps';
+@use 'contact-card';
+@use 'tale-picture';
+@use 'footer';
+@use 'back-to-top';

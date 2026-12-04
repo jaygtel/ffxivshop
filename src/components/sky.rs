@@ -1,7 +1,8 @@
 //! The backdrop: the coming-soon page's night sky, drawn on a canvas from
 //! Rust. Stars twinkle, and motes of aether (mostly blue, a few gold) drift
 //! up through them. The glows, aurora and vignette underneath are CSS (see
-//! main.css). With reduced motion turned on it draws one still frame.
+//! assets/scss/layout/_sky.scss). With reduced motion turned on it draws one
+//! still frame.
 
 use leptos::prelude::*;
 use std::cell::RefCell;

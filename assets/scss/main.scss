@@ -1,0 +1,19 @@
+// Aether & Allure
+// Look: the coming-soon page's night sky (deep indigo glows, a drifting
+// aurora, stars and motes of aether) with gold-framed glass windows floating
+// over it, and the navigation across the top of every page. The homepage is
+// the full-screen hero. On the shop page, the wares window leads and the
+// order slip rides beside it while you browse; Request a craft and then
+// Collection sit side by side underneath. The contact page is one window,
+// holding its form.
+//
+// Trunk compiles this file into the stylesheet the site serves, as
+// /assets/css/main-<hash>.css (see index.html). The four folders load in
+// this order, and each folder's _index.scss loads its partials in order.
+// abstracts/ holds the named breakpoints (_media.scss) and the gradient-text
+// check (_supports.scss), which partials load by name; they add no CSS of
+// their own.
+@use 'base';
+@use 'layout';
+@use 'components';
+@use 'pages';

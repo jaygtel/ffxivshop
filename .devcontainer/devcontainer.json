@@ -58,9 +58,9 @@
 
   "customizations": {
     "zed": {
-      // Syntax highlighting for shop.toml, the Dockerfile and index.html.
-      // Rust and CSS support are built into Zed.
-      "extensions": ["toml", "dockerfile", "html"]
+      // Syntax highlighting for shop.toml, the Dockerfile, index.html and the
+      // Sass in assets/scss. Rust and CSS support are built into Zed.
+      "extensions": ["toml", "dockerfile", "html", "scss"]
     },
     // The same container works in VS Code too.
     "vscode": {
