@@ -31,8 +31,8 @@ use leptos_router::components::A;
 #[derive(Clone, Copy)]
 pub struct MenuOpen(pub RwSignal<bool>);
 
-/// The width from which the whole bar shows and the menu isn't used (the
-/// 961px in main.css).
+/// The width from which the whole bar shows and the menu isn't used
+/// (media.wide in assets/scss/abstracts/_media.scss).
 const WIDE_FROM: f64 = 961.0;
 
 #[component]
@@ -117,7 +117,8 @@ pub fn SiteNav(shop: &'static Shop) -> impl IntoView {
             // menu's frame covers the bar's gold line.
             <span class="emblem" aria-hidden="true" inner_html=emblem_art("nav-")></span>
             // The emblem leads home where the whole bar shows, and opens the
-            // menu where it doesn't (main.css shows one or the other).
+            // menu where it doesn't (assets/scss/components/_site-nav.scss
+            // shows one or the other).
             <a class="emblem-home" href=pages::HOME aria-label="Go to the homepage"></a>
             <button
                 type="button"
