@@ -1,0 +1,64 @@
+// The contact page: the form's window, in a narrower column than the
+// shop's, as a form reads best at about this width.
+.contact-page {
+  max-width: 840px;
+}
+
+// The form's boxes go by its own width (see .field-pair below).
+.message-fields {
+  container: message / inline-size;
+  display: grid;
+  gap: 14px;
+}
+
+// The name and email side by side, the same width; one above the other
+// where the form is narrow.
+.message-fields .field-pair {
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+}
+
+@container message (max-width: 479.98px) {
+  .message-fields .field-pair {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+
+.message-fields textarea {
+  min-height: 11.5em;
+  line-height: 1.5;
+  resize: vertical;
+}
+
+// How many characters are left, once there are only a few.
+.message-left:empty {
+  display: none;
+}
+
+.message-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+// A message that has just been sent.
+.message-sent {
+  display: grid;
+  justify-items: start;
+  gap: 10px;
+}
+
+// Keyboard focus moves here once the message has gone; it isn't a control,
+// so it gets no focus ring.
+.message-sent:focus {
+  outline: none;
+}
+
+.message-sent p {
+  margin: 0;
+}
+
+.message-to {
+  color: var(--gold-1);
+  font-weight: 700;
+  overflow-wrap: anywhere;
+}
