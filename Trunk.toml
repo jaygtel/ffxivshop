@@ -6,6 +6,13 @@ dist = "dist"
 # links have no domain in them, so it still works on any domain.
 public_url = "/"
 
+[tools]
+# The dart-sass that compiles the Sass in assets/scss: the version the
+# Dockerfile installs (DART_SASS_VERSION). Trunk uses the installed one only
+# when the versions match, and downloads this one otherwise, so the Docker
+# build stops if the two differ.
+sass = "1.108.2"
+
 [serve]
 port = 8080
 
