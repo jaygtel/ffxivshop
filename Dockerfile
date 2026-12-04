@@ -1,7 +1,8 @@
 # Aether & Allure: one Dockerfile for development and for the server.
 #
 #   wasm-bindgen-version   the wasm-bindgen version in Cargo.lock, on its own
-#   tools        Rust (from rust-toolchain.toml), Trunk, wasm-bindgen and wasm-opt
+#   tools        Rust (from rust-toolchain.toml), Trunk, wasm-bindgen, wasm-opt
+#                and dart-sass
 #   dev          the dev container Zed opens: tools + git, leptosfmt and a user account
 #   build        compiles the site with `trunk build --release --locked`
 #   site         what runs on the server: nginx serving the built site (behind Traefik)
@@ -51,15 +52,21 @@ RUN awk '/^name = "wasm-bindgen"$/ { getline; gsub(/^version = "|"$/, ""); print
 # =============================================================================
 FROM rust:1.100.0-slim-trixie@sha256:24516ae4487ab804e3db145c93f7240e58e225587ab9b7c62ea31a218727bf67 AS tools
 
-# Pinned tool versions and the SHA-256 of each download (the upstream release
-# checksums). The weekly versions check opens an issue when there are newer
-# ones, with their checksums (see .github/workflows/versions.yml).
+# Pinned tool versions and the SHA-256 of each download: the upstream release
+# checksums, or for dart-sass, which publishes none, worked out from the
+# downloads. The weekly versions check opens an issue when there are newer
+# ones, with their checksums (see .github/workflows/versions.yml). Trunk.toml
+# names the same dart-sass version, and the build stage stops if the two
+# differ.
 ARG TRUNK_VERSION=0.22.1
 ARG TRUNK_SHA256_AMD64=2ab8d548fd5ed9cda50906f61fd8654204e7893bd52ebbfd90533862b7d71ee1
 ARG TRUNK_SHA256_ARM64=b4017d1e0bfcffb4f4bee2be37c48def21e6e6896c3d0f503c43c42f714e57ea
 ARG BINARYEN_VERSION=131
 ARG BINARYEN_SHA256_AMD64=b5bf1f0eaf17c63ee588ff7a5954dc8f6ce2c26989051c66f24dfe9ece3e46db
 ARG BINARYEN_SHA256_ARM64=ba991f677edd9a21d2bc96c0144bc8ac5b112d4d98a3eb266e075e22e557df2a
+ARG DART_SASS_VERSION=1.108.2
+ARG DART_SASS_SHA256_AMD64=32d2eb5b83cbc180fce9657ff3c57401a9006c59eccfe0bfdde0aa755a66d42f
+ARG DART_SASS_SHA256_ARM64=1c7a587c81467e8f7551d71e5d62845b53270033c5cc3d36aa8fa07330a5d2a9
 
 SHELL ["/bin/bash", "-o", "pipefail", "-c"]
 
@@ -84,20 +91,24 @@ RUN set -eux; \
     rm -rf /tmp/toolchain; \
     chmod -R a+w "${RUSTUP_HOME}" "${CARGO_HOME}"
 
-# Trunk and wasm-opt: prebuilt and checksum-verified, so builds never
-# download tools.
+# Trunk, wasm-opt and dart-sass: prebuilt and checksum-verified, so builds
+# never download tools. dart-sass keeps its own folder, linked as `sass`.
 RUN set -eux; \
     arch="$(dpkg --print-architecture)"; \
     case "$arch" in \
         amd64) \
             cpu=x86_64; \
+            sass_cpu=x64; \
             trunk_sha="${TRUNK_SHA256_AMD64}"; \
             binaryen_sha="${BINARYEN_SHA256_AMD64}"; \
+            sass_sha="${DART_SASS_SHA256_AMD64}"; \
             ;; \
         arm64) \
             cpu=aarch64; \
+            sass_cpu=arm64; \
             trunk_sha="${TRUNK_SHA256_ARM64}"; \
             binaryen_sha="${BINARYEN_SHA256_ARM64}"; \
+            sass_sha="${DART_SASS_SHA256_ARM64}"; \
             ;; \
         *) \
             echo "Unsupported CPU architecture: $arch (use amd64 or arm64)" >&2; \
@@ -120,10 +131,16 @@ RUN set -eux; \
     tar -xzf binaryen.tar.gz --strip-components=2 -C /usr/local/bin \
         "binaryen-version_${BINARYEN_VERSION}/bin/wasm-opt"; \
     \
+    download "https://github.com/sass/dart-sass/releases/download/${DART_SASS_VERSION}/dart-sass-${DART_SASS_VERSION}-linux-${sass_cpu}.tar.gz" \
+        dart-sass.tar.gz "$sass_sha"; \
+    tar -xzf dart-sass.tar.gz -C /usr/local/lib; \
+    ln -s /usr/local/lib/dart-sass/sass /usr/local/bin/sass; \
+    \
     cd /; \
     rm -rf "$work"; \
     trunk --version; \
-    wasm-opt --version
+    wasm-opt --version; \
+    sass --version
 
 # wasm-bindgen: whichever version Cargo.lock has, built from crates.io, where
 # cargo checks every download, with the exact dependencies in its own lock
@@ -207,15 +224,25 @@ WORKDIR /home/${USERNAME}
 # =============================================================================
 # Compiles the site, with exactly the crates in Cargo.lock (--locked, as the
 # other images do), so a Cargo.lock that has fallen behind Cargo.toml stops
-# the build rather than changing quietly. The cache mounts keep downloaded
-# crates and compiled dependencies between builds, so after editing shop.toml
-# a rebuild takes seconds rather than minutes.
+# the build rather than changing quietly. Trunk compiles the Sass with the
+# dart-sass installed above only when it's the version Trunk.toml names, and
+# would download another otherwise, so the build stops first if they differ.
+# The cache mounts keep downloaded crates and compiled dependencies between
+# builds, so after editing shop.toml a rebuild takes seconds rather than
+# minutes.
 FROM tools AS build
 
 WORKDIR /app
 COPY . .
 RUN --mount=type=cache,target=/usr/local/cargo/registry \
     --mount=type=cache,target=/app/target \
+    set -eu; \
+    named="$(sed -n 's/^sass = "\(.*\)"$/\1/p' Trunk.toml)"; \
+    installed="$(sass --version)"; \
+    if [ "$named" != "$installed" ]; then \
+        echo "Trunk.toml names dart-sass ${named:-(none)}, but the image has ${installed}: change DART_SASS_VERSION and Trunk.toml together" >&2; \
+        exit 1; \
+    fi; \
     trunk build --release --locked
 
 # =============================================================================
