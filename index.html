@@ -34,13 +34,14 @@
     <script src="/assets/js/intro.js" defer></script>
 
     <!-- What Trunk builds and copies into the site. The site keeps the
-         project's layout: the shop's script and WebAssembly go in assets/js,
-         the stylesheet in assets/css, and the fonts, images and intro.js in
-         the same assets/ folders as here. favicon.ico and apple-touch-icon.png
-         go at the top level instead, where browsers, Google and iPhones ask
-         for them by name. -->
+         project's layout, apart from the styles: the shop's script and
+         WebAssembly go in assets/js, the stylesheet Trunk compiles from the
+         Sass in assets/scss goes in assets/css, and the fonts, images and
+         intro.js go in the same assets/ folders as here. favicon.ico and
+         apple-touch-icon.png go at the top level instead, where browsers,
+         Google and iPhones ask for them by name. -->
     <link data-trunk rel="rust" data-bin="ffxiv-shop" data-wasm-opt="z" data-target-path="assets/js">
-    <link data-trunk rel="css" href="assets/css/main.css" data-target-path="assets/css">
+    <link data-trunk rel="scss" href="assets/scss/main.scss" data-target-path="assets/css">
     <link data-trunk rel="copy-dir" href="assets/fonts" data-target-path="assets/fonts">
     <link data-trunk rel="copy-file" href="assets/js/intro.js" data-target-path="assets/js">
     <link data-trunk rel="copy-file" href="assets/img/favicon.svg" data-target-path="assets/img">
