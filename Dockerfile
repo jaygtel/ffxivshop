@@ -50,7 +50,7 @@ RUN awk '/^name = "wasm-bindgen"$/ { getline; gsub(/^version = "|"$/, ""); print
     && grep -Eqx '[0-9]+\.[0-9]+\.[0-9]+' /wasm-bindgen-version
 
 # =============================================================================
-FROM rust:1.100.0-slim-trixie@sha256:24516ae4487ab804e3db145c93f7240e58e225587ab9b7c62ea31a218727bf67 AS tools
+FROM rust:1.100.1-slim-trixie@sha256:391b75c3f92c9be38199a8c5b93a4e05394f1b33e288aac99f327706f918a578 AS tools
 
 # Pinned tool versions and the SHA-256 of each download: the upstream release
 # checksums, or for dart-sass, which publishes none, worked out from the
@@ -249,7 +249,7 @@ RUN --mount=type=cache,target=/usr/local/cargo/registry \
 # What runs on the server: nginx serving the finished site over HTTP on port
 # 8080, as an unprivileged user. Traefik sits in front and handles HTTPS with
 # your Cloudflare Origin certificate (see deploy/traefik/aether-allure.yml).
-FROM nginx/nginx-unprivileged:1.30.7-alpine-slim@sha256:8432c57ac86f178741af2b89948bd9087cb9df1c415bc1ab4d23735c4f0e3e61 AS site
+FROM nginx/nginx-unprivileged:1.30.8-alpine-slim@sha256:bb9e3d088ffe714630d4b7bc8f76dd27dd905b24c4436819069555db5fd81e00 AS site
 
 COPY deploy/nginx.conf /etc/nginx/conf.d/default.conf
 # Writes /details.json from the server's .env each time the container starts:
