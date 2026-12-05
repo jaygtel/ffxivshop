@@ -24,9 +24,10 @@ $on-side-height: 500px;
 }
 
 // Stacked, but wider than a phone: where the footer's columns become two
-// panels that swipe.
+// panels that swipe. Written as a range, so it starts straight after the
+// phone's width, with no gap in a zoomed window.
 @mixin panels {
-  @media (min-width: $phone-width + 1px) and (max-width: $stacked-width) {
+  @media (width > $phone-width) and (width <= $stacked-width) {
     @content;
   }
 }
