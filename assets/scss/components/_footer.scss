@@ -10,8 +10,8 @@
 // middle; and the newest tales' pictures on the right. Member Login and the
 // subscribe box share a row under the left and right columns. From 641px to
 // 960px wide the columns become two panels in one place that swipe, the
-// pages and the tales first, and on phones all three stack in one centred
-// column, the middle first (the blocks below). The lower band, deeper
+// pages and the tales first, and on phones three, the pages, then the
+// tales, then the middle column (the blocks below). The lower band, deeper
 // night, holds the notices.
 .footer {
   position: relative;
@@ -95,9 +95,12 @@
 }
 
 // The pages, Member Login, the tales and the subscribe box: the first panel
-// where the columns swipe (the panels block below); elsewhere they lay out
-// with the rest of the columns.
-.footer-more {
+// where there are two (the panels block below), and on phones the first two
+// of three, the pages and Member Login, then the tales and the subscribe box
+// (the phone block); elsewhere they lay out with the rest of the columns.
+.footer-more,
+.footer-nav-panel,
+.footer-tales-panel {
   display: contents;
 }
 
@@ -356,15 +359,22 @@
 
 // A picture on its own: its frame takes the picture's own shape once it has
 // loaded, so nothing shows around it, and keeps the landscape shape until
-// then (no taller than it is wide, as most are).
-.footer-pictures.one .footer-picture:has(img) {
-  aspect-ratio: auto;
+// then (no taller than it is wide, as most are). On phones too, where only
+// the newest shows (the phone block).
+@mixin picture-alone {
+  .footer-picture:has(img) {
+    aspect-ratio: auto;
+  }
+
+  .footer-picture img {
+    height: auto;
+    max-height: 260px;
+    aspect-ratio: auto 3 / 2;
+  }
 }
 
-.footer-pictures.one .footer-picture img {
-  height: auto;
-  max-height: 260px;
-  aspect-ratio: auto 3 / 2;
+.footer-pictures.one {
+  @include picture-alone;
 }
 
 .footer-picture:hover {
@@ -526,44 +536,13 @@
   text-transform: uppercase;
 }
 
-// Narrower: the middle column across the top, with the pages and the tales
-// side by side under it. The panels take over from 641px to 960px wide and
-// phones stack the columns (the blocks below), so this shows only between
-// those, where a zoomed window can be a fraction of a pixel wider than
-// 640px.
+// Where the columns swipe, as two panels or three (the blocks below): the
+// panels share one place, so the footer keeps the tallest one's height
+// whichever shows, with the shorter ones in the middle of it, and the
+// diamonds sit under them. Swiping, or the diamonds, switch panels
+// (footer.rs sets data-panel, data-from and data-moved): the panel showing
+// slides out the way the swipe went, and the next slides in behind it.
 @include media.stacked {
-  .footer-columns {
-    grid-template-columns: repeat(2, minmax(0, 1fr));
-    grid-template-areas:
-      "brand brand"
-      "links tales"
-      "login subscribe";
-    gap: 22px 24px;
-  }
-
-  .footer-brand {
-    margin-bottom: 18px;
-  }
-
-  // Room under the notices for the shop page's order bar, while it shows.
-  .shop-page:has(.order-peek:not([hidden])) .footer-notices {
-    padding-bottom: 104px;
-  }
-}
-
-// Where the pages and the tales fit side by side, but not beside the middle
-// column too (footer.rs asks the same): two panels in one place. The panel
-// that shows first has the pages, under a Navigation heading, and the tales
-// side by side, with a gold line standing between them that fades out at
-// both ends, like the rule under a window's title; the other has the middle
-// column. The first panel's two columns share their rows: the headings; the
-// pages and the pictures; the profiles and the email box; Member Login and
-// Subscribe. Swiping either way, or the diamonds under them, switch panels
-// (footer.rs sets data-panel and data-moved): the panel showing slides out
-// the way the swipe went, and the other slides in behind it. Both share one
-// place, so the footer keeps the taller one's height whichever shows, with
-// the shorter one in the middle of it.
-@include media.panels {
   .footer-columns {
     grid-template-columns: minmax(0, 1fr);
     grid-template-areas:
@@ -577,43 +556,43 @@
     touch-action: pan-y pinch-zoom;
   }
 
+  // The panels, as each layout has them. Each has room for the bottom half
+  // of the emblem, as the middle column has.
   .footer-brand,
-  .footer-more {
+  .footer-more,
+  .footer-nav-panel,
+  .footer-tales-panel {
     grid-area: panel;
     align-self: center;
-    margin-bottom: 0;
+    padding-top: calc(var(--nav-emblem) / 2 + 24px - var(--footer-pad));
     animation-duration: 0.45s;
     animation-timing-function: cubic-bezier(0.22, 1, 0.36, 1);
   }
 
-  // Room for the bottom half of the emblem, as the middle column has, then
-  // the rows both columns share, 22px apart, as the pages' column always
-  // was. --pictures-rise draws the pictures up under their heading, as close
-  // as before; --pages-drop sets the pages a little lower than their place
-  // in the row, so the foot of Contact's letters lines up with the foot of
-  // the pictures' bottom row (two rows of 260px-wide pictures end 170.67px
-  // down the row; the foot of Contact's letters, 14px Cinzel 25.59px down
-  // its 44px row, 157.59px).
+  // --pictures-rise draws the pictures up under their heading, as close as
+  // beside the other columns; --pages-drop sets the pages a little lower, so
+  // where the pages and the tales sit side by side, the foot of Contact's
+  // letters lines up with the foot of the pictures' bottom row (two rows of
+  // 260px-wide pictures end 170.67px down the row; the foot of Contact's
+  // letters, 14px Cinzel 25.59px down its 44px row, 157.59px). On phones the
+  // pages keep the same room above them.
   .footer-more {
     --pictures-rise: 6px;
     --pages-drop: 13.08px;
-    display: grid;
-    grid-template-columns: minmax(0, 1fr) 1px minmax(0, 1fr);
-    grid-template-areas:
-      "nav-heading line tales-heading"
-      "pages line pictures"
-      "profiles line email"
-      "login line join";
-    align-items: start;
-    gap: 22px 24px;
-    padding-top: calc(var(--nav-emblem) / 2 + 24px - var(--footer-pad));
   }
 
-  // Their parts take their places in those rows.
+  // The pages, the tales and the subscribe box give their parts to the
+  // panels' rows (each layout's grid-template-areas).
   .footer-links,
   .footer-tales,
   .footer-subscribe {
     display: contents;
+  }
+
+  .footer-nav-heading {
+    display: block;
+    grid-area: nav-heading;
+    justify-self: center;
   }
 
   .footer-tales > .footer-heading {
@@ -621,25 +600,20 @@
     justify-self: center;
   }
 
-  // Contact ends up as far above the icons as the pictures are above the
-  // email box.
   .footer-links > nav {
     grid-area: pages;
     justify-self: center;
     position: relative;
-    top: var(--pages-drop);
   }
 
   // Between Navigation and Home, a divider like the ones in the tales
   // (.tale-text hr): the gold line fading out at both ends, with the
-  // windows' diamond at its centre, filled. Its line is level with the top
-  // of the pictures' top row, and it's as wide as the divider under the
-  // shop's name.
+  // windows' diamond at its centre, filled. It's as wide as the divider
+  // under the shop's name; each layout sets how high it sits.
   .footer-links > nav::before,
   .footer-links > nav::after {
     content: "";
     position: absolute;
-    top: calc(-1 * (var(--pictures-rise) + var(--pages-drop)));
     left: 50%;
   }
 
@@ -694,8 +668,8 @@
     width: min(100%, 260px);
   }
 
-  // As tall as the icons beside it, as round, with their border and no
-  // frame or shadow: its lighter inside shows it's a box to type in.
+  // As tall as the icons, as round, with their border and no frame or
+  // shadow: its lighter inside shows it's a box to type in.
   .footer-email input {
     display: block;
     height: 42px;
@@ -709,6 +683,83 @@
     border-color: var(--gold-hi);
   }
 
+  .footer-dots {
+    grid-area: dots;
+    display: flex;
+    justify-content: center;
+    gap: 4px;
+  }
+
+  // Room under the notices for the shop page's order bar, while it shows.
+  .shop-page:has(.order-peek:not([hidden])) .footer-notices {
+    padding-bottom: 104px;
+  }
+}
+
+// Each layout's panels, by the names footer.rs gives them, and the element
+// each is: the panel not showing is unseen and out of the pointer's way, but
+// where it shows, so its pictures load, and still there for the keyboard, as
+// moving into it brings it into view (footer.rs); the panel coming in and
+// the one going out slide the way the swipe went.
+@mixin panels-slide($panels) {
+  @each $name, $panel in $panels {
+    .footer-columns:not([data-panel="#{$name}"]) #{$panel} {
+      opacity: 0;
+      pointer-events: none;
+    }
+
+    .footer-columns[data-moved="left"][data-panel="#{$name}"] #{$panel} {
+      animation-name: footer-in-from-right;
+    }
+
+    .footer-columns[data-moved="left"][data-from="#{$name}"] #{$panel} {
+      animation-name: footer-out-to-left;
+    }
+
+    .footer-columns[data-moved="right"][data-panel="#{$name}"] #{$panel} {
+      animation-name: footer-in-from-left;
+    }
+
+    .footer-columns[data-moved="right"][data-from="#{$name}"] #{$panel} {
+      animation-name: footer-out-to-right;
+    }
+  }
+}
+
+// Where the pages and the tales fit side by side, but not beside the middle
+// column too (footer.rs asks the same): two panels. The one that shows first
+// has the pages, under a Navigation heading, and the tales side by side,
+// with a gold line standing between them that fades out at both ends, like
+// the rule under a window's title; the other has the middle column. The
+// first panel's two columns share their rows: the headings; the pages and
+// the pictures; the profiles and the email box; Member Login and Subscribe.
+@include media.panels {
+  // The rows both columns share, 22px apart, as the pages' column always
+  // was.
+  .footer-more {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) 1px minmax(0, 1fr);
+    grid-template-areas:
+      "nav-heading line tales-heading"
+      "pages line pictures"
+      "profiles line email"
+      "login line join";
+    align-items: start;
+    gap: 22px 24px;
+  }
+
+  // Contact ends up as far above the icons as the pictures are above the
+  // email box.
+  .footer-links > nav {
+    top: var(--pages-drop);
+  }
+
+  // The divider's line is level with the top of the pictures' top row.
+  .footer-links > nav::before,
+  .footer-links > nav::after {
+    top: calc(-1 * (var(--pictures-rise) + var(--pages-drop)));
+  }
+
   .footer-more::before {
     content: "";
     grid-area: line;
@@ -717,47 +768,12 @@
       rgba(217, 180, 90, 0.36) 86%, rgba(217, 180, 90, 0));
   }
 
-  .footer-nav-heading {
-    display: block;
-    grid-area: nav-heading;
-    justify-self: center;
+  // The tales are in the first panel here.
+  .footer-dot-tales {
+    display: none;
   }
 
-  .footer-dots {
-    grid-area: dots;
-    display: flex;
-    justify-content: center;
-    gap: 4px;
-  }
-
-  // The panel not showing: unseen and out of the pointer's way, but where
-  // it shows, so its pictures load, and still there for the keyboard, as
-  // moving into it brings it into view (footer.rs).
-  .footer-columns[data-panel="shop"] .footer-more,
-  .footer-columns[data-panel="more"] .footer-brand {
-    opacity: 0;
-    pointer-events: none;
-  }
-
-  .footer-columns[data-moved="left"][data-panel="shop"] .footer-brand,
-  .footer-columns[data-moved="left"][data-panel="more"] .footer-more {
-    animation-name: footer-in-from-right;
-  }
-
-  .footer-columns[data-moved="left"][data-panel="shop"] .footer-more,
-  .footer-columns[data-moved="left"][data-panel="more"] .footer-brand {
-    animation-name: footer-out-to-left;
-  }
-
-  .footer-columns[data-moved="right"][data-panel="shop"] .footer-brand,
-  .footer-columns[data-moved="right"][data-panel="more"] .footer-more {
-    animation-name: footer-in-from-left;
-  }
-
-  .footer-columns[data-moved="right"][data-panel="shop"] .footer-more,
-  .footer-columns[data-moved="right"][data-panel="more"] .footer-brand {
-    animation-name: footer-out-to-right;
-  }
+  @include panels-slide((more: ".footer-more", shop: ".footer-brand"));
 }
 
 // The footer's panels coming in and going out, sliding and fading. Off to
@@ -810,21 +826,60 @@
   }
 }
 
-// Phones: one centred column, the middle one first.
+// Phones: three panels, one column each, the rows 22px apart. First the
+// pages, under the Navigation heading, the profiles and Member Login; then
+// the tales (the newest one only), the email box and Subscribe; then the
+// middle column. Swiping left from the middle column comes round to the
+// pages, and swiping right from the pages to the middle column.
 @include media.phone {
-  .footer-columns {
+  .footer-nav-panel,
+  .footer-tales-panel {
+    display: grid;
     grid-template-columns: minmax(0, 1fr);
-    grid-template-areas:
-      "brand"
-      "links"
-      "login"
-      "tales"
-      "subscribe";
+    align-items: start;
+    gap: 22px;
   }
 
-  .footer-tales {
-    margin-top: 18px;
+  .footer-nav-panel {
+    grid-template-areas:
+      "nav-heading"
+      "pages"
+      "profiles"
+      "login";
   }
+
+  .footer-tales-panel {
+    grid-template-areas:
+      "tales-heading"
+      "pictures"
+      "email"
+      "join";
+  }
+
+  // The pages keep the room above them that they have beside the tales, so
+  // the panel is no taller, but here it's room they take in the column.
+  .footer-links > nav {
+    margin-top: var(--pages-drop);
+  }
+
+  // With nothing beside it to line up with, the divider sits halfway
+  // between the foot of Navigation's letters and the top of Home's.
+  .footer-links > nav::before,
+  .footer-links > nav::after {
+    top: calc(-1 * (var(--pictures-rise) + var(--pages-drop)) + 5.78px);
+  }
+
+  // Only the newest tale.
+  .footer-pictures {
+    grid-template-columns: minmax(0, 1fr);
+    @include picture-alone;
+  }
+
+  .footer-pictures li:not(:first-child) {
+    display: none;
+  }
+
+  @include panels-slide((nav: ".footer-nav-panel", tales: ".footer-tales-panel", shop: ".footer-brand"));
 }
 
 // The narrowest phones: the longer status wordings tracked closer, to keep
