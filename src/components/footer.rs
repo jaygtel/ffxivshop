@@ -16,10 +16,11 @@
 //! first the pages (with a Navigation heading) and the tales, with a fading
 //! gold line between them, row by row: the email box beside the profiles,
 //! as round as their icons, and Subscribe beside Member Login; then the
-//! middle column. Swiping either way, with a finger or the mouse, or the
-//! diamonds under them, switch panels, and moving keyboard focus into the
-//! pages and the tales brings them into view. On phones all three columns
-//! stack, the middle one first.
+//! middle column. On phones they become three panels, one column each: the
+//! pages, then the tales (the newest one only), then the middle column.
+//! Swiping, with a finger or the mouse, or the diamonds under them, switch
+//! panels: swiping left shows the next, swiping right the one before, round
+//! and round. Moving keyboard focus into a panel brings it into view.
 //!
 //! The lower band, deeper night, holds who owns what: the site design, the
 //! shop in game, and the game itself.
@@ -44,15 +45,19 @@ const NEWEST: usize = 4;
 
 /// The picture widths for the footer's tales (see .footer-pictures in
 /// assets/scss/components/_footer.scss): the grid is never wider than 260px,
-/// which one picture fills and two share across.
+/// which one picture fills and two share across. On phones only the newest
+/// shows, filling it.
 const ONE_SIZE: &str = "260px";
-const SHARED_SIZE: &str = "125px";
+const SHARED_SIZE: &str = "(max-width: 640px) 260px, 125px";
 
-/// Where the columns become panels that swipe: where the pages and the
+/// Where the columns become two panels that swipe: where the pages and the
 /// tales fit side by side, but not beside the middle column too. The same
-/// as the breakpoint the footer's styles lay the panels out at (media.panels,
-/// in assets/scss/abstracts/_media.scss).
-const PANELS: &str = "(min-width: 641px) and (max-width: 960px)";
+/// as the breakpoint the footer's styles lay them out at (media.panels, in
+/// assets/scss/abstracts/_media.scss).
+const TWO_PANELS: &str = "(640px < width <= 960px)";
+
+/// Where they become three: phones (media.phone).
+const THREE_PANELS: &str = "(max-width: 640px)";
 
 /// How far a finger or the mouse has to move sideways to swipe, in pixels.
 const SWIPE: f64 = 48.0;
@@ -61,12 +66,66 @@ const SWIPE: f64 = 48.0;
 /// any further, it was dragging.
 const SLOP: f64 = 8.0;
 
-/// Which panel shows where the columns swipe: the pages and the tales, or
-/// the middle column.
+/// Which panel shows where the columns swipe: the pages, the tales, or the
+/// middle column. Where there are two panels, the pages and the tales are
+/// one.
 #[derive(Clone, Copy, PartialEq)]
 enum Panel {
-    More,
+    Nav,
+    Tales,
     Shop,
+}
+
+/// How the columns lay out: side by side, or as two or three panels.
+#[derive(Clone, Copy, PartialEq)]
+enum Layout {
+    Columns,
+    Two,
+    Three,
+}
+
+impl Layout {
+    fn now() -> Self {
+        if browser::media_matches(TWO_PANELS) {
+            Self::Two
+        } else if browser::media_matches(THREE_PANELS) {
+            Self::Three
+        } else {
+            Self::Columns
+        }
+    }
+
+    fn swipes(self) -> bool {
+        self != Self::Columns
+    }
+
+    /// The panels, in order.
+    fn panels(self) -> &'static [Panel] {
+        match self {
+            Self::Two => &[Panel::Nav, Panel::Shop],
+            _ => &[Panel::Nav, Panel::Tales, Panel::Shop],
+        }
+    }
+
+    /// Where a panel comes among them.
+    fn place(self, panel: Panel) -> usize {
+        match (self, panel) {
+            (_, Panel::Nav) | (Self::Two, Panel::Tales) => 0,
+            (_, Panel::Tales) => 1,
+            (Self::Two, Panel::Shop) => 1,
+            (_, Panel::Shop) => 2,
+        }
+    }
+
+    /// What the footer's styles call a panel (data-panel and data-from).
+    fn name(self, panel: Panel) -> &'static str {
+        match (self, panel) {
+            (Self::Two, Panel::Nav | Panel::Tales) => "more",
+            (_, Panel::Nav) => "nav",
+            (_, Panel::Tales) => "tales",
+            (_, Panel::Shop) => "shop",
+        }
+    }
 }
 
 /// Which way the panels are moving while they slide, so the new one comes
@@ -78,10 +137,6 @@ enum Moved {
     Not,
     Left,
     Right,
-}
-
-fn panels_showing() -> bool {
-    browser::media_matches(PANELS)
 }
 
 /// Footers made so far. Each footer's emblem and divider get ids of their
@@ -97,14 +152,37 @@ pub fn Footer(shop: &'static Shop) -> impl IntoView {
     let divider = divider_art(&ids);
     let status = shop.shop.status;
 
-    // Where the columns swipe, the pages and the tales show first.
-    let panel = RwSignal::new(Panel::More);
+    // Where the columns swipe, the pages show first.
+    let layout = RwSignal::new(Layout::now());
+    let on_resize = window_event_listener(leptos::ev::resize, move |_| {
+        let now = Layout::now();
+        if layout.get_untracked() != now {
+            layout.set(now);
+        }
+    });
+    on_cleanup(move || on_resize.remove());
+    let panel = RwSignal::new(Panel::Nav);
+    // The panel that showed before, which slides out while the next comes in.
+    let from = RwSignal::new(Panel::Shop);
     let moved = RwSignal::new(Moved::Not);
     let show = move |next: Panel, way: Moved| {
-        if panel.get_untracked() != next {
+        let now = layout.get_untracked();
+        let current = panel.get_untracked();
+        if now.place(current) != now.place(next) {
+            from.set(current);
             moved.set(way);
             panel.set(next);
         }
+    };
+    // A diamond, or keyboard focus, brings its panel in from its own side.
+    let go_to = move |next: Panel| {
+        let now = layout.get_untracked();
+        let way = if now.place(next) > now.place(panel.get_untracked()) {
+            Moved::Left
+        } else {
+            Moved::Right
+        };
+        show(next, way);
     };
     // Where a swipe began, and whether a drag has just ended: the click a
     // mouse makes at the end of one mustn't open a link, as a link dragged
@@ -118,7 +196,8 @@ pub fn Footer(shop: &'static Shop) -> impl IntoView {
             .target()
             .and_then(|target| target.dyn_into::<web_sys::Element>().ok())
             .is_some_and(|element| element.closest("input").ok().flatten().is_some());
-        let swiping = panels_showing() && ev.is_primary() && !other_button && !in_box;
+        let swiping =
+            layout.get_untracked().swipes() && ev.is_primary() && !other_button && !in_box;
         start.set_value(swiping.then(|| (f64::from(ev.client_x()), f64::from(ev.client_y()))));
     };
     let swipe_end = move |ev: leptos::ev::PointerEvent| {
@@ -139,16 +218,17 @@ pub fn Footer(shop: &'static Shop) -> impl IntoView {
             if ev.pointer_type() == "mouse" {
                 browser::clear_selection();
             }
-            let next = match panel.get_untracked() {
-                Panel::More => Panel::Shop,
-                Panel::Shop => Panel::More,
-            };
-            let way = if across < 0.0 {
-                Moved::Left
+            // Left for the next panel, right for the one before, going
+            // round from the last to the first and back.
+            let now = layout.get_untracked();
+            let panels = now.panels();
+            let here = now.place(panel.get_untracked());
+            let (next, way) = if across < 0.0 {
+                ((here + 1) % panels.len(), Moved::Left)
             } else {
-                Moved::Right
+                ((here + panels.len() - 1) % panels.len(), Moved::Right)
             };
-            show(next, way);
+            show(panels[next], way);
         }
     };
 
@@ -161,10 +241,8 @@ pub fn Footer(shop: &'static Shop) -> impl IntoView {
                 // order it shows on narrow screens; it has nothing to tab to.
                 <div
                     class="footer-columns"
-                    data-panel=move || match panel.get() {
-                        Panel::More => "more",
-                        Panel::Shop => "shop",
-                    }
+                    data-panel=move || layout.get().name(panel.get())
+                    data-from=move || layout.get().name(from.get())
                     data-moved=move || match moved.get() {
                         Moved::Not => "not",
                         Moved::Left => "left",
@@ -181,7 +259,7 @@ pub fn Footer(shop: &'static Shop) -> impl IntoView {
                     // A link or picture dragged with the mouse would be
                     // picked up instead of swiping.
                     on:dragstart=move |ev| {
-                        if panels_showing() {
+                        if layout.get_untracked().swipes() {
                             ev.prevent_default();
                         }
                     }
@@ -220,67 +298,94 @@ pub fn Footer(shop: &'static Shop) -> impl IntoView {
                             .clone()
                             .map(|note| view! { <p class="footer-note">{note}</p> })}
                     </div>
-                    // The first panel, where the columns swipe; elsewhere
-                    // its parts lay out with the rest. Keyboard focus moving
-                    // into it brings it into view.
-                    <div
-                        class="footer-more"
-                        on:focusin=move |_| {
-                            if panels_showing() {
-                                show(Panel::More, Moved::Right);
+                    // The first panel where there are two; on phones it
+                    // holds the first two of three; elsewhere their parts
+                    // lay out with the rest. Keyboard focus moving into a
+                    // panel brings it into view.
+                    <div class="footer-more">
+                        <div
+                            class="footer-nav-panel"
+                            on:focusin=move |_| {
+                                if layout.get_untracked().swipes() {
+                                    go_to(Panel::Nav);
+                                }
                             }
-                        }
-                    >
-                        <FooterLinks shop />
-                        // Member Login and the subscribe box share a row, so
-                        // they sit level with each other. Where the columns
-                        // swipe, the email box sits beside the profiles and
-                        // Subscribe beside Member Login.
-                        // There are no members yet, so this does nothing for
-                        // now. It's in place for when members can log in.
-                        <button type="button" class="btn btn-primary footer-login">
-                            "Member Login"
-                        </button>
-                        <NewestTales />
-                        // The mailing list isn't ready yet, so this does
-                        // nothing for now. It's in place for when it is.
-                        <form
-                            class="footer-subscribe"
-                            novalidate
-                            on:submit=|event| event.prevent_default()
                         >
-                            <label class="footer-email">
-                                <span class="sr-only">"Your email"</span>
-                                <input
-                                    type="email"
-                                    name="email"
-                                    maxlength="254"
-                                    placeholder="Your email"
-                                    autocomplete="email"
-                                />
-                            </label>
-                            <button type="submit" class="btn btn-primary footer-join">
-                                "Subscribe"
+                            <FooterLinks shop />
+                            // Member Login and the subscribe box share a row,
+                            // so they sit level with each other. Where there
+                            // are two panels, the email box sits beside the
+                            // profiles and Subscribe beside Member Login.
+                            // There are no members yet, so this does nothing
+                            // for now. It's in place for when members can log
+                            // in.
+                            <button type="button" class="btn btn-primary footer-login">
+                                "Member Login"
                             </button>
-                        </form>
+                        </div>
+                        <div
+                            class="footer-tales-panel"
+                            on:focusin=move |_| {
+                                if layout.get_untracked().swipes() {
+                                    go_to(Panel::Tales);
+                                }
+                            }
+                        >
+                            <NewestTales />
+                            // The mailing list isn't ready yet, so this does
+                            // nothing for now. It's in place for when it is.
+                            <form
+                                class="footer-subscribe"
+                                novalidate
+                                on:submit=|event| event.prevent_default()
+                            >
+                                <label class="footer-email">
+                                    <span class="sr-only">"Your email"</span>
+                                    <input
+                                        type="email"
+                                        name="email"
+                                        maxlength="254"
+                                        placeholder="Your email"
+                                        autocomplete="email"
+                                    />
+                                </label>
+                                <button type="submit" class="btn btn-primary footer-join">
+                                    "Subscribe"
+                                </button>
+                            </form>
+                        </div>
                     </div>
                     // Where the columns swipe: a diamond for each panel, the
-                    // current one filled, which shows it when chosen.
+                    // current one filled, which shows it when chosen. The
+                    // tales' one only shows on phones.
                     <div class="footer-dots">
-                        <button
-                            type="button"
-                            class="footer-dot"
-                            aria-label=format!("Show Navigation and {}", tales::NAME)
-                            aria-current=move || (panel.get() == Panel::More).then_some("true")
-                            on:click=move |_| show(Panel::More, Moved::Right)
-                        ></button>
-                        <button
-                            type="button"
-                            class="footer-dot"
-                            aria-label="Show the shop's details"
-                            aria-current=move || (panel.get() == Panel::Shop).then_some("true")
-                            on:click=move |_| show(Panel::Shop, Moved::Left)
-                        ></button>
+                        {[Panel::Nav, Panel::Tales, Panel::Shop]
+                            .into_iter()
+                            .map(|each| {
+                                let label = move || match (layout.get(), each) {
+                                    (Layout::Two | Layout::Columns, Panel::Nav) => {
+                                        format!("Show Navigation and {}", tales::NAME)
+                                    }
+                                    (_, Panel::Nav) => "Show Navigation".to_string(),
+                                    (_, Panel::Tales) => format!("Show {}", tales::NAME),
+                                    (_, Panel::Shop) => "Show the shop's details".to_string(),
+                                };
+                                let current = move || {
+                                    let now = layout.get();
+                                    (now.place(panel.get()) == now.place(each)).then_some("true")
+                                };
+                                view! {
+                                    <button
+                                        type="button"
+                                        class="footer-dot"
+                                        class:footer-dot-tales=each == Panel::Tales
+                                        aria-label=label
+                                        aria-current=current
+                                        on:click=move |_| go_to(each)
+                                    ></button>
+                                }
+                            })
+                            .collect_view()}
                     </div>
                 </div>
             </div>
