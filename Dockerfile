@@ -58,12 +58,12 @@ FROM rust:1.100.1-slim-trixie@sha256:391b75c3f92c9be38199a8c5b93a4e05394f1b33e28
 # ones, with their checksums (see .github/workflows/versions.yml). Trunk.toml
 # names the same dart-sass version, and the build stage stops if the two
 # differ.
-ARG TRUNK_VERSION=0.22.1
-ARG TRUNK_SHA256_AMD64=2ab8d548fd5ed9cda50906f61fd8654204e7893bd52ebbfd90533862b7d71ee1
-ARG TRUNK_SHA256_ARM64=b4017d1e0bfcffb4f4bee2be37c48def21e6e6896c3d0f503c43c42f714e57ea
-ARG BINARYEN_VERSION=131
-ARG BINARYEN_SHA256_AMD64=b5bf1f0eaf17c63ee588ff7a5954dc8f6ce2c26989051c66f24dfe9ece3e46db
-ARG BINARYEN_SHA256_ARM64=ba991f677edd9a21d2bc96c0144bc8ac5b112d4d98a3eb266e075e22e557df2a
+ARG TRUNK_VERSION=0.22.2
+ARG TRUNK_SHA256_AMD64=26fca8a9952e46cd7d8b8b9a2e2c1786c090fc14b8e10b6678ab4d0f9f1a385f
+ARG TRUNK_SHA256_ARM64=be7b50f2d24e9cfbaea5551be2abf3fbabac10412113213a8efe94448e514414
+ARG BINARYEN_VERSION=134.a
+ARG BINARYEN_SHA256_AMD64=1d36402f83ccef82f7d53ed5cc4a1f55b73b4e9e141e469397cdcdc33d46f6dd
+ARG BINARYEN_SHA256_ARM64=9dee1c7735f4aaff2a18bd62b6087147f49dff66e709de436ffa7560a208c4df
 ARG DART_SASS_VERSION=1.108.2
 ARG DART_SASS_SHA256_AMD64=32d2eb5b83cbc180fce9657ff3c57401a9006c59eccfe0bfdde0aa755a66d42f
 ARG DART_SASS_SHA256_ARM64=1c7a587c81467e8f7551d71e5d62845b53270033c5cc3d36aa8fa07330a5d2a9
@@ -163,7 +163,7 @@ RUN set -eux; \
 # computer only needs Docker (or Podman) and Zed.
 FROM tools AS dev
 
-ARG LEPTOSFMT_VERSION=0.1.33
+ARG LEPTOSFMT_VERSION=0.1.34
 
 # The account you work as. On Linux and macOS, Zed changes its UID/GID to
 # match yours when it builds the container, so files keep your ownership.
