@@ -1,11 +1,20 @@
-# The build check: builds the site, the prices service, the orders service
-# and the tales service on GitHub for every pull request into main, the same
-# way the Release workflow builds them, so a change that doesn't build can't
-# reach main. The "Protect main" ruleset only lets a pull request merge once
-# this check, "Build", has passed.
+# The build check: for every pull request into main, checks the Rust code,
+# then builds the site, the prices service, the orders service and the tales
+# service on GitHub, the same way the Release workflow builds them, so a
+# change that fails a test or doesn't build can't reach main. The "Protect
+# main" ruleset only lets a pull request merge once this check, "Build", has
+# passed.
 #
-# It only builds. Nothing is pushed and nothing is deployed, and it needs no
-# secrets: only the Release workflow signs in to Docker Hub
+# The Rust checks come first, as they fail sooner than the images: the
+# formatting, clippy with every warning treated as an error (natively and for
+# WebAssembly), and every test in the workspace.
+#
+# A second job, "Audit", looks for security advisories against the crates in
+# Cargo.lock. The ruleset doesn't require it, so an advisory shows on the pull
+# request without stopping the merge.
+#
+# Nothing is pushed and nothing is deployed, and neither job needs secrets:
+# only the Release workflow signs in to Docker Hub
 # (.github/workflows/release.yml).
 
 name: Build check
@@ -29,12 +38,34 @@ jobs:
     # the ruleset to match, or pull requests can't be merged.
     name: Build
     runs-on: ubuntu-latest
-    timeout-minutes: 30
+    timeout-minutes: 45
     steps:
       - name: Get the code
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
+
+      # rustup reads rust-toolchain.toml, so this installs the same Rust as
+      # the dev container and the images use, with its rustfmt, clippy and
+      # WebAssembly target.
+      - name: Install Rust
+        run: rustup toolchain install
+
+      - name: Check the formatting
+        run: cargo fmt --all --check
+
+      # Everything that runs natively: the site's tests and build.rs,
+      # shop-tools, and the orders and tales services.
+      - name: Lint with clippy
+        run: cargo clippy --workspace --all-targets --locked -- -D warnings
+
+      # The site again, as browsers run it.
+      - name: Lint the site for WebAssembly
+        run: cargo clippy -p ffxiv-shop --target wasm32-unknown-unknown --locked -- -D warnings
+
+      # With exactly the crates in Cargo.lock, as the images are built.
+      - name: Run the tests
+        run: cargo test --workspace --locked
 
       - name: Set up Docker Buildx
         uses: docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069 # v4.4.1
@@ -78,3 +109,27 @@ jobs:
           context: .
           target: tales
           outputs: type=cacheonly
+
+  # Checks the crates in Cargo.lock against the RustSec advisory database.
+  # The ruleset doesn't require it: a new advisory can appear on any day, and
+  # some need a decision rather than an update, so it reports without
+  # blocking the merge. cargo-audit is installed fresh each time, at its
+  # newest release, as older releases can fail to read newer advisories.
+  audit:
+    name: Audit
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - name: Get the code
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Install Rust
+        run: rustup toolchain install
+
+      - name: Install cargo-audit
+        run: cargo install --locked cargo-audit
+
+      - name: Look for advisories
+        run: cargo audit
