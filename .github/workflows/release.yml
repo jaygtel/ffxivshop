@@ -11,7 +11,9 @@
 # release: GitHub creates its tag then, and from that moment the release, its
 # tag and its compose.yaml can't change.
 #
-# Versions with a hyphen, like 1.2.0-rc.1, become pre-releases.
+# Versions with a hyphen, like 1.2.0-rc.1, become pre-releases: release
+# candidates, which are only for development and never go live on the server,
+# so their notes say that where a release's notes say how to put it live.
 #
 # It signs in to Docker Hub with the DOCKERHUB_USERNAME variable and the
 # DOCKERHUB_TOKEN secret (Settings → Secrets and variables → Actions). The
@@ -196,22 +198,32 @@ jobs:
             echo "::error::$TAG already has a release or a draft on the Releases page. Publish or delete the draft first."
             exit 1
           fi
-          prerelease=()
+          images="\`$IMAGES-site:$TAG\`, \`$IMAGES-prices:$TAG\`, \`$IMAGES-orders:$TAG\` and \`$IMAGES-tales:$TAG\` on Docker Hub, pinned by digest in this release's \`compose.yaml\`."
+          # The notes come before GitHub's own on the release's page. A release
+          # candidate's say it stays off the server, in place of the commands
+          # that put a release live, so nobody puts one live by mistake.
           if [ "$PRERELEASE" = true ]; then
             prerelease=(--prerelease)
+            printf -v notes '%s\n' \
+              "## Release candidate" \
+              "" \
+              "This is a release candidate (pre-release), meant for development. It does not go live on the server." \
+              "" \
+              "Its images are $images"
+          else
+            prerelease=()
+            printf -v notes '%s\n' \
+              "## Putting $TAG live" \
+              "" \
+              "On the server, in the folder with your \`.env\`:" \
+              "" \
+              '```sh' \
+              "curl -fsSLO $GITHUB_SERVER_URL/$GITHUB_REPOSITORY/releases/download/$TAG/compose.yaml" \
+              "docker compose up -d" \
+              '```' \
+              "" \
+              "The images are $images"
           fi
-          # Comes before GitHub's own notes on the release's page.
-          printf -v notes '%s\n' \
-            "## Putting $TAG live" \
-            "" \
-            "On the server, in the folder with your \`.env\`:" \
-            "" \
-            '```sh' \
-            "curl -fsSLO $GITHUB_SERVER_URL/$GITHUB_REPOSITORY/releases/download/$TAG/compose.yaml" \
-            "docker compose up -d" \
-            '```' \
-            "" \
-            "The images are \`$IMAGES-site:$TAG\`, \`$IMAGES-prices:$TAG\`, \`$IMAGES-orders:$TAG\` and \`$IMAGES-tales:$TAG\` on Docker Hub, pinned by digest in this release's \`compose.yaml\`."
           gh release create "$TAG" --repo "$GITHUB_REPOSITORY" --draft \
             --target "$GITHUB_SHA" --title "$TAG" --notes "$notes" --generate-notes \
             "${prerelease[@]}" dist/compose.yaml
