@@ -1,6 +1,6 @@
 //! The shop details kept out of the code: shop.toml's `${SHOP_…}` values,
-//! such as the Discord name and email (see src/vars.rs). They aren't built
-//! into the site. The page fills them in when it opens, before it shows
+//! such as the Discord name and email (see core/src/vars.rs). They aren't
+//! built into the site. The page fills them in when it opens, before it shows
 //! anything (src/main.rs loads them), from /details.json, which the site's
 //! container writes from the server's .env when it starts
 //! (deploy/details.sh). Without that file, as under trunk serve, it uses the
