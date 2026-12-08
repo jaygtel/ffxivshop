@@ -1,7 +1,8 @@
 //! An order as the service accepts it: checked, and priced from the shop's
 //! own prices (shop.toml and this week's market prices), never from anything
-//! the browser sent. The checks are the order panel's own (src/basket.rs),
-//! made again here because anyone can send anything to the service.
+//! the browser sent. The checks are the order panel's own
+//! (core/src/basket.rs), made again here because anyone can send anything to
+//! the service.
 
 use crate::basket::{self, EmailOrder, Totals};
 use crate::model::{Ready, Shop};
