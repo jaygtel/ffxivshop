@@ -2,7 +2,7 @@
 //! are written in Ghost, and the tales service (tales/) reads them from it,
 //! cleaning each tale on the server. /tales shows a card for each tale,
 //! newest first, a page of cards at a time, and /tales/<slug> shows a tale.
-//! src/tales.rs has what the pages and the service share.
+//! core/src/tales.rs, in shop-core, has what the pages and the service share.
 //!
 //! The service also gives each page its own title and link-preview tags
 //! when it's first opened (tales/src/page.rs); the pages keep the title in
