@@ -1,6 +1,6 @@
 //! Reading the tales from Ghost's Content API, and turning Ghost's posts
-//! into the cards and tales the site shows (src/tales.rs), and what their
-//! link previews say.
+//! into the cards and tales the site shows (core/src/tales.rs), and what
+//! their link previews say.
 //!
 //! On the server the service reads Ghost inside Docker, at
 //! http://aether-allure-ghost:2368, so the Content API key never leaves the

@@ -18,21 +18,12 @@
 //! see model::SETTINGS) go into OUT_DIR/details.json the same way, so
 //! `trunk serve` shows the shop open, busy or closed as your .env says.
 
-#[allow(dead_code)]
-#[path = "src/model.rs"]
-mod model;
-// Leaving values out is for the live site, when the page opens.
-#[allow(dead_code)]
-#[path = "src/vars.rs"]
-mod vars;
-
+use shop_core::{model, vars};
 use std::cell::RefCell;
 use std::collections::{BTreeMap, HashMap};
 
 fn main() {
     println!("cargo:rerun-if-changed=shop.toml");
-    println!("cargo:rerun-if-changed=src/model.rs");
-    println!("cargo:rerun-if-changed=src/vars.rs");
     // Watched even before it exists, so creating it is noticed too.
     println!("cargo:rerun-if-changed=.env");
 

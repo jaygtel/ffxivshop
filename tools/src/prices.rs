@@ -244,7 +244,7 @@ impl Percent {
                 ));
             }
         };
-        // The same check as the site's build (src/model.rs).
+        // The same check as the site's build (core/src/model.rs).
         if !(0.0..100.0).contains(&number) {
             return Err(format!(
                 "[prices] {key} should be a percentage from 0 to under 100 (it's {number})"
@@ -717,7 +717,7 @@ fn own_mats(price: u64, materials: &Materials, want: &Wanted) -> OwnMats {
 // Writing the prices
 // ---------------------------------------------------------------------------
 
-/// The file the site reads (src/prices.rs reads the same shape).
+/// The file the site reads (core/src/prices.rs reads the same shape).
 #[derive(Serialize)]
 struct PricesFile<'a> {
     /// When the prices were worked out, in UTC.
@@ -1454,7 +1454,7 @@ id = 49248
     fn writes_the_prices_file() {
         let doc: DocumentMut = SHOP.parse().unwrap();
         let (rule, priced, _, _) = shop_run(&doc);
-        // The same text as the site's test (src/prices.rs) reads.
+        // The same text as the test in core/src/prices.rs reads.
         let expected = r#"{
   "updated": "2026-11-23T10:26:49Z",
   "world": "Sagittarius",

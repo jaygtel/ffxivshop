@@ -1,7 +1,8 @@
 //! A message from the contact page, and its checks, without the page. The
 //! contact page (src/pages/contact.rs) and the orders service (orders/,
-//! which emails the message) both compile this file, so the service checks a
-//! message exactly as the page does. Keep it free of browser-only code.
+//! which emails the message) both use it from shop-core, so the service
+//! checks a message exactly as the page does. Keep it free of browser-only
+//! code.
 
 use crate::basket::{looks_like_an_email, tidy};
 use serde::{Deserialize, Serialize};

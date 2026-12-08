@@ -10,8 +10,8 @@
 //! and are left as they are.
 //!
 //! The page fills them in when it opens (src/details.rs), so they're never
-//! built into the site. build.rs uses this to check shop.toml, and the orders
-//! service to read it.
+//! built into the site. build.rs uses it from shop-core to check shop.toml,
+//! and the orders and tales services to read it.
 
 /// What a value that isn't set becomes.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -255,7 +255,7 @@ mod tests {
 
     #[test]
     fn the_sample_shop_fills_in_every_way() {
-        let shop = include_str!("../shop.toml");
+        let shop = include_str!("../../shop.toml");
         let examples = fill(shop, Unset::Example, from(&[])).unwrap();
         assert!(examples.text.contains("discord = \"your.discord.name\""));
         assert!(

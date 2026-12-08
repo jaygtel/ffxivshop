@@ -13,24 +13,10 @@
 //! deploy/nginx.conf). Run `shop-orders --help` for its options and
 //! settings.
 
-// The shop's own code, shared with the site, so the receipt prices and
-// checks an order exactly as the order panel does, and a message is checked
-// exactly as the contact page checks it.
-#[allow(dead_code)]
-#[path = "../../src/basket.rs"]
-mod basket;
-#[allow(dead_code)]
-#[path = "../../src/message.rs"]
-mod message;
-#[allow(dead_code)]
-#[path = "../../src/model.rs"]
-mod model;
-#[allow(dead_code)]
-#[path = "../../src/prices.rs"]
-mod prices;
-#[allow(dead_code)]
-#[path = "../../src/vars.rs"]
-mod vars;
+// The shop's own code, shared with the site (core/), so the receipt prices
+// and checks an order exactly as the order panel does, and a message is
+// checked exactly as the contact page checks it.
+use shop_core::{basket, message, model, prices, vars};
 
 mod clock;
 mod letter;

@@ -16,9 +16,11 @@ leptos = { version = "0.8", features = ["csr"] }
 # them without reloading the site.
 leptos_router = "0.8"
 serde = { version = "1", features = ["derive"] }
-# Reads prices.json, the market prices the server writes (src/prices.rs).
+# The JSON the site sends and reads: orders and messages to the orders
+# service and its answers, /details.json and the Tales pages' cards and tales.
 serde_json = "1"
-toml = { version = "1", default-features = false, features = ["std", "parse", "serde"] }
+# The code the site shares with build.rs and the services (core/).
+shop-core = { path = "core" }
 wasm-bindgen = "0.2"
 wasm-bindgen-futures = "0.4"
 js-sys = "0.3"
@@ -54,16 +56,15 @@ web-sys = { version = "0.3", features = [
 # build.rs checks shop.toml with the same code the site uses, and writes the
 # values it finds in .env as JSON (see src/details.rs).
 [build-dependencies]
-serde = { version = "1", features = ["derive"] }
 serde_json = "1"
-toml = { version = "1", default-features = false, features = ["std", "parse", "serde"] }
+shop-core = { path = "core" }
 
 [workspace]
-members = ["tools", "orders", "tales"]
+members = ["core", "tools", "orders", "tales"]
 
-# One version for the site, shop-tools, the orders service and the tales
-# service: the version of each release. Raise it in a pull request before
-# making a release (see Releases in the wiki), and run `cargo update
+# One version for the site, shop-core, shop-tools, the orders service and the
+# tales service: the version of each release. Raise it in a pull request
+# before making a release (see Releases in the wiki), and run `cargo update
 # --workspace` so Cargo.lock matches.
 [workspace.package]
 version = "0.6.0"

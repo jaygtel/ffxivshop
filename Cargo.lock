@@ -604,7 +604,7 @@ dependencies = [
  "leptos_router",
  "serde",
  "serde_json",
- "toml",
+ "shop-core",
  "wasm-bindgen",
  "wasm-bindgen-futures",
  "web-sys",
@@ -2242,6 +2242,15 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "f8fadd59c855ef2080decdef8ff161eb6661b86933c9d82e5ba29dc602a55aba"
 
 [[package]]
+name = "shop-core"
+version = "0.6.0"
+dependencies = [
+ "serde",
+ "serde_json",
+ "toml",
+]
+
+[[package]]
 name = "shop-orders"
 version = "0.6.0"
 dependencies = [
@@ -2250,8 +2259,8 @@ dependencies = [
  "lettre",
  "serde",
  "serde_json",
+ "shop-core",
  "tokio",
- "toml",
  "tower",
 ]
 
@@ -2264,8 +2273,8 @@ dependencies = [
  "lol_html",
  "serde",
  "serde_json",
+ "shop-core",
  "tokio",
- "toml",
  "tower",
  "ureq",
 ]

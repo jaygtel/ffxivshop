@@ -1,8 +1,8 @@
 //! The visitor's order: what they've picked, how many, their details, and the
 //! messages they can send you. It's saved in their browser so it survives a
 //! reload, and cleared once it has gone 12 hours without a change. The sums
-//! and checks behind it are in src/basket.rs, which the orders service
-//! shares.
+//! and checks behind it are in shop-core (core/src/basket.rs), which the
+//! orders service uses too.
 
 use crate::basket::{self, EmailOrder, Ordered, Totals};
 use crate::browser;

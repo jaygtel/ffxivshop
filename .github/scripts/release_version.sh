@@ -22,7 +22,7 @@ version="$(awk '
 
 # Cargo.lock records each package's version too, and builds with --locked
 # stop if it's behind.
-for package in ffxiv-shop shop-tools shop-orders; do
+for package in ffxiv-shop shop-core shop-tools shop-orders shop-tales; do
     locked="$(awk -v line="name = \"$package\"" '$0 == line { getline; gsub(/^version = "|"$/, ""); print; exit }' Cargo.lock)"
     [ "$locked" = "$version" ] ||
         fail "Cargo.lock has $package at ${locked:-no version}, not $version. Run cargo update --workspace and commit Cargo.lock."
