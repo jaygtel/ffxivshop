@@ -1,9 +1,9 @@
 //! An order's sums and checks, without the page: what each item costs, the
 //! total, the longest wait, and whether the details a buyer types in look
 //! right. The order panel (src/order.rs and src/components/order_slip.rs)
-//! and the orders service (orders/, which emails the receipt) both compile
-//! this file, so the receipt always says what the panel said. Keep it free
-//! of browser-only code.
+//! and the orders service (orders/, which emails the receipt) both use it
+//! from shop-core, so the receipt always says what the panel said. Keep it
+//! free of browser-only code.
 
 use crate::model::{Item, Ready, Shop, gil};
 use serde::{Deserialize, Serialize};
@@ -206,7 +206,7 @@ pub fn email_problem(email: &str) -> Option<&'static str> {
 }
 
 /// Whether an email address looks like one, with nothing else around it.
-/// The contact page's checks (src/message.rs) use it too.
+/// The contact page's checks (core/src/message.rs) use it too.
 pub fn looks_like_an_email(email: &str) -> bool {
     let Some((local, domain)) = email.split_once('@') else {
         return false;
@@ -280,7 +280,7 @@ mod tests {
 
     #[test]
     fn prices_with_and_without_the_buyers_materials() {
-        let shop = Shop::from_toml(include_str!("../shop.toml")).unwrap();
+        let shop = Shop::from_toml(include_str!("../../shop.toml")).unwrap();
         let index = |name: &str| {
             shop.items
                 .iter()
