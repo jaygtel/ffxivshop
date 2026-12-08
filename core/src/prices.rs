@@ -4,9 +4,9 @@
 //! in place of shop.toml's (src/main.rs loads it). If the file is missing,
 //! late or unreadable, the site keeps shop.toml's prices.
 //!
-//! The orders service (orders/) compiles this file too, and reads the same
-//! file, so the receipt it emails has the prices the order panel showed.
-//! Keep it free of browser-only code.
+//! The orders service (orders/) uses it from shop-core too, and reads the
+//! same file, so the receipt it emails has the prices the order panel
+//! showed. Keep it free of browser-only code.
 
 use crate::model::Shop;
 use serde::Deserialize;
@@ -142,7 +142,7 @@ mod tests {
 
     #[test]
     fn market_prices_replace_shop_toml_ones() {
-        let mut shop = Shop::from_toml(include_str!("../shop.toml")).unwrap();
+        let mut shop = Shop::from_toml(include_str!("../../shop.toml")).unwrap();
         let find = |shop: &Shop, name: &str| {
             shop.items
                 .iter()
