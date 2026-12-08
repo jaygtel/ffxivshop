@@ -18,6 +18,8 @@ leptos_router = "0.8"
 serde = { version = "1", features = ["derive"] }
 # Reads prices.json, the market prices the server writes (src/prices.rs).
 serde_json = "1"
+# The code the site shares with build.rs and the services (core/).
+shop-core = { path = "core" }
 toml = { version = "1", default-features = false, features = ["std", "parse", "serde"] }
 wasm-bindgen = "0.2"
 wasm-bindgen-futures = "0.4"
@@ -56,10 +58,11 @@ web-sys = { version = "0.3", features = [
 [build-dependencies]
 serde = { version = "1", features = ["derive"] }
 serde_json = "1"
+shop-core = { path = "core" }
 toml = { version = "1", default-features = false, features = ["std", "parse", "serde"] }
 
 [workspace]
-members = ["tools", "orders", "tales"]
+members = ["core", "tools", "orders", "tales"]
 
 # One version for the site, shop-tools, the orders service and the tales
 # service: the version of each release. Raise it in a pull request before
