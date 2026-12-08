@@ -20,17 +20,9 @@
 //! compose.yaml and deploy/nginx.conf). Run `shop-tales --help` for its
 //! options and settings.
 
-// The shop's own code, shared with the site, so the service reads shop.toml
-// as the site does, and gives the site exactly what it reads.
-#[allow(dead_code)]
-#[path = "../../src/model.rs"]
-mod model;
-#[allow(dead_code)]
-#[path = "../../src/tales.rs"]
-mod tales;
-#[allow(dead_code)]
-#[path = "../../src/vars.rs"]
-mod vars;
+// The shop's own code, shared with the site (core/), so the service reads
+// shop.toml as the site does, and gives the site exactly what it reads.
+use shop_core::{model, tales, vars};
 
 mod clean;
 mod ghost;
