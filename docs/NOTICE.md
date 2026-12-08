@@ -19,8 +19,9 @@ and the [BSD 3-Clause License](../LICENSE) covers only the software:
 Everything in this repository is under the BSD 3-Clause License in
 [`LICENSE`](../LICENSE), apart from what the sections below list. That includes:
 
-- the Rust application code: [`src/`](../src), [`build.rs`](../build.rs) and the
-  Cargo files;
+- the Rust application code: [`src/`](../src), [`build.rs`](../build.rs), the
+  code the site and its services share in [`core/`](../core), and the Cargo
+  files;
 - the JavaScript and development tools:
   [`assets/js/intro.js`](../assets/js/intro.js), shop-tools in [`tools/`](../tools),
   the orders service in [`orders/`](../orders), the tales service in
