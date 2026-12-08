@@ -2,7 +2,7 @@
 //! tales service share it: its addresses and words, and the cards and tales
 //! the service reads from Ghost for the site. The Tales pages
 //! (src/pages/tales.rs) and the tales service (tales/, which writes them)
-//! both compile this file, so they always agree. Keep it free of
+//! both use it from shop-core, so they always agree. Keep it free of
 //! browser-only code.
 
 use serde::{Deserialize, Serialize};

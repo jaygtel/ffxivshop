@@ -22,7 +22,6 @@ pub mod basket;
 pub mod message;
 pub mod model;
 pub mod prices;
-#[path = "../../src/tales.rs"]
 pub mod tales;
 #[path = "../../src/vars.rs"]
 pub mod vars;
