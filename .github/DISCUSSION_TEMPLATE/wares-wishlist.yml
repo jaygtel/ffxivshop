@@ -1,0 +1,36 @@
+# The form for a new discussion in Wares wishlist. GitHub picks the form by
+# the category's address, which ends in wares-wishlist, so renaming the
+# category on GitHub means renaming this file to match.
+
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Suggest gear or items you would like the shop to make. Please look in the shop on [aetherandallure.com](https://aetherandallure.com) first, as it may already be listed.
+
+        A suggestion here is not an order. When the shop is open, order with the order panel on the site, or use Request a craft for something that is not listed.
+
+  - type: input
+    id: item
+    attributes:
+      label: Item
+      description: The item's name as it shows in the game.
+    validations:
+      required: true
+
+  - type: input
+    id: link
+    attributes:
+      label: Eorzea Database link
+      description: The item's page in the Eorzea Database, if you have it.
+      placeholder: https://eu.finalfantasyxiv.com/lodestone/playguide/db/item/...
+    validations:
+      required: false
+
+  - type: textarea
+    id: why
+    attributes:
+      label: Why would you like it?
+      description: For example, the job or glamour you want it for.
+    validations:
+      required: false

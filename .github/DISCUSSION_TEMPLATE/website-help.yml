@@ -1,0 +1,46 @@
+# The form for a new discussion in Website help. GitHub picks the form by the
+# category's address, which ends in website-help, so renaming the category on
+# GitHub means renaming this file to match.
+
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Ask about building, running or hosting the site's code. The [wiki](https://github.com/jaygtel/ffxivshop/wiki) explains how to edit the shop, work on the site and run it on your server.
+
+        If something in the code is broken, please [open an issue](https://github.com/jaygtel/ffxivshop/issues/new) instead.
+
+  - type: textarea
+    id: goal
+    attributes:
+      label: What are you trying to do?
+    validations:
+      required: true
+
+  - type: textarea
+    id: result
+    attributes:
+      label: What happened?
+      description: Include any error messages. Leave out secrets, such as anything from your .env file.
+    validations:
+      required: true
+
+  - type: input
+    id: version
+    attributes:
+      label: Version or commit
+      description: For example v0.6.0, or the commit on main you are using.
+    validations:
+      required: false
+
+  - type: dropdown
+    id: setup
+    attributes:
+      label: Where is it running?
+      options:
+        - The dev container
+        - Docker on a server
+        - On my computer, without Docker
+        - Somewhere else
+    validations:
+      required: true

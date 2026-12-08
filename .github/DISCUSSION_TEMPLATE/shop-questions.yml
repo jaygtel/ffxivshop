@@ -1,0 +1,26 @@
+# The form for a new discussion in Shop questions. GitHub picks the form by
+# the category's address, which ends in shop-questions, so renaming the
+# category on GitHub means renaming this file to match.
+
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Ask anything about the shop's wares, prices or how ordering works.
+
+        Orders are not taken here. When the shop is open, order with the order panel on [aetherandallure.com](https://aetherandallure.com). For anything private, use the [contact page](https://aetherandallure.com/contact). Please do not post your email address or other private details.
+
+  - type: textarea
+    id: question
+    attributes:
+      label: Your question
+    validations:
+      required: true
+
+  - type: input
+    id: item
+    attributes:
+      label: Which item is it about?
+      description: The item's name as it shows in the shop, if your question is about one item.
+    validations:
+      required: false

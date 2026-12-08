@@ -1,0 +1,24 @@
+# The form for a new discussion in Website ideas. GitHub picks the form by the
+# category's address, which ends in website-ideas, so renaming the category on
+# GitHub means renaming this file to match.
+
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Share ideas for the website's pages and features. For ideas about what the shop sells, use [Wares wishlist](https://github.com/jaygtel/ffxivshop/discussions/categories/wares-wishlist) instead.
+
+  - type: textarea
+    id: idea
+    attributes:
+      label: Your idea
+    validations:
+      required: true
+
+  - type: textarea
+    id: problem
+    attributes:
+      label: What problem does it solve?
+      description: Who it would help, and how.
+    validations:
+      required: false
