@@ -2,24 +2,14 @@
 //! WebAssembly with Leptos. Everything it shows comes from shop.toml.
 
 mod app;
-mod basket;
 mod browser;
 mod components;
 mod details;
-mod message;
-mod model;
 mod order;
 mod pages;
-mod prices;
-// Tales From Eorzea's addresses, cards and tales, shared with the tales
-// service (tales/). Some of it, such as the Tales card, is only the
-// service's.
-#[allow(dead_code)]
-mod tales;
-// Fills in shop.toml's ${SHOP_…} values (see src/details.rs). Its .env
-// reading is for build.rs and the orders service: the site never reads .env.
-#[allow(dead_code)]
-mod vars;
+
+// The shop's own code, shared with build.rs and the services (core/).
+use shop_core::{basket, message, model, prices, tales, vars};
 
 use app::App;
 use leptos::prelude::*;
