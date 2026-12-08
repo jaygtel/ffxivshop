@@ -20,7 +20,6 @@
 // the site's src/, so the programs can switch to this crate first.
 pub mod basket;
 pub mod message;
-#[path = "../../src/model.rs"]
 pub mod model;
 #[path = "../../src/prices.rs"]
 pub mod prices;

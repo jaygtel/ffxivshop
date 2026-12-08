@@ -1,10 +1,12 @@
 //! Everything the shop shows comes from `shop.toml`. This module reads and
 //! checks that file.
 //!
-//! It is compiled into the website and into `build.rs`, so a mistake in
-//! `shop.toml` stops the build with a readable message instead of shipping a
-//! broken page, and into the orders service (orders/), which reads the same
-//! file to price an order it emails. Keep it free of browser-only code.
+//! The site uses it from shop-core, in the browser and in `build.rs`, so a
+//! mistake in `shop.toml` stops the build with a readable message instead of
+//! shipping a broken page. The orders service (orders/) reads the same file
+//! with it to price the orders it emails, and the tales service (tales/) to
+//! find the shop's name and address for the Tales pages' link previews. Keep
+//! it free of browser-only code.
 
 use serde::Deserialize;
 use std::collections::BTreeMap;
@@ -278,7 +280,7 @@ pub struct Item {
     #[allow(dead_code)]
     pub min_price_own_mats: Option<u64>,
     /// The market prices (prices.json) say "Ask" for the price with the
-    /// buyer's own materials. Never in shop.toml: see src/prices.rs.
+    /// buyer's own materials. Never in shop.toml: see core/src/prices.rs.
     #[serde(skip)]
     pub own_mats_ask: bool,
     /// What the price buys, e.g. "each" or "stack of 99".
@@ -960,7 +962,7 @@ mod tests {
     #[test]
     fn the_sample_shop_reads_cleanly() {
         let shop =
-            Shop::from_toml(include_str!("../shop.toml")).expect("shop.toml should be valid");
+            Shop::from_toml(include_str!("../../shop.toml")).expect("shop.toml should be valid");
         assert!(!shop.items.is_empty());
         for item in &shop.items {
             assert!(shop.category(&item.category).is_some(), "{}", item.name);
@@ -1053,7 +1055,7 @@ mod tests {
 
     #[test]
     fn mistakes_are_reported() {
-        let base = include_str!("../shop.toml");
+        let base = include_str!("../../shop.toml");
         let broken = base.replacen("category = \"arms\"", "category = \"weapons\"", 1);
         let err = Shop::from_toml(&broken).unwrap_err();
         assert!(err.contains("\"weapons\""), "{err}");
@@ -1065,7 +1067,7 @@ mod tests {
 
     #[test]
     fn price_settings_are_checked() {
-        let base = include_str!("../shop.toml");
+        let base = include_str!("../../shop.toml");
         let shop = Shop::from_toml(base).unwrap();
         assert!(shop.prices.is_some());
         assert!(shop.items.iter().any(|item| !item.auto_price));
@@ -1096,7 +1098,7 @@ mod tests {
 
     /// shop.toml as a sample shop or as the live site, whichever it is now.
     fn shop_toml(demo: bool) -> String {
-        let text = include_str!("../shop.toml")
+        let text = include_str!("../../shop.toml")
             .replacen("\ndemo = true\n", "\ndemo = false\n", 1)
             .replacen("\ndemo = false\n", &format!("\ndemo = {demo}\n"), 1);
         assert!(text.contains(&format!("\ndemo = {demo}\n")));
@@ -1134,7 +1136,7 @@ mod tests {
 
     #[test]
     fn the_server_says_whether_the_shop_is_open() {
-        let mut shop = Shop::from_toml(include_str!("../shop.toml")).unwrap();
+        let mut shop = Shop::from_toml(include_str!("../../shop.toml")).unwrap();
         let set = |pairs: &'static [(&'static str, &'static str)]| {
             move |name: &str| {
                 pairs
@@ -1188,15 +1190,18 @@ mod tests {
     fn the_status_is_not_set_in_shop_toml() {
         // It comes from the server's .env, so a status left in shop.toml stops
         // the build and says which line.
-        let old =
-            include_str!("../shop.toml").replacen("\n[shop]\n", "\n[shop]\nstatus = \"open\"\n", 1);
+        let old = include_str!("../../shop.toml").replacen(
+            "\n[shop]\n",
+            "\n[shop]\nstatus = \"open\"\n",
+            1,
+        );
         let err = Shop::from_toml(&old).unwrap_err();
         assert!(err.contains("status"), "{err}");
     }
 
     #[test]
     fn copyright_notice_years() {
-        let shop = Shop::from_toml(include_str!("../shop.toml")).unwrap();
+        let shop = Shop::from_toml(include_str!("../../shop.toml")).unwrap();
         let since = shop.site.since;
         assert_eq!(
             shop.copyright_notice(since),
@@ -1206,7 +1211,7 @@ mod tests {
             shop.copyright_notice(since + 2),
             format!("\u{a9} {since}\u{2013}{} Jason Telford", since + 2)
         );
-        let missing = include_str!("../shop.toml").replacen(
+        let missing = include_str!("../../shop.toml").replacen(
             "copyright = \"Jason Telford\"",
             "copyright = \" \"",
             1,
@@ -1216,7 +1221,7 @@ mod tests {
 
     #[test]
     fn links_and_icons() {
-        let shop = Shop::from_toml(include_str!("../shop.toml")).unwrap();
+        let shop = Shop::from_toml(include_str!("../../shop.toml")).unwrap();
         let mut item = shop.items[0].clone();
         item.lodestone = None;
         item.name = "Courtly Lover's Rapier".into();
