@@ -16,12 +16,9 @@
 //! in it reads a file, the environment or the clock: each program passes in
 //! what a function needs, so the same code works in all of them.
 
-// Until each file moves into this crate, it's compiled from where it was in
-// the site's src/, so the programs can switch to this crate first.
 pub mod basket;
 pub mod message;
 pub mod model;
 pub mod prices;
 pub mod tales;
-#[path = "../../src/vars.rs"]
 pub mod vars;
