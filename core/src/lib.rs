@@ -19,7 +19,6 @@
 // Until each file moves into this crate, it's compiled from where it was in
 // the site's src/, so the programs can switch to this crate first.
 pub mod basket;
-#[path = "../../src/message.rs"]
 pub mod message;
 #[path = "../../src/model.rs"]
 pub mod model;
