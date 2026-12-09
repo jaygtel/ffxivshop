@@ -82,7 +82,7 @@ pub struct Shop {
 #[derive(Debug, Clone, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct Site {
-    /// Where the site lives, e.g. "https://aetherandallure.com".
+    /// Where the site lives, e.g. `https://aetherandallure.com`.
     #[serde(default)]
     pub address: Option<String>,
     /// Who owns the copyright in the site's design. Shown in the footer.
@@ -191,16 +191,16 @@ pub struct Link {
 }
 
 /// Your profiles elsewhere, shown as icons in every page's footer, beside
-/// your email from [contact]. They come from .env (see shop.toml), so they
+/// your email from `[contact]`. They come from .env (see shop.toml), so they
 /// aren't checked when the site is built: the footer leaves out any that
 /// isn't a web address.
 #[derive(Debug, Clone, Default, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct Social {
-    /// Your Discord profile, such as https://discord.com/users/…
+    /// Your Discord profile, such as `https://discord.com/users/…`
     #[serde(default)]
     pub discord: Option<String>,
-    /// Your X profile, such as https://x.com/…
+    /// Your X profile, such as `https://x.com/…`
     #[serde(default)]
     pub x: Option<String>,
     /// Your character's page on the Lodestone.
@@ -226,7 +226,7 @@ impl Social {
     }
 }
 
-/// Where a profile in [social] is.
+/// Where a profile in `[social]` is.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum SocialSite {
     Discord,
