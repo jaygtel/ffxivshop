@@ -1,12 +1,16 @@
 // Tasks for this project: run them with "task: spawn" (cmd-shift-r on macOS,
 // alt-shift-t on Linux and Windows). In the dev container they run inside
 // it, with its tools.
+//
+// Every task that builds runs .devcontainer/tidy-build.sh first. It clears
+// the build folder when Rust has changed or Docker's disk is nearly full, so
+// the disk doesn't run out part way through a build.
 [
   {
     "label": "trunk serve",
     // Builds the site and serves it at http://localhost:8080, rebuilding and
     // reloading the page whenever you save. Stop it with ctrl-c.
-    "command": "trunk serve",
+    "command": "bash .devcontainer/tidy-build.sh && trunk serve",
     "use_new_terminal": false,
     "allow_concurrent_runs": false,
     "reveal": "always",
@@ -15,25 +19,25 @@
   {
     "label": "trunk build --release",
     // The finished site, in dist/, ready to upload.
-    "command": "trunk build --release",
+    "command": "bash .devcontainer/tidy-build.sh && trunk build --release",
     "save": "all"
   },
   {
     "label": "cargo test",
-    "command": "cargo test --workspace",
+    "command": "bash .devcontainer/tidy-build.sh && cargo test --workspace",
     "save": "all"
   },
   {
     "label": "cargo clippy (site, wasm32)",
     // Lints the site for the target it actually ships to.
-    "command": "cargo clippy -p ffxiv-shop --target wasm32-unknown-unknown",
+    "command": "bash .devcontainer/tidy-build.sh && cargo clippy -p ffxiv-shop --target wasm32-unknown-unknown",
     "save": "all"
   },
   {
     "label": "shop-tools: fill shop.toml",
     // Looks up the Eorzea Database link, icon, item level and jobs for every
     // item in shop.toml that has a name.
-    "command": "cargo run -q -p shop-tools -- fill",
+    "command": "bash .devcontainer/tidy-build.sh && cargo run -q -p shop-tools -- fill",
     "save": "all"
   },
   {
@@ -42,7 +46,7 @@
     // [prices] in shop.toml says. On the server this happens every week in
     // prices.json instead; the prices in shop.toml are the ones used where the
     // market has none.
-    "command": "cargo run -q -p shop-tools -- prices",
+    "command": "bash .devcontainer/tidy-build.sh && cargo run -q -p shop-tools -- prices",
     "save": "all"
   },
   {
@@ -51,7 +55,7 @@
     // prices service does, so the page `trunk serve` shows uses them. Start
     // trunk serve first, then reload the page. Trunk clears dist/ when it
     // rebuilds, so run this again after changing anything.
-    "command": "cargo run -q -p shop-tools -- prices --json dist/prices.json",
+    "command": "bash .devcontainer/tidy-build.sh && cargo run -q -p shop-tools -- prices --json dist/prices.json",
     "save": "all"
   },
   {
@@ -63,7 +67,7 @@
     // ORDER_EMAIL_FROM, ORDER_EMAIL_TO, CONTACT_EMAIL_FROM and
     // CONTACT_EMAIL_TO from .env, and takes the emails' pictures and fonts
     // from trunk serve. Stop it with ctrl-c.
-    "command": "cargo run -q -p shop-orders -- --prices dist/prices.json --save-to target/emails --assets http://localhost:8080",
+    "command": "bash .devcontainer/tidy-build.sh && cargo run -q -p shop-orders -- --prices dist/prices.json --save-to target/emails --assets http://localhost:8080",
     "use_new_terminal": false,
     "allow_concurrent_runs": false,
     "reveal": "always",
@@ -75,7 +79,7 @@
     // reads the tales from Ghost through cms.aetherandallure.com, with the
     // Content API key from .env (GHOST_CONTENT_API_KEY: see .env.example).
     // Stop it with ctrl-c.
-    "command": "cargo run -q -p shop-tales",
+    "command": "bash .devcontainer/tidy-build.sh && cargo run -q -p shop-tales",
     "env": { "GHOST_URL": "https://cms.aetherandallure.com" },
     "use_new_terminal": false,
     "allow_concurrent_runs": false,

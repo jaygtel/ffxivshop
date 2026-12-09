@@ -69,6 +69,21 @@ members = ["core", "tools", "orders", "tales"]
 [workspace.package]
 version = "0.6.0"
 
+# Builds for trunk serve, cargo test, clippy and the services' Zed tasks.
+# Full debug info made the build folder several times bigger, and with Docker's
+# disk at 20 GB that's what filled it (see .devcontainer/tidy-build.sh).
+# - Line tables only for this project's own crates, so a panic's backtrace
+#   still shows the file and line, but there's no debugger information.
+# - No debug info at all for the crates we depend on.
+# - Incremental builds off: they keep a cache of every crate that grows with
+#   each session. Rebuilds after a save take a little longer without it.
+[profile.dev]
+debug = "line-tables-only"
+incremental = false
+
+[profile.dev.package."*"]
+debug = false
+
 [profile.release]
 opt-level = "z"
 lto = true
