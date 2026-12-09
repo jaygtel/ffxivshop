@@ -16,7 +16,7 @@ pub const NAME: &str = "Tales From Eorzea";
 pub const ABOUT: &str = "Sigrid Halvorsen's journal of her journey through Evercold.";
 
 /// The Tales page, with every tale's card, newest first. Each tale has its
-/// own page beneath it, at /tales/<slug>.
+/// own page beneath it, at `/tales/<slug>`.
 pub const ADDRESS: &str = "/tales";
 
 /// Where the site reads the cards and the tales: the tales service, behind
@@ -38,7 +38,7 @@ pub const CARD_ALT: &str =
 /// Cards to a page. Older tales load a page at a time.
 pub const PER_PAGE: u32 = 12;
 
-/// A tale's own page: /tales/<slug>.
+/// A tale's own page: `/tales/<slug>`.
 pub fn address(slug: &str) -> String {
     format!("{ADDRESS}/{slug}")
 }
