@@ -5,10 +5,10 @@
 //! email made to look like a window on the shop page, with a plain-text copy
 //! inside the same email (see look.rs).
 
+use crate::api::Shop;
 use crate::basket::tidy;
 use crate::look::{self, INK, WIDTH, body_text, detail, esc, overline, wrap};
 use crate::message::ContactMessage;
-use crate::model::Shop;
 
 /// The email, ready to send.
 pub struct Letter {
@@ -161,9 +161,7 @@ fn text(shop: &Shop, message: &ContactMessage, sent: &str) -> String {
 mod tests {
     use super::*;
 
-    fn shop() -> Shop {
-        Shop::from_toml(include_str!("../../shop.toml")).unwrap()
-    }
+    use crate::catalogue::tests::sample as shop;
 
     fn sample(message: &str) -> ContactMessage {
         ContactMessage {
@@ -181,7 +179,7 @@ mod tests {
             &shop(),
             &sample(message),
             "24 Nov 2026, 11:52 UK time",
-            "https://aetherandallure.com/",
+            "https://shop.example/",
         )
     }
 
@@ -206,16 +204,16 @@ mod tests {
             // becomes HTML.
             ">Hello!</div>",
             "Can you craft a rapier in &lt;b&gt;Jet Black&lt;/b&gt;?<br>Thanks &amp; bye</div>",
-            "Sent from the contact page on aetherandallure.com.",
+            "Sent from the contact page on shop.example.",
             "Website design \u{a9} 2026",
-            "https://aetherandallure.com/assets/img/email/corner-tl.png",
-            "https://aetherandallure.com/assets/fonts/cinzel.woff2",
+            "https://shop.example/assets/img/email/corner-tl.png",
+            "https://shop.example/assets/fonts/cinzel.woff2",
         ] {
             assert!(html.contains(part), "missing {part:?}");
         }
         assert!(!html.contains("<b>Jet"));
         assert!(!html.contains("<order>"));
-        assert!(!html.contains(".com//assets"));
+        assert!(!html.contains(".example//assets"));
         // Gmail cuts off emails over about 102 KB.
         assert!(html.len() < 60_000, "{} bytes", html.len());
         // The longest message still fits.
@@ -241,11 +239,11 @@ mod tests {
             "This line is long enough that it has to wrap onto the next line in the plain text.";
         let text = letter(&format!("{MESSAGE}\n\n{long_line}")).text;
         for part in [
-            "AETHER & ALLURE\nMessage from the contact page\n\n",
+            "THE SAMPLE SHOP\nMessage from the contact page\n\n",
             "FROM\n  Name   Mira Ashwood\n  Email  mira@example.com\n  Sent   24 Nov 2026, 11:52 UK time\n\n",
             "SUBJECT\n  Question about my <order>\n",
             "\nMESSAGE\n  Hello!\n\n  Can you craft a rapier in <b>Jet Black</b>?\n  Thanks & bye\n\n  This line is long",
-            "\n-- \nAether & Allure \u{b7} https://aetherandallure.com\nSent from the contact page on aetherandallure.com.\n",
+            "\n-- \nThe Sample Shop \u{b7} https://shop.example\nSent from the contact page on shop.example.\n",
         ] {
             assert!(text.contains(part), "missing {part:?} in\n{text}");
         }

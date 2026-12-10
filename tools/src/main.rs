@@ -1,52 +1,64 @@
-//! shop-tools: looks up FFXIV item details and prices for shop.toml.
+//! shop-tools: keeps the shop folder's item files, from the game's data and
+//! the market board.
 //!
 //!     cargo run -p shop-tools -- find courtly lover's rapier
 //!     cargo run -p shop-tools -- fill
-//!     cargo run -p shop-tools -- fill path/to/shop.toml
 //!     cargo run -p shop-tools -- prices
+//!     cargo run -p shop-tools -- check
+//!     cargo run -p shop-tools -- migrate old/shop.toml shop-data
 //!
-//! `find` prints matching items with a ready-to-paste `[[item]]` entry.
-//! `fill` completes every `[[item]]` in shop.toml that has a `name`: it adds
-//! the in-game `id`, the Eorzea Database `lodestone` ID, the `icon`, and for
-//! gear the `ilvl`, `level` and `jobs`. Values you've already set are kept,
-//! and so are your comments and layout.
+//! The shop folder (shop-data/ in the project, and on the server) holds
+//! shop.toml, stock.toml and one file per item under stock/. The owner edits
+//! stock.toml by hand; shop-tools writes every item file, and nothing else
+//! does. The orders service reads the folder and never writes to it.
 //!
-//! Add `--refresh` after a game patch to download fresh data. Data comes from
+//! `find` prints matching items, each with a ready-to-paste `[[stock.items]]`
+//! entry for stock.toml. `fill` builds the file of every entry that has none
+//! (see fill.rs). `prices` works out each item's prices from your world's
+//! market board and writes them into the item files; with `--every-days` it
+//! keeps doing it, as the prices service on the server does (see prices.rs).
+//! `check` says what needs fixing before stock.toml is copied to the server
+//! (see check.rs). `migrate` makes a shop folder from a shop.toml of the
+//! kind used before there was one (see migrate.rs).
+//!
+//! The commands take the shop folder as their last word. Without one they
+//! use shop-data in the folder they're run from, or the project's.
+//!
+//! Add `--refresh` after a game patch to download fresh data. It comes from
 //! FFXIV Teamcraft's game-data files and Asvel's Eorzea Database ID list, and
-//! is cached in shop-tools-cache inside the Cargo target directory.
-//!
-//! `prices` sets each item's `price` from the cheapest listing on your world's
-//! market board, and `price_own_mats` from that less what its materials cost
-//! there, following [prices] in shop.toml. It writes them into shop.toml, or
-//! with `--json` into the file the site reads; with `--every-days` it keeps
-//! doing it, as the prices service on the server does. It asks Universalis
-//! every time it runs, and keeps only Teamcraft's recipes and item names
-//! (see prices.rs).
+//! is kept in shop-tools-cache inside the Cargo target directory (see
+//! game.rs). `prices` asks Universalis every time it runs.
 
+mod check;
+mod files;
+mod fill;
+mod folder;
+mod game;
+mod migrate;
 mod prices;
 
-use serde::Deserialize;
-use std::collections::{HashMap, HashSet};
+use folder::Folder;
+use game::{Details, Game};
+use shop_core::stock::{Category, Stock};
 use std::path::{Path, PathBuf};
-use std::time::Duration;
-use std::{env, fs, process};
-use toml_edit::{DocumentMut, Item as TomlItem, Table, value};
-
-const TEAMCRAFT: &str = "https://raw.githubusercontent.com/ffxiv-teamcraft/ffxiv-teamcraft/staging/libs/data/src/lib/json/";
-const LODESTONE_IDS: &str =
-    "https://raw.githubusercontent.com/Asvel/ffxiv-lodestone-item-id/master/lodestone-item-id.txt";
+use std::{env, process};
 
 const USAGE: &str = "\
 Usage:
   cargo run -p shop-tools -- find <item name words>
-  cargo run -p shop-tools -- fill [path/to/shop.toml]
-  cargo run -p shop-tools -- prices [path/to/shop.toml]
-  cargo run -p shop-tools -- prices --json <file> [--every-days <days>] [path/to/shop.toml]
+  cargo run -p shop-tools -- fill [shop folder]
+  cargo run -p shop-tools -- prices [--dry-run] [shop folder]
+  cargo run -p shop-tools -- prices --every-days <days> [shop folder]
+  cargo run -p shop-tools -- check [shop folder]
+  cargo run -p shop-tools -- migrate <old shop.toml> <new shop folder>
+
+The shop folder is shop-data unless you name another.
 
 Options:
   --refresh          download fresh item data and recipes (do this after a game patch)
-  --json <file>      write the prices to this file for the site, not into shop.toml
-  --every-days <n>   keep running, and update the prices every n days (with --json)";
+  --dry-run          with prices: show each price beside what it would become, and write nothing
+  --every-days <n>   with prices: keep running; price everything every n days, and build
+                     and price new items within a minute of stock.toml changing";
 
 fn main() {
     let mut refresh = false;
@@ -62,19 +74,32 @@ fn main() {
         }
     }
 
+    let folder_from =
+        |word: Option<&String>| Folder::new(word.map_or_else(default_folder, PathBuf::from));
     let result = match args.first().map(String::as_str) {
-        Some("find") if args.len() > 1 => {
-            Db::load(refresh).map(|db| find(&db, &args[1..].join(" ")))
-        }
-        Some("fill") => {
-            let path = args
-                .get(1)
-                .map(PathBuf::from)
-                .unwrap_or_else(default_shop_toml);
-            Db::load(refresh).and_then(|db| fill(&db, &path))
+        Some("find") if args.len() > 1 => Game::load(refresh).map(|game| {
+            find(&game, &args[1..].join(" "), &Folder::new(default_folder()));
+        }),
+        Some("fill") if args.len() <= 2 => {
+            let folder = folder_from(args.get(1));
+            Game::load(refresh).and_then(|game| {
+                let _lock = folder.lock()?;
+                fill::run(&folder, &game)
+            })
         }
         Some("prices") => prices::Options::from_args(&args[1..], refresh)
             .and_then(|options| prices::run(&options)),
+        Some("check") if args.len() <= 2 => {
+            let folder = folder_from(args.get(1));
+            match Game::load(refresh).and_then(|game| check::run(&folder, &game)) {
+                Ok(true) => Ok(()),
+                // What needs fixing has been printed already.
+                Ok(false) => process::exit(1),
+                Err(message) => Err(message),
+            }
+        }
+        Some("migrate") if args.len() == 3 => Game::load(refresh)
+            .and_then(|game| migrate::run(Path::new(&args[1]), Path::new(&args[2]), &game)),
         _ => Err(USAGE.to_string()),
     };
     if let Err(message) = result {
@@ -83,302 +108,43 @@ fn main() {
     }
 }
 
-fn default_shop_toml() -> PathBuf {
-    let here = PathBuf::from("shop.toml");
-    if here.exists() {
+/// The shop folder when none is named: shop-data in the folder the command
+/// is run from, or else the project's.
+fn default_folder() -> PathBuf {
+    let here = PathBuf::from("shop-data");
+    if here.is_dir() {
         here
     } else {
-        Path::new(env!("CARGO_MANIFEST_DIR")).join("../shop.toml")
+        Path::new(env!("CARGO_MANIFEST_DIR")).join("../shop-data")
     }
 }
 
-// ---------------------------------------------------------------------------
-// Item data
-// ---------------------------------------------------------------------------
-
-#[derive(Deserialize)]
-struct Names {
-    #[serde(default)]
-    en: String,
-}
-
-#[derive(Deserialize)]
-struct Equip {
-    level: u16,
-    #[serde(default)]
-    jobs: Vec<String>,
-}
-
-struct Db {
-    names: HashMap<u32, String>,
-    by_name: HashMap<String, Vec<u32>>,
-    lodestone: Vec<String>,
-    icons: HashMap<u32, u32>,
-    ilvls: HashMap<u32, u16>,
-    equipment: HashMap<u32, Equip>,
-    ui_category: HashMap<u32, u32>,
-    ui_names: HashMap<u32, String>,
-}
-
-/// Everything we know about one item, ready to write into shop.toml.
-struct Details {
-    id: u32,
-    name: String,
-    lodestone: Option<String>,
-    icon: Option<u32>,
-    ilvl: Option<u16>,
-    level: Option<u16>,
-    jobs: Option<String>,
-    kind: String,
-    suggested_category: &'static str,
-}
-
-impl Db {
-    fn load(refresh: bool) -> Result<Db, String> {
-        let agent = http_agent();
-        let get = |file: &str, url: &str| fetch_cached(&agent, file, url, refresh);
-        let teamcraft = |file: &str| get(file, &format!("{TEAMCRAFT}{file}"));
-
-        let names: HashMap<String, Names> = parse("items.json", &teamcraft("items.json")?)?;
-        let icons: HashMap<String, String> =
-            parse("item-icons.json", &teamcraft("item-icons.json")?)?;
-        let ilvls: HashMap<String, u16> = parse("ilvls.json", &teamcraft("ilvls.json")?)?;
-        let equipment: HashMap<String, Equip> =
-            parse("equipment.json", &teamcraft("equipment.json")?)?;
-        let ui_category: HashMap<String, u32> =
-            parse("ui-categories.json", &teamcraft("ui-categories.json")?)?;
-        let ui_names: HashMap<String, Names> =
-            parse("item-category.json", &teamcraft("item-category.json")?)?;
-        let lodestone = get("lodestone-item-id.txt", LODESTONE_IDS)?;
-
-        fn ids<V>(map: HashMap<String, V>) -> HashMap<u32, V> {
-            map.into_iter()
-                .filter_map(|(k, v)| k.parse().ok().map(|id| (id, v)))
-                .collect()
+/// Prints the items that match `words`, each with an entry to paste into
+/// stock.toml. The category it suggests is one of the shop's own, read from
+/// the shop folder's stock.toml.
+fn find(game: &Game, words: &str, folder: &Folder) {
+    let stock = folder
+        .read()
+        .and_then(|contents| Stock::from_toml(&contents.stock_toml));
+    let (categories, listed) = match &stock {
+        Ok(stock) => (stock.categories.clone(), Some(stock)),
+        Err(problem) => {
+            eprintln!(
+                "Couldn't read the shop's categories from {}, so these are suggested from the usual ones:\n{problem}\n",
+                folder.root.display()
+            );
+            (Category::defaults(), None)
         }
-
-        let names: HashMap<u32, String> = ids(names)
-            .into_iter()
-            .map(|(id, n): (u32, Names)| (id, n.en))
-            .filter(|(_, name)| !name.trim().is_empty())
-            .collect();
-        let mut by_name: HashMap<String, Vec<u32>> = HashMap::new();
-        for (id, name) in &names {
-            by_name.entry(normalise(name)).or_default().push(*id);
-        }
-
-        Ok(Db {
-            names,
-            by_name,
-            lodestone: lodestone.lines().map(|l| l.trim().to_string()).collect(),
-            icons: ids(icons)
-                .into_iter()
-                .filter_map(|(id, path): (u32, String)| icon_number(&path).map(|icon| (id, icon)))
-                .collect(),
-            ilvls: ids(ilvls),
-            equipment: ids(equipment),
-            ui_category: ids(ui_category),
-            ui_names: ids(ui_names)
-                .into_iter()
-                .map(|(id, n): (u32, Names)| (id, n.en))
-                .collect(),
-        })
-    }
-
-    fn lodestone_id(&self, id: u32) -> Option<String> {
-        let line = self.lodestone.get(id.checked_sub(1)? as usize)?;
-        (line.len() == 11).then(|| line.clone())
-    }
-
-    /// The best item for a name: prefer ones listed in the Eorzea Database,
-    /// then the newest.
-    fn by_exact_name(&self, name: &str) -> Option<(u32, usize)> {
-        let ids = self.by_name.get(&normalise(name))?;
-        let best = ids
-            .iter()
-            .copied()
-            .max_by_key(|id| (self.lodestone_id(*id).is_some(), *id))?;
-        Some((best, ids.len()))
-    }
-
-    fn search(&self, words: &str) -> Vec<u32> {
-        let wanted: Vec<String> = normalise(words)
-            .split_whitespace()
-            .map(String::from)
-            .collect();
-        let mut hits: Vec<u32> = self
-            .names
-            .iter()
-            .filter(|(_, name)| {
-                let name = normalise(name);
-                wanted.iter().all(|w| name.contains(w.as_str()))
-            })
-            .map(|(id, _)| *id)
-            .collect();
-        let exact = normalise(words);
-        hits.sort_by_key(|id| {
-            let name = normalise(&self.names[id]);
-            (
-                name != exact,
-                !name.starts_with(&exact),
-                name.len(),
-                u32::MAX - id,
-            )
-        });
-        hits
-    }
-
-    fn details(&self, id: u32) -> Details {
-        let equip = self.equipment.get(&id);
-        let ui = self.ui_category.get(&id).copied().unwrap_or(0);
-        Details {
-            id,
-            name: self.names.get(&id).cloned().unwrap_or_default(),
-            lodestone: self.lodestone_id(id),
-            icon: self.icons.get(&id).copied(),
-            // The game only shows item level on gear.
-            ilvl: equip.and_then(|_| self.ilvls.get(&id).copied()),
-            level: equip.map(|e| e.level),
-            jobs: equip.and_then(|e| jobs_label(&e.jobs)),
-            kind: self.ui_names.get(&ui).cloned().unwrap_or_default(),
-            suggested_category: suggest_category(ui),
-        }
-    }
-}
-
-fn http_agent() -> ureq::Agent {
-    use ureq::tls::{RootCerts, TlsConfig};
-    ureq::Agent::config_builder()
-        .tls_config(
-            TlsConfig::builder()
-                .root_certs(RootCerts::PlatformVerifier)
-                .build(),
-        )
-        .timeout_global(Some(Duration::from_secs(180)))
-        .user_agent("ffxiv-shop shop-tools")
-        .build()
-        .into()
-}
-
-/// Downloads are kept with the build output, so they survive between runs:
-/// in $CARGO_TARGET_DIR if it's set (as in the dev container), else ./target.
-fn cache_dir() -> PathBuf {
-    let target = env::var_os("CARGO_TARGET_DIR")
-        .map(PathBuf::from)
-        .unwrap_or_else(|| Path::new(env!("CARGO_MANIFEST_DIR")).join("../target"));
-    target.join("shop-tools-cache")
-}
-
-fn fetch_cached(
-    agent: &ureq::Agent,
-    file: &str,
-    url: &str,
-    refresh: bool,
-) -> Result<String, String> {
-    let dir = cache_dir();
-    let path = dir.join(file);
-    if !refresh && let Ok(text) = fs::read_to_string(&path) {
-        return Ok(text);
-    }
-    eprintln!("Downloading {file}...");
-    let text = agent
-        .get(url)
-        .call()
-        .and_then(|mut response| {
-            response
-                .body_mut()
-                .with_config()
-                .limit(200 * 1024 * 1024)
-                .read_to_string()
-        })
-        .map_err(|e| format!("Couldn't download {url}: {e}"))?;
-    fs::create_dir_all(&dir).map_err(|e| format!("Couldn't create {}: {e}", dir.display()))?;
-    fs::write(&path, &text).map_err(|e| format!("Couldn't save {}: {e}", path.display()))?;
-    Ok(text)
-}
-
-fn parse<T: serde::de::DeserializeOwned>(file: &str, text: &str) -> Result<T, String> {
-    serde_json::from_str(text).map_err(|e| {
-        format!("{file} isn't in the expected format ({e}). Try again with --refresh.")
-    })
-}
-
-/// "/api/asset?path=ui/icon/065000/065002_hr1.tex&format=png" → 65002
-fn icon_number(path: &str) -> Option<u32> {
-    let file = path.split("ui/icon/").nth(1)?.split('/').nth(1)?;
-    file.split(['_', '.']).next()?.parse().ok()
-}
-
-/// Lowercase with straight apostrophes, so "Lover’s" finds "Lover's".
-fn normalise(text: &str) -> String {
-    text.trim()
-        .to_lowercase()
-        .replace(['\u{2019}', '\u{2018}'], "'")
-}
-
-const BASE_CLASSES: [&str; 9] = [
-    "GLA", "PGL", "MRD", "LNC", "ARC", "CNJ", "THM", "ACN", "ROG",
-];
-const HAND: [&str; 8] = ["CRP", "BSM", "ARM", "GSM", "LTW", "WVR", "ALC", "CUL"];
-const LAND: [&str; 3] = ["MIN", "BTN", "FSH"];
-
-/// ["GLA","MRD","PLD","WAR","DRK","GNB"] → "PLD WAR DRK GNB"
-fn jobs_label(jobs: &[String]) -> Option<String> {
-    if jobs.is_empty() {
-        return None;
-    }
-    let set: HashSet<&str> = jobs.iter().map(String::as_str).collect();
-    if set.contains("ADV") {
-        return Some("All classes".into());
-    }
-    if set.len() == HAND.len() && HAND.iter().all(|j| set.contains(j)) {
-        return Some("Disciples of the Hand".into());
-    }
-    if set.len() == LAND.len() && LAND.iter().all(|j| set.contains(j)) {
-        return Some("Disciples of the Land".into());
-    }
-    let has_jobs = jobs.iter().any(|j| !BASE_CLASSES.contains(&j.as_str()));
-    let shown: Vec<&str> = jobs
-        .iter()
-        .map(String::as_str)
-        .filter(|j| !(has_jobs && BASE_CLASSES.contains(j)))
-        .collect();
-    Some(shown.join(" "))
-}
-
-/// Maps the game's item category to one of the default shop categories.
-fn suggest_category(ui_category: u32) -> &'static str {
-    match ui_category {
-        1..=11 | 84 | 87..=89 | 96..=98 | 105..=111 | 113 => "arms",
-        12..=33 | 99 => "tools",
-        34..=39 => "armor",
-        40..=43 => "accessories",
-        44 | 46 => "consumables",
-        45 | 47..=56 => "materials",
-        57 | 65..=80 | 82 | 95 => "housing",
-        _ => "other",
-    }
-}
-
-// ---------------------------------------------------------------------------
-// Commands
-// ---------------------------------------------------------------------------
-
-fn find(db: &Db, words: &str) {
-    let hits = db.search(words);
+    };
+    let hits = game.search(words);
     if hits.is_empty() {
         println!("No items match \"{words}\". Check the spelling against the in-game name.");
         return;
     }
-    for id in hits.iter().take(8) {
-        let d = db.details(*id);
-        println!("# {} ({}{})", d.name, d.kind, gear_summary(&d));
-        println!("[[item]]");
-        println!("name = {}", toml_string(&d.name));
-        println!("category = \"{}\"", d.suggested_category);
-        println!("price = 0            # gil");
-        println!("ready = \"1d\"");
-        print_fields(&d);
+    for details in hits.iter().take(8).filter_map(|id| game.details(*id)) {
+        let on_sale = listed
+            .is_some_and(|stock| stock.items.iter().any(|entry| entry.id.get() == details.id));
+        print!("{}", entry(game, &details, &categories, on_sale));
         println!();
     }
     if hits.len() > 8 {
@@ -389,16 +155,68 @@ fn find(db: &Db, words: &str) {
     }
 }
 
-fn gear_summary(d: &Details) -> String {
+/// An item's entry for stock.toml, under a line saying what it is.
+fn entry(game: &Game, details: &Details, categories: &[Category], on_sale: bool) -> String {
+    let mut text = format!(
+        "# {} ({}{})\n",
+        details.name,
+        details.kind,
+        summary(details)
+    );
+    if on_sale {
+        text.push_str("# It's in stock.toml already. No game item is listed twice.\n");
+    }
+    if details.lodestone.is_none() {
+        text.push_str("# Not in the Eorzea Database yet; its link will search for it by name.\n");
+    }
+    text.push_str("[[stock.items]]\n");
+    text.push_str(&format!(
+        "{:<25}# {}\n",
+        format!("id = {}", details.id),
+        details.name
+    ));
+    match game::suggest_category(details.ui_category, categories) {
+        Some(key) => text.push_str(&format!("category = \"{key}\"\n")),
+        None => text.push_str(&format!(
+            "{:<25}# choose one of yours: {}\n",
+            "category = \"\"",
+            categories
+                .iter()
+                .map(|category| category.key.as_str())
+                .collect::<Vec<_>>()
+                .join(", ")
+        )),
+    }
+    text.push_str("ready = \"1d\"\n");
+    text.push_str("enabled = true\n");
+    if !game.recipes.contains_key(&details.id) {
+        // With no recipe there are no materials to work a floor out from.
+        text.push_str(
+            "auto_price = false       # it has no recipe, so set its prices by hand:\n# standard = 0\n",
+        );
+    }
+    text
+}
+
+fn summary(details: &Details) -> String {
     let mut parts = Vec::new();
-    if let Some(ilvl) = d.ilvl {
+    if details.hq {
+        parts.push("HQ".to_string());
+    }
+    if let Some(ilvl) = details.ilvl {
         parts.push(format!("i{ilvl}"));
     }
-    if let Some(level) = d.level {
+    if let Some(level) = details.level {
         parts.push(format!("Lv. {level}"));
     }
-    if let Some(jobs) = &d.jobs {
+    if let Some(jobs) = &details.jobs {
         parts.push(jobs.clone());
+    }
+    if details.stack > 1 {
+        parts.push(format!("stacks to {}", details.stack));
+    }
+    if details.yields > 1 {
+        parts.push(format!("made {} at a time", details.yields));
     }
     if parts.is_empty() {
         String::new()
@@ -407,170 +225,41 @@ fn gear_summary(d: &Details) -> String {
     }
 }
 
-fn print_fields(d: &Details) {
-    println!("id = {}", d.id);
-    match &d.lodestone {
-        Some(id) => println!("lodestone = \"{id}\""),
-        None => println!("# not in the Eorzea Database yet; the link will search for it by name"),
-    }
-    if let Some(icon) = d.icon {
-        println!("icon = {icon}");
-    }
-    if let Some(ilvl) = d.ilvl {
-        println!("ilvl = {ilvl}");
-    }
-    if let Some(level) = d.level {
-        println!("level = {level}");
-    }
-    if let Some(jobs) = &d.jobs {
-        println!("jobs = {}", toml_string(jobs));
-    }
-}
-
-fn toml_string(text: &str) -> String {
-    toml_edit::Value::from(text).to_string().trim().to_string()
-}
-
-fn fill(db: &Db, path: &Path) -> Result<(), String> {
-    let text =
-        fs::read_to_string(path).map_err(|e| format!("Couldn't read {}: {e}", path.display()))?;
-    let mut doc: DocumentMut = text
-        .parse()
-        .map_err(|e| format!("{} isn't valid TOML:\n{e}", path.display()))?;
-
-    let Some(items) = doc
-        .get_mut("item")
-        .and_then(TomlItem::as_array_of_tables_mut)
-    else {
-        println!("{} has no [[item]] entries to fill in.", path.display());
-        return Ok(());
-    };
-
-    let (mut filled, mut complete, mut problems) = (0, 0, Vec::new());
-    for table in items.iter_mut() {
-        let name = table
-            .get("name")
-            .and_then(TomlItem::as_str)
-            .unwrap_or("")
-            .to_string();
-        let given_id = table.get("id").and_then(TomlItem::as_integer);
-
-        let id = match given_id {
-            Some(id) if id > 0 && db.names.contains_key(&(id as u32)) => id as u32,
-            Some(id) => {
-                problems.push(format!("\"{name}\": there's no item with id = {id}"));
-                continue;
-            }
-            None => match db.by_exact_name(&name) {
-                Some((id, matches)) => {
-                    if matches > 1 {
-                        eprintln!(
-                            "Note: {matches} items are called \"{name}\"; using id {id}. Set id yourself if that's the wrong one."
-                        );
-                    }
-                    id
-                }
-                None => {
-                    let close: Vec<String> = db
-                        .search(&name)
-                        .into_iter()
-                        .take(3)
-                        .map(|id| format!("\"{}\"", db.names[&id]))
-                        .collect();
-                    let hint = if close.is_empty() {
-                        "check the spelling against the in-game name".to_string()
-                    } else {
-                        format!("did you mean {}?", close.join(", "))
-                    };
-                    problems.push(format!("\"{name}\": no item has that exact name; {hint}"));
-                    continue;
-                }
-            },
-        };
-
-        let d = db.details(id);
-        let before = table.len();
-        set_missing(table, "id", value(i64::from(d.id)));
-        if let Some(lodestone) = &d.lodestone {
-            set_missing(table, "lodestone", value(lodestone.as_str()));
-        }
-        if let Some(icon) = d.icon {
-            set_missing(table, "icon", value(i64::from(icon)));
-        }
-        if let Some(ilvl) = d.ilvl {
-            set_missing(table, "ilvl", value(i64::from(ilvl)));
-        }
-        if let Some(level) = d.level {
-            set_missing(table, "level", value(i64::from(level)));
-        }
-        if let Some(jobs) = &d.jobs {
-            set_missing(table, "jobs", value(jobs.as_str()));
-        }
-        if table.len() > before {
-            filled += 1;
-        } else {
-            complete += 1;
-        }
-    }
-
-    fs::write(path, doc.to_string())
-        .map_err(|e| format!("Couldn't write {}: {e}", path.display()))?;
-    println!(
-        "Filled in {filled} item(s) in {}; {complete} were already complete.",
-        path.display()
-    );
-    if !problems.is_empty() {
-        println!("Couldn't fill {} item(s):", problems.len());
-        for p in &problems {
-            println!("  {p}");
-        }
-    }
-    Ok(())
-}
-
-fn set_missing(table: &mut Table, key: &str, item: TomlItem) {
-    if !table.contains_key(key) {
-        table.insert(key, item);
-    }
-}
-
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::game::tests::game;
 
     #[test]
-    fn icon_numbers() {
+    fn find_prints_an_entry_for_stock_toml() {
+        let game = game();
+        let categories = Category::defaults();
+        let rapier = game.details(49263).unwrap();
+        let text = entry(&game, &rapier, &categories, false);
         assert_eq!(
-            icon_number("/api/asset?path=ui/icon/065000/065002_hr1.tex&format=png"),
-            Some(65002)
+            text,
+            "# Courtly Lover's Rapier (Rapier Arm, HQ, i770, Lv. 100, RDM)\n[[stock.items]]\nid = 49263               # Courtly Lover's Rapier\ncategory = \"arms\"\nready = \"1d\"\nenabled = true\n"
         );
-        assert_eq!(icon_number("ui/icon/031000/031234.tex"), Some(31234));
-        assert_eq!(icon_number("nope"), None);
+        // Pasted under a shop's categories, it's an entry stock.toml takes.
+        let sample = include_str!("../../core/tests/sample-shop/stock.toml");
+        let stock = Stock::from_toml(&format!("{sample}\n{text}")).unwrap();
+        assert_eq!(stock.items.last().unwrap().id.get(), 49263);
+
+        let gemdraught = entry(&game, &game.details(49234).unwrap(), &categories, true);
+        assert!(gemdraught.starts_with(
+            "# Grade 4 Gemdraught of Strength (Medicine, HQ, stacks to 999, made 3 at a time)\n# It's in stock.toml already."
+        ));
     }
 
     #[test]
-    fn job_labels() {
-        let label =
-            |jobs: &[&str]| jobs_label(&jobs.iter().map(|j| j.to_string()).collect::<Vec<_>>());
-        assert_eq!(
-            label(&["GLA", "MRD", "PLD", "WAR", "DRK", "GNB"]).unwrap(),
-            "PLD WAR DRK GNB"
-        );
-        assert_eq!(label(&["ARC", "BRD"]).unwrap(), "BRD");
-        assert_eq!(label(&["ACN"]).unwrap(), "ACN");
-        assert_eq!(label(&HAND).unwrap(), "Disciples of the Hand");
-        assert_eq!(label(&[]), None);
-    }
-
-    #[test]
-    fn categories() {
-        assert_eq!(suggest_category(97), "arms");
-        assert_eq!(suggest_category(35), "armor");
-        assert_eq!(suggest_category(43), "accessories");
-        assert_eq!(suggest_category(30), "tools");
-        assert_eq!(suggest_category(44), "consumables");
-        assert_eq!(suggest_category(57), "housing");
-        assert_eq!(suggest_category(49), "materials");
-        assert_eq!(suggest_category(81), "other");
+    fn find_only_suggests_the_shops_categories() {
+        let game = game();
+        // The stage has no recipe in the test data and no Eorzea Database ID,
+        // and this shop has no housing category.
+        let shop = &Category::defaults()[..2];
+        let text = entry(&game, &game.details(51271).unwrap(), shop, false);
+        assert!(text.contains("# Not in the Eorzea Database yet"));
+        assert!(text.contains("category = \"\"            # choose one of yours: arms, armor\n"));
+        assert!(text.contains("auto_price = false       # it has no recipe"));
     }
 }

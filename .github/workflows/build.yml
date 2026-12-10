@@ -7,7 +7,11 @@
 #
 # The Rust checks come first, as they fail sooner than the images: the
 # formatting, clippy with every warning treated as an error (natively and for
-# WebAssembly), and every test in the workspace.
+# WebAssembly), and every test in the workspace. The tests read the sample
+# shop in the repository (core/tests/sample-shop): the real shop is the shop
+# folder on the server, which never comes here. Then it makes sure the four
+# Docker Hub overviews are in place (docs/dockerhub), as the Release workflow
+# sends them to Docker Hub.
 #
 # A second job, "Audit", looks for security advisories against the crates in
 # Cargo.lock. The ruleset doesn't require it, so an advisory shows on the pull
@@ -54,7 +58,7 @@ jobs:
       - name: Check the formatting
         run: cargo fmt --all --check
 
-      # Everything that runs natively: the site's tests and build.rs,
+      # Everything that runs natively: shop-core, the site's tests,
       # shop-tools, and the orders and tales services.
       - name: Lint with clippy
         run: cargo clippy --workspace --all-targets --locked -- -D warnings
@@ -67,13 +71,19 @@ jobs:
       - name: Run the tests
         run: cargo test --workspace --locked
 
+      # Each image's Docker Hub overview has to be there, with something in
+      # it, and under the size Docker Hub takes, or the next full release
+      # couldn't send it. Nothing is sent here, and it needs no secret.
+      - name: Check the Docker Hub overviews
+        run: bash .github/scripts/release_overviews.sh --check
+
       - name: Set up Docker Buildx
         uses: docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069 # v4.4.1
 
       # Builds the Dockerfile's "site" stage, as the Release workflow does, and
-      # keeps nothing: the image isn't saved or pushed. Your Discord name and
-      # email aren't needed: the site's container gets them from the server's
-      # .env when it starts.
+      # keeps nothing: the image isn't saved or pushed. Nothing about the
+      # shop is needed: the page asks the orders service for it when it
+      # opens.
       - name: Build the site
         uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc # v7.4.0
         with:
@@ -90,9 +100,9 @@ jobs:
           target: prices
           outputs: type=cacheonly
 
-      # And the "orders" stage: the service that emails the orders sent with
-      # the order panel's Send by email, and the contact page's messages. It
-      # needs no settings to build.
+      # And the "orders" stage: the service that answers the page with the
+      # shop, and emails the orders sent with the order panel's Send by email,
+      # and the contact page's messages. It needs no settings to build.
       - name: Build the orders service
         uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc # v7.4.0
         with:

@@ -2,6 +2,9 @@
 # secrets and server settings
 .env
 .env.*
+# the shop folder on your computer: every build stage copies the whole
+# project, and nothing about the shop belongs in an image
+shop-data/
 # build output, history and editor settings
 target/
 dist/

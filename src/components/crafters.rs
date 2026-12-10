@@ -1,7 +1,7 @@
 //! The crafting and gathering jobs with their levels, shown just above the
 //! wares window.
 
-use crate::model::{CRAFTERS, Shop};
+use crate::api::{CRAFTERS, Shop};
 use leptos::prelude::*;
 
 #[component]

@@ -4,18 +4,30 @@
 //! running the site, so they have to be there when the page arrives. The
 //! site sets the same title once it's running (src/pages/tales.rs).
 
+use crate::api;
 use crate::ghost::Sharing;
 use crate::tales::{self, Picture};
 use lol_html::html_content::{ContentType, Element};
 use lol_html::{HandlerResult, RewriteStrSettings, element, rewrite_str};
 use serde_json::{Value, json};
 
+/// The picture link previews of the Tales page share (made the way
+/// og-card.png was), with its size and its description for people who
+/// can't see it. Tales with spoilers share it too, when they have no
+/// picture of their own for sharing.
+const CARD_PICTURE: &str = "/assets/img/tales-card.png";
+const CARD_SIZE: (u32, u32) = (1200, 630);
+const CARD_ALT: &str =
+    "Tales From Eorzea: Sigrid Halvorsen's journal of her journey through Evercold.";
+
 /// What the service knows of the site, from shop.toml.
 pub struct Site {
-    /// Where the site lives, with no / at the end, such as
-    /// "https://aetherandallure.com": [site] address. Without it, the tags
-    /// that need a whole web address are left out.
-    pub address: Option<String>,
+    /// [site] in shop.toml. Its address, such as
+    /// "https://aetherandallure.com", makes each whole web address
+    /// (shop-core's `Site::url`, as the pages' own canonical addresses are
+    /// made). Without one, the tags that need a whole web address are left
+    /// out.
+    pub site: api::Site,
     /// The shop's name: [shop] name.
     pub name: String,
 }
@@ -60,17 +72,16 @@ impl Site {
         if path.starts_with("https://") {
             return Some(path.to_string());
         }
-        let address = self.address.as_deref()?;
-        path.starts_with('/').then(|| format!("{address}{path}"))
+        path.starts_with('/').then(|| self.site.url(path)).flatten()
     }
 
     /// The Tales card, which link previews of the Tales page share.
     fn card(&self) -> Option<Image> {
         Some(Image {
-            src: self.whole(tales::CARD_PICTURE)?,
-            alt: tales::CARD_ALT.to_string(),
+            src: self.whole(CARD_PICTURE)?,
+            alt: CARD_ALT.to_string(),
             kind: Some("image/png"),
-            size: Some(tales::CARD_SIZE),
+            size: Some(CARD_SIZE),
         })
     }
 
@@ -89,7 +100,7 @@ impl Site {
     }
 
     fn publisher(&self) -> Value {
-        match &self.address {
+        match self.site.url("") {
             Some(address) => json!({"@type": "Organization", "name": self.name, "url": address}),
             None => json!({"@type": "Organization", "name": self.name}),
         }
@@ -333,8 +344,17 @@ mod tests {
     const TEMPLATE: &str = include_str!("../../index.html");
 
     fn site() -> Site {
+        at(Some("https://aetherandallure.com"))
+    }
+
+    /// The site at `address`, written as shop.toml may write it.
+    fn at(address: Option<&str>) -> Site {
         Site {
-            address: Some("https://aetherandallure.com".into()),
+            site: api::Site {
+                address: address.map(String::from),
+                copyright: "Jason Telford".into(),
+                since: 2026,
+            },
             name: "Aether & Allure".into(),
         }
     }
@@ -475,10 +495,7 @@ mod tests {
 
     #[test]
     fn without_the_site_address_whole_addresses_are_left_out() {
-        let site = Site {
-            address: None,
-            name: "Aether & Allure".into(),
-        };
+        let site = at(None);
         let page = tale(TEMPLATE, &site, "day-one", "Day One", &sharing());
         assert_eq!(count(&page, "og:url"), 0);
         assert_eq!(count(&page, "canonical"), 0);

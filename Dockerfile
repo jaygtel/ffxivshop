@@ -7,11 +7,12 @@
 #   build        compiles the site with `trunk build --release --locked`
 #   site         what runs on the server: nginx serving the built site (behind Traefik)
 #   shop-tools   compiles shop-tools
-#   prices       what also runs on the server: shop-tools updating the market
-#                prices in prices.json every week, for the site to read
+#   prices       what also runs on the server: shop-tools building the shop
+#                folder's item files and updating their market prices
 #   shop-orders  compiles the orders service
-#   orders       what also runs on the server: the orders service, emailing
-#                the orders sent with the order panel's Send by email
+#   orders       what also runs on the server: the orders service, answering
+#                the page with the shop and emailing the orders sent with
+#                the order panel's Send by email
 #   shop-tales   compiles the tales service
 #   tales        what also runs on the server: the tales service, reading
 #                Tales From Eorzea from Ghost for the site's Tales pages
@@ -22,11 +23,13 @@
 # .devcontainer/devcontainer.json).
 # Requires BuildKit, which Docker uses by default.
 #
-# Nothing secret is needed to build, and .dockerignore keeps .env out of the
-# build, so no image ever contains your settings. The orders service's
-# Postmark token reaches only its running container (see compose.yaml), as
-# does the tales service's Ghost key, and the shop details in .env (the SHOP_
-# settings) only the site's, when it starts (deploy/details.sh).
+# Nothing secret is needed to build, and .dockerignore keeps .env and the
+# shop folder (shop-data/) out of the build, so no image ever contains your
+# settings or anything about the shop. The orders service's Postmark token
+# reaches only its running container (see compose.yaml), as does the tales
+# service's Ghost key, and the shop details in .env (the SHOP_ settings)
+# only the orders service's, when it starts. The shop folder is mounted into
+# the prices, orders and tales containers from the server (compose.yaml).
 #
 # The base images are written out in full and pinned by digest, so a release
 # always builds from exactly the same ones. Dependabot keeps them up to date
@@ -228,7 +231,7 @@ WORKDIR /home/${USERNAME}
 # dart-sass installed above only when it's the version Trunk.toml names, and
 # would download another otherwise, so the build stops first if they differ.
 # The cache mounts keep downloaded crates and compiled dependencies between
-# builds, so after editing shop.toml a rebuild takes seconds rather than
+# builds, so a rebuild after a small change takes seconds rather than
 # minutes.
 FROM tools AS build
 
@@ -252,9 +255,6 @@ RUN --mount=type=cache,target=/usr/local/cargo/registry \
 FROM nginx/nginx-unprivileged:1.30.8-alpine-slim@sha256:bb9e3d088ffe714630d4b7bc8f76dd27dd905b24c4436819069555db5fd81e00 AS site
 
 COPY deploy/nginx.conf /etc/nginx/conf.d/default.conf
-# Writes /details.json from the server's .env each time the container starts:
-# nginx's image runs what's in /docker-entrypoint.d before nginx.
-COPY --chmod=0755 deploy/details.sh /docker-entrypoint.d/40-details.sh
 COPY --from=build /app/dist /usr/share/nginx/html
 
 # =============================================================================
@@ -269,10 +269,12 @@ RUN --mount=type=cache,target=/usr/local/cargo/registry \
     && cp target/release/shop-tools /usr/local/bin/shop-tools
 
 # =============================================================================
-# What also runs on the server: shop-tools working out the market prices
-# when the site starts or is updated, then every week (the command is in
-# compose.yaml), and writing them to /data/prices.json. The site reads that
-# file from the same volume (see deploy/nginx.conf). It runs as an
+# What also runs on the server: shop-tools keeping the shop folder's item
+# files. When it starts or is updated, then every week, it brings each file
+# up to date with the game's data and works out its market prices, and in
+# between it builds and prices the file of any new item in stock.toml (the
+# command is in compose.yaml). The shop folder is mounted at /shop-data from
+# the server, and this is the only image that writes to it. It runs as an
 # unprivileged user and only reaches out to Universalis and GitHub.
 FROM debian:trixie-slim@sha256:8aa5a7bf5a1955bddbe7d74fcdd0b91ab30e74362a8b73af672b0481b35b44a0 AS prices
 
@@ -281,18 +283,15 @@ RUN apt-get update \
     && apt-get install -y --no-install-recommends ca-certificates \
     && rm -rf /var/lib/apt/lists/*
 
-# /data is where the prices go. Its owner carries over to the volume
-# mounted there, so shop-tools can write to it.
+# The shop folder on the server has to let this user write in it (see
+# compose.yaml).
 RUN set -eux; \
     groupadd --system --gid 10001 prices; \
-    useradd --system --uid 10001 --gid prices --no-create-home --shell /usr/sbin/nologin prices; \
-    mkdir /data; \
-    chown prices:prices /data
+    useradd --system --uid 10001 --gid prices --no-create-home --shell /usr/sbin/nologin prices
 
 COPY --from=shop-tools /usr/local/bin/shop-tools /usr/local/bin/shop-tools
-COPY shop.toml /app/shop.toml
 
-# shop-tools keeps Teamcraft's recipes and item names in the Cargo target
+# shop-tools keeps the game's data it downloads in the Cargo target
 # directory; here that's /tmp (a tmpfs in compose.yaml).
 ENV CARGO_TARGET_DIR=/tmp
 USER prices
@@ -310,9 +309,11 @@ RUN --mount=type=cache,target=/usr/local/cargo/registry \
     && cp target/release/shop-orders /usr/local/bin/shop-orders
 
 # =============================================================================
-# What also runs on the server: the orders service. It takes the orders sent
-# with the order panel's Send by email, which the site's nginx passes on to it
-# (see deploy/nginx.conf), and emails each one through Postmark to you, with
+# What also runs on the server: the orders service, the shop's backend. It
+# reads the shop folder, mounted at /shop-data from the server (read-only),
+# and answers the page with the shop. It takes the orders sent with the
+# order panel's Send by email, which the site's nginx passes on to it (see
+# deploy/nginx.conf), and emails each one through Postmark to you, with
 # replies going to the buyer. It takes the messages sent with the contact
 # page's form the same way, and emails them to you, with replies going to
 # whoever sent them. Its settings come from .env through compose.yaml. It runs
@@ -325,11 +326,10 @@ RUN set -eux; \
     useradd --system --uid 10002 --gid orders --no-create-home --shell /usr/sbin/nologin orders
 
 COPY --from=shop-orders /usr/local/bin/shop-orders /usr/local/bin/shop-orders
-COPY shop.toml /app/shop.toml
 
 USER orders
 ENTRYPOINT ["shop-orders"]
-CMD ["--listen", "0.0.0.0:8080", "--prices", "/srv/prices/prices.json", "/app/shop.toml"]
+CMD ["--listen", "0.0.0.0:8080", "/shop-data"]
 
 # =============================================================================
 # Compiles the tales service, with the same caches as `build`.
@@ -349,9 +349,11 @@ RUN --mount=type=cache,target=/usr/local/cargo/registry \
 # the cards and tales the pages show, their pictures, and each page itself,
 # with its own link-preview tags. It makes the pages from the site's
 # index.html, which comes from the `build` stage, the same build as the site
-# image's, so their script and stylesheet names always match. Its settings
-# come from .env through compose.yaml. It runs as an unprivileged user and
-# only reaches out to Ghost, inside Docker. It needs no CA certificates from
+# image's, so their script and stylesheet names always match. The shop's
+# name and the site's address come from shop.toml in the shop folder,
+# mounted at /shop-data from the server (read-only). Its settings come from
+# .env through compose.yaml. It runs as an unprivileged user and only
+# reaches out to Ghost, inside Docker. It needs no CA certificates from
 # Debian: it carries its own.
 FROM debian:trixie-slim@sha256:8aa5a7bf5a1955bddbe7d74fcdd0b91ab30e74362a8b73af672b0481b35b44a0 AS tales
 
@@ -361,8 +363,7 @@ RUN set -eux; \
 
 COPY --from=shop-tales /usr/local/bin/shop-tales /usr/local/bin/shop-tales
 COPY --from=build /app/dist/index.html /app/index.html
-COPY shop.toml /app/shop.toml
 
 USER tales
 ENTRYPOINT ["shop-tales"]
-CMD ["--listen", "0.0.0.0:8080", "--page", "/app/index.html", "/app/shop.toml"]
+CMD ["--listen", "0.0.0.0:8080", "--page", "/app/index.html", "/shop-data"]

@@ -1,0 +1,23 @@
+# Written by shop-tools: never edited by hand. The orders service reloads it
+# within a minute of a change.
+# [item] comes from the game's data (shop-tools fill).
+[item]
+id = 900005
+name = "Sample Gemdraught"
+hq = true
+stack = 999            # the game's stack size: above 1 means it stacks
+yields = 3             # one craft makes 3, so it is sold in 3s
+lodestone = "0000000000e"
+icon = 20710
+
+# The prices of one, from the market board (shop-tools prices). min_price is
+# the floor: what all the materials cost, plus the margin in shop.toml.
+[pricing]
+standard = 4_500
+own_mats = 900
+min_price = 3_000
+
+[market]
+world = "Cerberus"
+updated = "2026-11-23T10:26:49Z"
+source = "universalis"

@@ -23,21 +23,6 @@ pub const ADDRESS: &str = "/tales";
 /// the site's own web server (see deploy/nginx.conf).
 pub const API_ADDRESS: &str = "/api/tales/posts";
 
-/// Where the tales' pictures are. The tales service reads them from Ghost.
-pub const PICTURES: &str = "/tales/images/";
-
-/// The picture link previews of the Tales page share (made the way
-/// og-card.png was), with its size and its description for people who
-/// can't see it. Tales with spoilers share it too, when they have no
-/// picture of their own for sharing.
-pub const CARD_PICTURE: &str = "/assets/img/tales-card.png";
-pub const CARD_SIZE: (u32, u32) = (1200, 630);
-pub const CARD_ALT: &str =
-    "Tales From Eorzea: Sigrid Halvorsen's journal of her journey through Evercold.";
-
-/// Cards to a page. Older tales load a page at a time.
-pub const PER_PAGE: u32 = 12;
-
 /// A tale's own page: `/tales/<slug>`.
 pub fn address(slug: &str) -> String {
     format!("{ADDRESS}/{slug}")
@@ -237,5 +222,68 @@ mod tests {
             "{json}"
         );
         assert_eq!(serde_json::from_str::<Tale>(&json).unwrap(), tale);
+    }
+
+    fn picture(name: &str, alt: &str) -> Picture {
+        Picture {
+            src: format!("/tales/images/2026/12/{name}.jpg"),
+            srcset: Some(format!("/tales/images/size/w600/2026/12/{name}.jpg 600w")),
+            alt: alt.to_string(),
+        }
+    }
+
+    fn card() -> Card {
+        Card {
+            slug: "day-one".into(),
+            title: "Day One".into(),
+            date: "1 December 2026".into(),
+            published: "2026-12-01T10:00:00.000+00:00".into(),
+            summary: "A tale by Sigrid Halvorsen.".into(),
+            picture: Some(picture("snow", "Snow on the rooftops")),
+            minutes: 4,
+            spoilers: true,
+        }
+    }
+
+    /// A page built before a release asks the new tales service, and the
+    /// new page may be answered by the old one, so the names in the JSON are
+    /// fixed. These are the bytes, with every field: renaming one fails
+    /// here.
+    #[test]
+    fn a_page_of_cards_keeps_its_field_names() {
+        const SENT: &str = r#"{"tales":[{"slug":"day-one","title":"Day One","date":"1 December 2026","published":"2026-12-01T10:00:00.000+00:00","summary":"A tale by Sigrid Halvorsen.","picture":{"src":"/tales/images/2026/12/snow.jpg","srcset":"/tales/images/size/w600/2026/12/snow.jpg 600w","alt":"Snow on the rooftops"},"minutes":4,"spoilers":true}],"page":2,"pages":3}"#;
+        let cards = Cards {
+            tales: vec![card()],
+            page: 2,
+            pages: 3,
+        };
+        assert_eq!(serde_json::to_string(&cards).unwrap(), SENT);
+        assert_eq!(serde_json::from_str::<Cards>(SENT).unwrap(), cards);
+    }
+
+    #[test]
+    fn a_tale_keeps_its_field_names() {
+        const SENT: &str = r#"{"slug":"day-one","title":"Day One","date":"1 December 2026","published":"2026-12-01T10:00:00.000+00:00","summary":"A tale by Sigrid Halvorsen.","picture":{"src":"/tales/images/2026/12/snow.jpg","srcset":"/tales/images/size/w600/2026/12/snow.jpg 600w","alt":"Snow on the rooftops"},"minutes":4,"spoilers":true,"feature":{"src":"/tales/images/2026/12/harbour.jpg","srcset":"/tales/images/size/w600/2026/12/harbour.jpg 600w","alt":"The harbour at dawn"},"caption":"The harbour at dawn.","author":{"name":"Sigrid Halvorsen","picture":{"src":"/tales/images/2026/12/sigrid.jpg","srcset":"/tales/images/size/w600/2026/12/sigrid.jpg 600w","alt":"Sigrid Halvorsen"},"bio":"Crafts on Sagittarius."},"html":"<p>Snow.</p>","newer":{"slug":"the-thaw","title":"The Thaw"},"older":{"slug":"arrival","title":"Arrival"}}"#;
+        let tale = Tale {
+            card: card(),
+            feature: Some(picture("harbour", "The harbour at dawn")),
+            caption: Some("The harbour at dawn.".into()),
+            author: Some(Author {
+                name: "Sigrid Halvorsen".into(),
+                picture: Some(picture("sigrid", "Sigrid Halvorsen")),
+                bio: Some("Crafts on Sagittarius.".into()),
+            }),
+            html: "<p>Snow.</p>".into(),
+            newer: Some(Neighbour {
+                slug: "the-thaw".into(),
+                title: "The Thaw".into(),
+            }),
+            older: Some(Neighbour {
+                slug: "arrival".into(),
+                title: "Arrival".into(),
+            }),
+        };
+        assert_eq!(serde_json::to_string(&tale).unwrap(), SENT);
+        assert_eq!(serde_json::from_str::<Tale>(SENT).unwrap(), tale);
     }
 }

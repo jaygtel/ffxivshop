@@ -1,0 +1,24 @@
+# Written by shop-tools: never edited by hand. The orders service reloads it
+# within a minute of a change.
+# [item] comes from the game's data (shop-tools fill).
+[item]
+id = 900001
+name = "Sample Rapier"
+hq = true
+lodestone = "0000000000a"
+icon = 36880
+ilvl = 770
+level = 100
+jobs = "RDM"
+
+# The prices of one, from the market board (shop-tools prices). min_price is
+# the floor: what all the materials cost, plus the margin in shop.toml.
+[pricing]
+standard = 380_000
+own_mats = 90_000
+min_price = 82_300
+
+[market]
+world = "Cerberus"
+updated = "2026-11-23T10:26:49Z"
+source = "universalis"

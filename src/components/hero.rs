@@ -8,7 +8,8 @@
 //! gathers around it, as on the coming-soon page (not with reduced motion).
 //! The crafting jobs sit just above the wares: see crafters.rs.
 
-use crate::model::Shop;
+use crate::api::Shop;
+use crate::display;
 use crate::pages;
 use leptos::prelude::*;
 
@@ -78,9 +79,9 @@ pub fn Hero(shop: &'static Shop) -> impl IntoView {
                     <span class="divider-line" aria-hidden="true" inner_html=DIVIDER></span>
                     // Whether orders are open, where the coming-soon page says
                     // "Coming soon".
-                    <p class=format!("soon {}", info.status.class())>
+                    <p class=format!("soon {}", display::status_class(info.status))>
                         <span class="status-dot" aria-hidden="true"></span>
-                        {info.status.label()}
+                        {display::status_label(info.status)}
                     </p>
                     {has_lore
                         .then(|| {

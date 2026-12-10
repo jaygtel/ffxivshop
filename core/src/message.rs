@@ -4,7 +4,7 @@
 //! checks a message exactly as the page does. Keep it free of browser-only
 //! code.
 
-use crate::basket::{looks_like_an_email, tidy};
+use crate::basket::{self, has_web_address, tidy};
 use serde::{Deserialize, Serialize};
 
 /// Where the contact page sends a message to be emailed: the orders service,
@@ -71,7 +71,7 @@ impl ContactMessage {
         let at = |part: Part| move |words: &'static str| (part, words);
         name_problem(&tidied.name)
             .map(at(Part::Name))
-            .or_else(|| email_problem(&tidied.email).map(at(Part::Email)))
+            .or_else(|| basket::email_problem(&tidied.email).map(at(Part::Email)))
             .or_else(|| subject_problem(&tidied.subject).map(at(Part::Subject)))
             .or_else(|| message_problem(&tidied.message).map(at(Part::Message)))
     }
@@ -118,11 +118,6 @@ fn too_long(text: &str, limit: usize) -> bool {
     text.chars().count() > limit
 }
 
-fn has_web_address(text: &str) -> bool {
-    let lower = text.to_lowercase();
-    lower.contains("://") || lower.contains("www.")
-}
-
 /// What's wrong with the visitor's name, if anything.
 fn name_problem(name: &str) -> Option<&'static str> {
     if name.is_empty() {
@@ -131,19 +126,6 @@ fn name_problem(name: &str) -> Option<&'static str> {
         Some("Keep your name to 50 characters or fewer.")
     } else if has_web_address(name) {
         Some("Enter only your name, with no web address.")
-    } else {
-        None
-    }
-}
-
-/// What's wrong with the visitor's email address, if anything. It only
-/// checks the address looks like one: a mistyped address can still look
-/// right.
-fn email_problem(email: &str) -> Option<&'static str> {
-    if email.is_empty() {
-        Some("Enter your email address, so I can reply.")
-    } else if !looks_like_an_email(email) {
-        Some("Check your email address. It should look like name@example.com.")
     } else {
         None
     }
@@ -254,8 +236,8 @@ mod tests {
             name_problem("").unwrap(),
             name_problem(&"a".repeat(51)).unwrap(),
             name_problem("https://example.com").unwrap(),
-            email_problem("").unwrap(),
-            email_problem("mira").unwrap(),
+            basket::email_problem("").unwrap(),
+            basket::email_problem("mira").unwrap(),
             subject_problem("").unwrap(),
             subject_problem(&"a".repeat(101)).unwrap(),
             message_problem("").unwrap(),

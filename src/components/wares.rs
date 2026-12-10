@@ -9,8 +9,9 @@
 //! protect it. Write `n != 0` instead.
 
 use super::glyphs::{ClockIcon, GilIcon, GlyphIcon, SearchIcon};
+use crate::api::{Shop, gil};
 use crate::browser;
-use crate::model::{Shop, Soon, gil, icon_url};
+use crate::display::{self, Soon, icon_url};
 use crate::order::Order;
 use leptos::ev;
 use leptos::prelude::*;
@@ -119,16 +120,19 @@ pub fn Wares(shop: &'static Shop, order: Order) -> impl IntoView {
 
     let sorted = Memo::new(move |_| {
         let mut order: Vec<usize> = (0..items.len()).collect();
-        // Stable sorts, so ties keep the order from shop.toml.
+        // Stable sorts, so ties keep the order from stock.toml.
         match sort.get() {
             SortBy::Featured => {}
-            SortBy::PriceLow => {
-                order.sort_by_key(|i| (items[*i].price.is_none(), items[*i].price.unwrap_or(0)))
-            }
+            SortBy::PriceLow => order.sort_by_key(|i| {
+                (
+                    items[*i].standard.is_none(),
+                    items[*i].standard.unwrap_or(0),
+                )
+            }),
             SortBy::PriceHigh => order.sort_by_key(|i| {
                 (
-                    items[*i].price.is_none(),
-                    Reverse(items[*i].price.unwrap_or(0)),
+                    items[*i].standard.is_none(),
+                    Reverse(items[*i].standard.unwrap_or(0)),
                 )
             }),
             SortBy::Soonest => order.sort_by_key(|i| shop.ready_of(&items[*i])),
@@ -273,7 +277,7 @@ fn WareRow(shop: &'static Shop, order: Order, index: usize, hidden: Signal<bool>
         .map(|c| c.glyph)
         .unwrap_or_default();
     let ready = shop.ready_of(item);
-    let soon = match ready.soon() {
+    let soon = match display::soon(ready) {
         Soon::Now => "now",
         Soon::WithinADay => "day",
         Soon::Later => "later",
@@ -281,6 +285,9 @@ fn WareRow(shop: &'static Shop, order: Order, index: usize, hidden: Signal<bool>
     let icon = item.icon.filter(|_| shop.shop.icons).map(icon_url);
     let icon_failed = RwSignal::new(false);
     let in_order = move || order.quantity(index);
+    // What the price buys, for an item that stacks: one of them, and how many
+    // come at a time.
+    let per = display::per_words(item.stack, item.yields);
 
     let has_gear_line = item.ilvl.is_some() || item.level.is_some() || item.jobs.is_some();
     let kind = shop
@@ -289,7 +296,7 @@ fn WareRow(shop: &'static Shop, order: Order, index: usize, hidden: Signal<bool>
         .unwrap_or_default();
 
     view! {
-        <li class="ware" hidden=hidden data-item-id=item.id.map(|id| id.to_string())>
+        <li class="ware" hidden=hidden data-item-id=item.id.to_string()>
             <div class="slot" aria-hidden="true">
                 <GlyphIcon glyph />
                 {icon
@@ -343,7 +350,7 @@ fn WareRow(shop: &'static Shop, order: Order, index: usize, hidden: Signal<bool>
                 {ready.label()}
             </p>
             <div class="ware-price">
-                {match item.price {
+                {match item.standard {
                     Some(price) => {
                         view! {
                             <p class="price">
@@ -355,8 +362,8 @@ fn WareRow(shop: &'static Shop, order: Order, index: usize, hidden: Signal<bool>
                             .into_any()
                     }
                     None => view! { <p class="price ask">"Ask"</p> }.into_any(),
-                }} {item.per.clone().map(|per| view! { <p class="per">{per}</p> })}
-                {match (item.price_own_mats, item.own_mats_ask) {
+                }} {per.map(|per| view! { <p class="per">{per}</p> })}
+                {match (item.own_mats, item.own_mats_ask) {
                     (Some(p), _) => {
                         Some(
                             view! {

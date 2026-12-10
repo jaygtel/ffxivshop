@@ -30,8 +30,9 @@
 
 use super::glyphs::{DiscordIcon, LodestoneIcon, MailIcon, XIcon};
 use super::hero::{divider_art, emblem_art, name_words};
+use crate::api::{SQUARE_ENIX, Shop};
 use crate::browser;
-use crate::model::{Shop, SocialSite};
+use crate::display::{self, SocialSite};
 use crate::pages::{self, TalesKept};
 use crate::tales::{self, Card};
 use leptos::prelude::*;
@@ -288,9 +289,9 @@ pub fn Footer(shop: &'static Shop) -> impl IntoView {
                             .map(|tagline| view! { <p class="footer-lore">{tagline}</p> })}
                         // Whether orders are open, and the note beside it, as
                         // the homepage shows them.
-                        <p class=format!("footer-status {}", status.class())>
+                        <p class=format!("footer-status {}", display::status_class(status))>
                             <span class="status-dot" aria-hidden="true"></span>
-                            {status.label()}
+                            {display::status_label(status)}
                         </p>
                         {shop
                             .shop
@@ -390,15 +391,15 @@ pub fn Footer(shop: &'static Shop) -> impl IntoView {
                 </div>
             </div>
             <div class="footer-notices">
-                <p class="footer-copyright">
-                    "Website design " {shop.copyright_notice(this_year)} ". All rights reserved."
-                </p>
+                // The two legal notices are worded once, in shop-core, for
+                // this footer and the emails' footers alike.
+                <p class="footer-copyright">{shop.design_notice(this_year)}</p>
                 <p>
                     {shop.shop.name.clone()} " is a player-run shop in FINAL FANTASY XIV, "
                     {shop.shop.owner_role.to_lowercase()} " " {shop.shop.owner.clone()} "."
                 </p>
                 <p>
-                    "FINAL FANTASY XIV \u{a9} SQUARE ENIX CO., LTD. All Rights Reserved. "
+                    {SQUARE_ENIX} " "
                     "FINAL FANTASY is a registered trademark of Square Enix Holdings Co., Ltd. "
                     "This is an unofficial fan site and isn't affiliated with or endorsed by Square Enix. "
                     "Item links open The Lodestone's Eorzea Database; item icons are served by XIVAPI."
@@ -412,9 +413,7 @@ pub fn Footer(shop: &'static Shop) -> impl IntoView {
 /// The pages, and the shop's profiles elsewhere and its email.
 #[component]
 fn FooterLinks(shop: &'static Shop) -> impl IntoView {
-    let mut profiles: Vec<_> = shop
-        .social
-        .profiles()
+    let mut profiles: Vec<_> = display::profiles(&shop.social)
         .into_iter()
         .map(|(site, url)| {
             let (label, icon) = match site {

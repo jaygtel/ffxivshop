@@ -2,7 +2,7 @@
 //! me in person, at my house, with directions.
 
 use super::copy_button::CopyButton;
-use crate::model::Shop;
+use crate::api::Shop;
 use leptos::prelude::*;
 
 #[component]

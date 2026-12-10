@@ -8,6 +8,13 @@
 .env.*
 !.env.example
 
+# The shop folder on your computer: shop.toml, stock.toml and the item files
+# shop-tools writes under stock/. It's the real shop, with real prices, and
+# it never comes into the repository: on the server it lives beside
+# compose.yaml, outside git. The tests use the sample shop instead
+# (core/tests/sample-shop).
+/shop-data/
+
 # Server-specific Docker Compose changes
 compose.override.yaml
 .Trash-501/

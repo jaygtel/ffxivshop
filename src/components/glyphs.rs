@@ -1,7 +1,7 @@
 //! Small line drawings used around the shop. They're drawn here rather than
 //! loaded, so they always appear.
 
-use crate::model::Glyph;
+use crate::api::Glyph;
 use leptos::prelude::*;
 
 /// Shown in an item's slot until (or instead of) its game icon.

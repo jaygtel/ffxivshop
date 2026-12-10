@@ -1,84 +1,110 @@
-//! `prices`: sets each item's prices from the market board on your world.
+//! `prices`: works out each item's prices from the market board on your
+//! world, and writes them into the item's file.
 //!
-//! For every [[item]] in shop.toml with an `id`, it asks Universalis for the
-//! cheapest listing on the world named in [location]: HQ listings for items
-//! with hq = true, NQ listings for the rest. `price` becomes that, less the
-//! [prices] `undercut` percentage, rounded up to the next whole gil, and never
-//! less than the item's `min_price`.
+//! For every item in stock.toml that's on sale and not hand-set, it asks
+//! Universalis for the cheapest listing on the world named under [location]
+//! in shop.toml: HQ listings for an item sold in HQ, NQ listings for the
+//! rest. Then, following [prices] in shop.toml:
 //!
-//! `price_own_mats` is that price less what the materials cost: the item's
-//! recipe (from FFXIV Teamcraft), with each material at its cheapest listing
-//! of any quality, crystals included. A recipe that makes 3 at once takes a
-//! third of its materials off each one. The result is never less than the
-//! item's `min_price_own_mats`. When the materials cost as much as the price or
-//! more, and there's no `min_price_own_mats`, the price with your own materials
-//! is "Ask". When a material has no listings, it's the `price_own_mats`
-//! written in shop.toml, or "Ask".
+//!   min_price  what all the item's materials cost there, crystals included,
+//!              plus `margin` percent, rounded up to the next whole gil
+//!   standard   the cheapest listing less `undercut` percent, rounded up,
+//!              and never below min_price
+//!   own_mats   the standard price less what the materials cost, apart from
+//!              the crystals, which the shop always supplies
 //!
-//! An item sold by the stack (per = "stack of 99") is priced for the whole
-//! stack. Items with auto_price = false are left alone, and so is any item with
-//! no listings.
+//! The materials come from the item's recipe (from FFXIV Teamcraft), each at
+//! its cheapest listing of any quality. A recipe that makes 3 at once counts
+//! a third of its materials for each one, as every price is for one item.
 //!
-//! The prices go either into shop.toml (its comments and layout are kept) or,
-//! with `--json`, into a prices file the site reads when it opens. With
-//! `--every-days`, it keeps running and does it again every so many days, as
-//! the prices service on the server does. Nothing is written unless every
-//! lookup has worked.
+//! When a material has no listings, no floor can be worked out, so the
+//! min_price from the last run that had every material stays. An item that
+//! has never had one gets no price, and shows "Ask". When the item itself
+//! has no listings, its standard price stays, lifted to the floor if the
+//! floor has passed it. Hand-set items (auto_price = false in stock.toml) are
+//! never touched: their prices are the ones written there.
+//!
+//! With `--every-days` it keeps running, as the prices service on the server
+//! does: it prices everything when it starts and again every so many days,
+//! and in between it looks at stock.toml every minute, builds the file of
+//! any new item and prices it straight away. Nothing is written unless every
+//! lookup has worked, and `--dry-run` writes nothing at all: it only shows
+//! each item's prices now beside what they would become.
 
+use crate::files::{self, Prices};
+use crate::fill;
+use crate::folder::{Contents, Folder};
+use crate::game::{Game, Recipe};
 use serde::Deserialize;
-use shop_core::prices as feed;
+use shop_core::api::grouped;
+use shop_core::catalogue::content_hash;
+use shop_core::config::Config;
+use shop_core::ids::ItemId;
+use shop_core::item::ItemFile;
+use shop_core::stock::Stock;
 use std::collections::{HashMap, HashSet};
-use std::fs;
-use std::path::{Path, PathBuf};
+use std::ops::RangeInclusive;
+use std::path::PathBuf;
 use std::thread;
-use std::time::{Duration, SystemTime, UNIX_EPOCH};
-use toml_edit::{DocumentMut, Item as TomlItem, Table, Value};
+use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
 
 /// Universalis's market board API. One request covers up to 100 items.
 const UNIVERSALIS: &str = "https://universalis.app/api/v2/";
 const ITEMS_PER_REQUEST: usize = 100;
 
-/// Market data older than this gets a reminder to check the item in game.
-const OLD_AFTER_DAYS: u64 = 7;
+/// Market data older than this gets a reminder to check the item in game,
+/// here and in `check`.
+pub const OLD_AFTER_DAYS: u64 = 7;
 
 /// After a run that fails, how long `--every-days` waits before trying again.
 const RETRY_AFTER: Duration = Duration::from_secs(60 * 60);
 
-const DAY_MS: u64 = 24 * 60 * 60 * 1000;
+/// How often `--every-days` looks at stock.toml for new items, the same as
+/// the orders service looks at the folder.
+const LOOK_EVERY: Duration = Duration::from_secs(60);
+
+/// A changed stock.toml is only used once two reads this far apart agree, so
+/// one that's part way through being copied to the server is never used.
+const SETTLE: Duration = Duration::from_secs(2);
+
+pub const DAY_MS: u64 = 24 * 60 * 60 * 1000;
+
+/// The 18 shards, crystals and clusters, Fire Shard to Water Cluster. The
+/// shop always supplies them, so they count in the floor but aren't taken
+/// off for a buyer who brings the materials.
+const CRYSTALS: RangeInclusive<u32> = 2..=19;
 
 const NO_PRICES: &str = "\
 shop.toml has no [prices] section, so shop-tools doesn't know how to set
-your prices. Add one above the items, for example:
+your prices. Add one, for example:
 
 [prices]
-undercut = 0.5                           # percent below the cheapest listing";
+undercut = 0.5                           # percent below the cheapest listing
+margin = 20                              # percent added to the materials' cost, for the floor";
 
 /// What the command was asked to do.
 #[derive(Debug)]
 pub struct Options {
-    pub shop_toml: PathBuf,
-    /// Write the prices to this file for the site, rather than into shop.toml.
-    pub json: Option<PathBuf>,
-    /// Keep running, and update the prices again every so many days.
+    /// The shop folder.
+    pub folder: PathBuf,
+    /// Keep running, and price everything again every so many days.
     pub every_days: Option<u64>,
-    /// Download Teamcraft's recipes and item names again, rather than using
-    /// the copies saved last time.
+    /// Work everything out and show it, but write nothing.
+    pub dry_run: bool,
+    /// Download the game's data again, rather than using the copies saved
+    /// last time.
     pub refresh: bool,
 }
 
 impl Options {
     /// Reads the words after `prices`.
     pub fn from_args(args: &[String], refresh: bool) -> Result<Options, String> {
-        let mut shop_toml = None;
-        let mut json = None;
+        let mut folder = None;
         let mut every_days = None;
+        let mut dry_run = false;
         let mut words = args.iter();
         while let Some(word) = words.next() {
             match word.as_str() {
-                "--json" => {
-                    let file = words.next().ok_or("--json needs a file name after it")?;
-                    json = Some(PathBuf::from(file));
-                }
                 "--every-days" => {
                     let days = words
                         .next()
@@ -89,35 +115,47 @@ impl Options {
                         )?;
                     every_days = Some(days);
                 }
+                "--dry-run" => dry_run = true,
                 flag if flag.starts_with("--") => {
                     return Err(format!("prices doesn't know {flag}"));
                 }
-                path if shop_toml.is_none() => shop_toml = Some(PathBuf::from(path)),
-                extra => return Err(format!("prices takes one shop.toml, not \"{extra}\" too")),
+                path if folder.is_none() => folder = Some(PathBuf::from(path)),
+                extra => return Err(format!("prices takes one shop folder, not \"{extra}\" too")),
             }
         }
-        if every_days.is_some() && json.is_none() {
-            return Err("--every-days only works with --json".to_string());
+        if dry_run && every_days.is_some() {
+            return Err("--dry-run writes nothing, so it doesn't go with --every-days".to_string());
         }
         Ok(Options {
-            shop_toml: shop_toml.unwrap_or_else(crate::default_shop_toml),
-            json,
+            folder: folder.unwrap_or_else(crate::default_folder),
             every_days,
+            dry_run,
             refresh,
         })
     }
 }
 
 pub fn run(options: &Options) -> Result<(), String> {
+    let folder = Folder::new(&options.folder);
     let Some(days) = options.every_days else {
-        return run_once(options);
+        let game = Game::load(options.refresh)?;
+        if options.dry_run {
+            return price(&folder, &game, Which::All, true);
+        }
+        let _lock = folder.lock()?;
+        return price(&folder, &game, Which::All, false);
     };
+
+    // The stock.toml this has acted on, by its hash, so the minute's look
+    // only does anything when the file has changed.
+    let mut seen: Option<String> = None;
     loop {
-        let wait = match run_once(options) {
+        let wait = match everything(&folder, options.refresh, &mut seen) {
             Ok(()) => {
                 println!(
-                    "Next update in {days} day{}.\n",
-                    if days == 1 { "" } else { "s" }
+                    "Next full update in {days} day{}. Until then, new items in {} are built and priced within a minute.\n",
+                    if days == 1 { "" } else { "s" },
+                    folder.root.join("stock.toml").display()
                 );
                 Duration::from_millis(days * DAY_MS)
             }
@@ -126,140 +164,127 @@ pub fn run(options: &Options) -> Result<(), String> {
                 RETRY_AFTER
             }
         };
-        thread::sleep(wait);
+        let until = Instant::now() + wait;
+        while Instant::now() < until {
+            thread::sleep(LOOK_EVERY);
+            if let Err(message) = new_items(&folder, &mut seen) {
+                eprintln!("{message}\n");
+            }
+        }
     }
 }
 
-fn run_once(options: &Options) -> Result<(), String> {
-    let path = &options.shop_toml;
-    let text =
-        fs::read_to_string(path).map_err(|e| format!("Couldn't read {}: {e}", path.display()))?;
-    let mut doc: DocumentMut = text
-        .parse()
-        .map_err(|e| format!("{} isn't valid TOML:\n{e}", path.display()))?;
+/// The service's full run: every item's file brought up to date with the
+/// game, then every price worked out again.
+fn everything(folder: &Folder, refresh: bool, seen: &mut Option<String>) -> Result<(), String> {
+    let game = Game::load(refresh)?;
+    let _lock = folder.lock()?;
+    *seen = Some(content_hash(&folder.read()?.stock_toml));
+    fill::run(folder, &game)?;
+    price(folder, &game, Which::All, false)
+}
 
-    let rule = Rule::from_doc(&doc)?;
-    let (wanted, mut kept) = wanted_items(&doc);
-    if wanted.is_empty() {
-        println!("No items in {} to price.", path.display());
-        print_kept(&kept);
-        if let Some(json) = &options.json {
-            write_json(json, &rule, &[], now_ms())?;
-        }
+/// The service's look at stock.toml, every minute: when it has changed, the
+/// files of new items are built and priced.
+fn new_items(folder: &Folder, seen: &mut Option<String>) -> Result<(), String> {
+    let hash = |contents: &Contents| content_hash(&contents.stock_toml);
+    let Ok(first) = folder.read() else {
+        // Not readable this minute, as when shop.toml is being replaced. The
+        // next look tries again.
+        return Ok(());
+    };
+    let now = hash(&first);
+    if seen.as_ref() == Some(&now) {
         return Ok(());
     }
-
-    let agent = crate::http_agent();
-    let ids: HashSet<u32> = wanted.iter().map(|w| w.id).collect();
-    let teamcraft = Teamcraft::load(&agent, options.refresh, &ids)?;
-
-    let mut lookup: Vec<u32> = ids.iter().copied().collect();
-    for recipe in teamcraft.recipes.values() {
-        lookup.extend(recipe.materials.iter().map(|(id, _)| *id));
+    thread::sleep(SETTLE);
+    match folder.read() {
+        Ok(second) if hash(&second) == now => {}
+        // Still being copied: the next look takes the finished file.
+        _ => return Ok(()),
     }
-    lookup.sort_unstable();
-    lookup.dedup();
-    eprintln!(
-        "Looking up {} items and materials on Universalis...",
-        lookup.len()
+    // Whatever comes of it, this stock.toml has been looked at. A mistake in
+    // it is reported once, not every minute, and nothing is built from it.
+    *seen = Some(now);
+    Stock::from_toml(&first.stock_toml).map_err(|problem| {
+        format!(
+            "{} has changed, but it needs fixing, so nothing is built from it:\n{problem}",
+            folder.root.join(&first.stock_name).display()
+        )
+    })?;
+    println!(
+        "{} has changed.",
+        folder.root.join(&first.stock_name).display()
     );
-    let market = fetch(&agent, &rule.world, &lookup)?;
+    // The game's data as the last full run saved it.
+    let game = Game::load(false)?;
+    let _lock = folder.lock()?;
+    fill::run(folder, &game)?;
+    price(folder, &game, Which::New, false)
+}
 
-    let now = now_ms();
-    let priced = price_all(&rule, &wanted, &teamcraft, &market, now, &mut kept);
-    match &options.json {
-        Some(json) => write_json(json, &rule, &priced, now)?,
-        None if !priced.is_empty() => {
-            apply(&mut doc, &priced);
-            fs::write(path, doc.to_string())
-                .map_err(|e| format!("Couldn't write {}: {e}", path.display()))?;
-        }
-        None => {}
-    }
-    report(&rule, &priced, &kept, &teamcraft, &market, now);
-    match &options.json {
-        Some(json) => println!(
-            "\nWrote prices for {} item(s) to {} at {}.",
-            priced.len(),
-            json.display(),
-            iso_time(now)
-        ),
-        None if priced.is_empty() => {
-            println!("\nNo prices changed, so {} is as it was.", path.display())
-        }
-        None => println!(
-            "\nWrote new prices for {} item(s) to {}. To see the changes:\n  git diff {}",
-            priced.len(),
-            path.display(),
-            path.display()
-        ),
-    }
-    Ok(())
+/// Which items a run prices.
+#[derive(Clone, Copy, PartialEq)]
+enum Which {
+    All,
+    /// Only items that have never been priced, or not for over a week: the
+    /// ones a changed stock.toml has just added or put back on sale.
+    New,
 }
 
 // ---------------------------------------------------------------------------
 // The rule
 // ---------------------------------------------------------------------------
 
-/// Where to look and how much to take off, from shop.toml.
+/// Where to look, how much to take off and how much to add, from shop.toml.
 struct Rule {
     world: String,
     undercut: Percent,
+    margin: Percent,
 }
 
 impl Rule {
-    fn from_doc(doc: &DocumentMut) -> Result<Rule, String> {
-        let world = doc
-            .get("location")
-            .and_then(|location| location.get("world"))
-            .and_then(TomlItem::as_str)
-            .map(str::trim)
-            .filter(|world| !world.is_empty())
-            .ok_or("shop.toml needs your world under [location], like world = \"Sagittarius\"")?
-            .to_string();
-        let prices = doc.get("prices").ok_or(NO_PRICES)?;
+    fn from_config(config: &Config) -> Result<Rule, String> {
+        let world = config.location.world.trim();
+        if world.is_empty() {
+            return Err(
+                "shop.toml needs your world under [location], like world = \"Sagittarius\""
+                    .to_string(),
+            );
+        }
+        let prices = config.prices.as_ref().ok_or(NO_PRICES)?;
         Ok(Rule {
-            world,
-            undercut: Percent::read("undercut", prices.get("undercut"))?,
+            world: world.to_string(),
+            undercut: Percent::from(prices.undercut),
+            margin: Percent::from(prices.margin),
         })
     }
 }
 
 /// A percentage, kept in millionths so the sums are exact: 0.5% is 5_000.
+/// shop-core has checked the numbers already when it read shop.toml: the
+/// undercut is from 0 to under 100, and the margin is 0 or more.
 #[derive(Clone, Copy, Debug, PartialEq)]
 struct Percent(u64);
 
 impl Percent {
-    fn read(key: &str, item: Option<&TomlItem>) -> Result<Percent, String> {
-        let number = match item.and_then(TomlItem::as_value) {
-            Some(Value::Integer(n)) => *n.value() as f64,
-            Some(Value::Float(f)) => *f.value(),
-            Some(_) => {
-                return Err(format!(
-                    "[prices] {key} should be a number, like {key} = 0.5"
-                ));
-            }
-            None => {
-                return Err(format!(
-                    "[prices] needs {key}, a percentage like {key} = 0.5"
-                ));
-            }
-        };
-        // The same check as the site's build (core/src/model.rs).
-        if !(0.0..100.0).contains(&number) {
-            return Err(format!(
-                "[prices] {key} should be a percentage from 0 to under 100 (it's {number})"
-            ));
-        }
+    fn from(percent: f64) -> Percent {
         // To the nearest 0.0001%, which is finer than a gil ever needs.
-        Ok(Percent((number * 10_000.0).round().min(999_999.0) as u64))
+        Percent((percent.max(0.0) * 10_000.0).round() as u64)
     }
 
     /// `gil` less this percentage, rounded up to the next whole gil.
     fn off(self, gil: u64) -> u64 {
-        let kept = u128::from(1_000_000 - self.0);
+        let kept = u128::from(1_000_000_u64.saturating_sub(self.0));
         let exact = (u128::from(gil) * kept).div_ceil(1_000_000);
         u64::try_from(exact).expect("taking a percentage off never makes a price bigger")
+    }
+
+    /// `gil` plus this percentage, rounded up to the next whole gil.
+    fn on(self, gil: u64) -> u64 {
+        let whole = 1_000_000 + u128::from(self.0);
+        let exact = (u128::from(gil) * whole).div_ceil(1_000_000);
+        u64::try_from(exact).unwrap_or(u64::MAX)
     }
 
     /// 5_000 → "0.5%"
@@ -273,191 +298,81 @@ impl Percent {
 // Which items to price
 // ---------------------------------------------------------------------------
 
-/// An [[item]] to look up.
+/// An item to price, with its file as it was read.
 struct Wanted {
-    /// Its place among the [[item]] tables.
-    index: usize,
-    name: String,
     id: u32,
+    name: String,
     hq: bool,
-    /// How many one price buys: 99 for per = "stack of 99".
-    units: u64,
-    per: Option<String>,
-    min_price: Option<u64>,
-    min_price_own_mats: Option<u64>,
-    /// The `price_own_mats` written in shop.toml, used when a material has
-    /// no listings.
-    written_own_mats: Option<u64>,
+    path: String,
+    text: String,
+    /// The prices its file holds now.
+    before: Prices,
 }
 
 /// The items to price, and the ones left alone with the reason why.
-fn wanted_items(doc: &DocumentMut) -> (Vec<Wanted>, Vec<(String, String)>) {
+fn wanted_items(
+    contents: &Contents,
+    stock: &Stock,
+    game: &Game,
+    which: Which,
+    now_ms: u64,
+) -> (Vec<Wanted>, Vec<(String, String)>) {
+    let read: Vec<(&str, &str, ItemFile)> = contents
+        .items
+        .iter()
+        .filter_map(|(path, text)| {
+            ItemFile::from_toml(text)
+                .ok()
+                .map(|file| (path.as_str(), text.as_str(), file))
+        })
+        .collect();
     let (mut wanted, mut kept) = (Vec::new(), Vec::new());
-    let Some(items) = doc.get("item").and_then(TomlItem::as_array_of_tables) else {
-        return (wanted, kept);
-    };
-    for (index, table) in items.iter().enumerate() {
-        let name = table
-            .get("name")
-            .and_then(TomlItem::as_str)
-            .unwrap_or("(no name)")
-            .to_string();
+    for entry in stock.items.iter().filter(|entry| entry.enabled) {
+        let theirs: Vec<&(&str, &str, ItemFile)> = read
+            .iter()
+            .filter(|(_, _, file)| file.item.id == entry.id)
+            .collect();
+        let name = theirs.first().map_or_else(
+            || game.name(entry.id.get()),
+            |(_, _, file)| file.item.name.clone(),
+        );
         let mut keep = |reason: &str| kept.push((name.clone(), reason.to_string()));
-
-        if table.get("auto_price").and_then(TomlItem::as_bool) == Some(false) {
-            keep("auto_price = false");
+        if entry.hand_set() {
+            if which == Which::All {
+                keep("auto_price = false, so its prices are the ones in stock.toml");
+            }
             continue;
         }
-        let Some(id) = table.get("id").and_then(TomlItem::as_integer) else {
-            keep("no id yet; run `cargo run -p shop-tools -- fill` first");
-            continue;
-        };
-        let Ok(id) = u32::try_from(id) else {
-            keep("its id isn't an item ID");
-            continue;
-        };
-        let per = table
-            .get("per")
-            .and_then(TomlItem::as_str)
-            .map(str::to_string);
-        let Some(units) = units_in(per.as_deref()) else {
-            keep(&format!(
-                "can't tell how many per = \"{}\" is; price it yourself and set auto_price = false",
-                per.unwrap_or_default()
-            ));
-            continue;
-        };
-        let gil = |key: &str| {
-            table
-                .get(key)
-                .and_then(TomlItem::as_integer)
-                .and_then(|n| u64::try_from(n).ok())
-        };
-        wanted.push(Wanted {
-            index,
-            name: name.clone(),
-            id,
-            hq: table.get("hq").and_then(TomlItem::as_bool) == Some(true),
-            units,
-            per,
-            min_price: gil("min_price"),
-            min_price_own_mats: gil("min_price_own_mats"),
-            written_own_mats: gil("price_own_mats"),
-        });
+        match theirs.as_slice() {
+            [] => keep(
+                "no item file that reads yet; run `cargo run -p shop-tools -- fill`, then `check`",
+            ),
+            [(path, text, file)] => {
+                let fresh = file
+                    .market
+                    .as_ref()
+                    .and_then(|market| ms_of(&market.updated))
+                    .is_some_and(|priced| now_ms.saturating_sub(priced) <= OLD_AFTER_DAYS * DAY_MS);
+                if which == Which::New && fresh {
+                    continue;
+                }
+                wanted.push(Wanted {
+                    id: entry.id.get(),
+                    name: name.clone(),
+                    hq: file.item.hq,
+                    path: path.to_string(),
+                    text: text.to_string(),
+                    before: Prices {
+                        standard: file.pricing.standard,
+                        own_mats: file.pricing.own_mats,
+                        min_price: file.pricing.min_price,
+                    },
+                });
+            }
+            _ => keep("it's in more than one file; `cargo run -p shop-tools -- check` names them"),
+        }
     }
     (wanted, kept)
-}
-
-/// How many one price buys: nothing or "each" is 1, "stack of 99" is 99.
-/// None when it can't be told, as with "pair" or "2 stacks of 99".
-fn units_in(per: Option<&str>) -> Option<u64> {
-    let Some(per) = per.map(str::trim) else {
-        return Some(1);
-    };
-    if per.eq_ignore_ascii_case("each") {
-        return Some(1);
-    }
-    let numbers: Vec<&str> = per
-        .split(|c: char| !c.is_ascii_digit())
-        .filter(|run| !run.is_empty())
-        .collect();
-    match numbers.as_slice() {
-        [n] => n.parse().ok().filter(|n| (1..=9999).contains(n)),
-        _ => None,
-    }
-}
-
-// ---------------------------------------------------------------------------
-// Recipes (FFXIV Teamcraft)
-// ---------------------------------------------------------------------------
-
-/// What one craft needs and makes.
-#[derive(Debug, Clone, PartialEq)]
-struct Recipe {
-    /// How many one craft makes.
-    yields: u64,
-    /// Each material's item ID and how many one craft needs, crystals
-    /// included.
-    materials: Vec<(u32, u64)>,
-}
-
-/// The recipes for the shop's items, and every item's English name.
-struct Teamcraft {
-    recipes: HashMap<u32, Recipe>,
-    names: HashMap<u32, String>,
-}
-
-impl Teamcraft {
-    fn load(
-        agent: &ureq::Agent,
-        refresh: bool,
-        wanted: &HashSet<u32>,
-    ) -> Result<Teamcraft, String> {
-        // IDs are signed because Island Sanctuary's buildings are in the
-        // file with negative ones. Only real items are kept.
-        #[derive(Deserialize)]
-        struct Row {
-            result: i64,
-            #[serde(default = "one")]
-            yields: u64,
-            #[serde(default)]
-            ingredients: Vec<Ingredient>,
-        }
-        #[derive(Deserialize)]
-        struct Ingredient {
-            id: i64,
-            amount: u64,
-        }
-        fn one() -> u64 {
-            1
-        }
-
-        let get = |file: &str| {
-            crate::fetch_cached(agent, file, &format!("{}{file}", crate::TEAMCRAFT), refresh)
-        };
-        let rows: Vec<Row> = crate::parse("recipes.json", &get("recipes.json")?)?;
-        let mut recipes = HashMap::new();
-        for row in rows {
-            let Ok(result) = u32::try_from(row.result) else {
-                continue;
-            };
-            // Every item in the shop so far has one recipe. If one ever has
-            // more, the first is used.
-            if wanted.contains(&result) && !recipes.contains_key(&result) {
-                let materials = row
-                    .ingredients
-                    .iter()
-                    .filter(|ingredient| ingredient.amount > 0)
-                    .filter_map(|ingredient| {
-                        u32::try_from(ingredient.id)
-                            .ok()
-                            .map(|id| (id, ingredient.amount))
-                    })
-                    .collect();
-                recipes.insert(
-                    result,
-                    Recipe {
-                        yields: row.yields.max(1),
-                        materials,
-                    },
-                );
-            }
-        }
-        let names: HashMap<String, crate::Names> = crate::parse("items.json", &get("items.json")?)?;
-        let names = names
-            .into_iter()
-            .filter_map(|(id, names)| id.parse().ok().map(|id| (id, names.en)))
-            .collect();
-        Ok(Teamcraft { recipes, names })
-    }
-
-    fn name(&self, id: u32) -> String {
-        self.names
-            .get(&id)
-            .filter(|name| !name.is_empty())
-            .cloned()
-            .unwrap_or_else(|| format!("item {id}"))
-    }
 }
 
 // ---------------------------------------------------------------------------
@@ -466,7 +381,7 @@ impl Teamcraft {
 
 /// The cheapest listings for one item, as Universalis reports them.
 #[derive(Debug, Default, Clone, Copy, Deserialize)]
-struct Market {
+struct Board {
     /// When the item's market board was last seen, in ms since 1970 (0 if
     /// never).
     #[serde(rename = "lastUploadTime", default)]
@@ -480,14 +395,14 @@ struct Market {
     cheapest_hq: u64,
 }
 
-impl Market {
+impl Board {
     /// The cheapest listing of any quality, if Universalis has seen any.
     fn any(&self) -> Option<u64> {
         (self.updated_ms > 0 && self.cheapest > 0).then_some(self.cheapest)
     }
 }
 
-fn fetch(agent: &ureq::Agent, world: &str, ids: &[u32]) -> Result<HashMap<u32, Market>, String> {
+fn fetch(agent: &ureq::Agent, world: &str, ids: &[u32]) -> Result<HashMap<u32, Board>, String> {
     let mut found = HashMap::new();
     for batch in ids.chunks(ITEMS_PER_REQUEST) {
         let list: Vec<String> = batch.iter().map(u32::to_string).collect();
@@ -528,11 +443,11 @@ fn fetch(agent: &ureq::Agent, world: &str, ids: &[u32]) -> Result<HashMap<u32, M
 
 /// Reads Universalis's answer for `ids`. Items it has no data for are left
 /// out.
-fn parse_market(body: &str, ids: &[u32]) -> Result<HashMap<u32, Market>, String> {
+fn parse_market(body: &str, ids: &[u32]) -> Result<HashMap<u32, Board>, String> {
     #[derive(Deserialize)]
     struct Many {
         #[serde(default)]
-        items: HashMap<String, Market>,
+        items: HashMap<String, Board>,
     }
     let unexpected = |e: serde_json::Error| {
         format!(
@@ -540,14 +455,14 @@ fn parse_market(body: &str, ids: &[u32]) -> Result<HashMap<u32, Market>, String>
         )
     };
     if let [id] = ids {
-        let one: Market = serde_json::from_str(body).map_err(unexpected)?;
+        let one: Board = serde_json::from_str(body).map_err(unexpected)?;
         return Ok(HashMap::from([(*id, one)]));
     }
     let many: Many = serde_json::from_str(body).map_err(unexpected)?;
     Ok(many
         .items
         .into_iter()
-        .filter_map(|(id, market)| id.parse().ok().map(|id| (id, market)))
+        .filter_map(|(id, board)| id.parse().ok().map(|id| (id, board)))
         .collect())
 }
 
@@ -563,7 +478,7 @@ fn encode(text: &str) -> String {
         .collect()
 }
 
-fn now_ms() -> u64 {
+pub fn now_ms() -> u64 {
     SystemTime::now()
         .duration_since(UNIX_EPOCH)
         .map_or(0, |since| since.as_millis() as u64)
@@ -573,252 +488,272 @@ fn now_ms() -> u64 {
 // Working out the prices
 // ---------------------------------------------------------------------------
 
-/// The price when the buyer brings the materials.
-#[derive(Debug, Clone, Copy, PartialEq)]
-enum OwnMats {
-    Gil(u64),
-    /// Shown as "Ask": I'll tell them the price.
-    Ask,
-    /// No recipe, so no price with your own materials is worked out.
-    NoRecipe,
-}
-
-/// What the materials for one priced item came to.
+/// What the materials for one item came to.
 #[derive(Debug, Clone, PartialEq)]
 enum Materials {
-    /// Gil for everything one price buys (a recipe that makes 3 at once
+    /// Gil for one item's share of a craft (a recipe that makes 3 at once
     /// counts a third of its materials for each one).
-    Cost(u64),
+    Cost {
+        /// Every material, crystals included: what the floor is worked out
+        /// from.
+        all: u64,
+        /// Every material but the crystals: what comes off for a buyer who
+        /// brings the materials.
+        without_crystals: u64,
+    },
     /// These materials have no listings.
     Unlisted(Vec<u32>),
-    NoRecipe,
 }
 
-/// The new prices for one item.
+/// What a run worked out for one item.
 struct Priced {
-    index: usize,
-    label: String,
     id: u32,
-    hq: bool,
-    /// The cheapest listing, per unit.
-    cheapest: u64,
-    price: u64,
+    label: String,
+    path: String,
+    text: String,
+    before: Prices,
+    after: Prices,
+    /// The cheapest listing of the item's quality, if there is one.
+    cheapest: Option<u64>,
+    /// Why there's no listing to price it from, when there's none.
+    unlisted: Option<String>,
     materials: Materials,
-    own_mats: OwnMats,
     /// A recipe that makes more than one at once.
     yields: u64,
-    age_ms: u64,
+    /// How long ago Universalis last saw the item's market board.
+    age_ms: Option<u64>,
 }
 
 fn price_all(
     rule: &Rule,
-    wanted: &[Wanted],
-    teamcraft: &Teamcraft,
-    market: &HashMap<u32, Market>,
+    wanted: Vec<Wanted>,
+    game: &Game,
+    market: &HashMap<u32, Board>,
     now_ms: u64,
     kept: &mut Vec<(String, String)>,
 ) -> Vec<Priced> {
     let mut priced = Vec::new();
     for want in wanted {
-        let Some(found) = market.get(&want.id).filter(|m| m.updated_ms > 0) else {
+        let Some(recipe) = game.recipes.get(&want.id) else {
+            // With no recipe there are no materials to work a floor out
+            // from, so the item can't be priced from the market.
             kept.push((
-                want.name.clone(),
-                format!(
+                want.name,
+                "it has no recipe, so set auto_price = false and its prices in stock.toml"
+                    .to_string(),
+            ));
+            continue;
+        };
+        let board = market.get(&want.id).filter(|board| board.updated_ms > 0);
+        let (cheapest, unlisted) = match board {
+            None => (
+                None,
+                Some(format!(
                     "Universalis has no market board data for it on {}",
                     rule.world
-                ),
-            ));
-            continue;
+                )),
+            ),
+            Some(board) => {
+                let (cheapest, quality) = if want.hq {
+                    (board.cheapest_hq, "HQ")
+                } else {
+                    (board.cheapest_nq, "NQ")
+                };
+                if cheapest == 0 {
+                    (
+                        None,
+                        Some(format!("no {quality} listings on {} right now", rule.world)),
+                    )
+                } else {
+                    (Some(cheapest), None)
+                }
+            }
         };
-        let (cheapest, quality) = if want.hq {
-            (found.cheapest_hq, "HQ")
-        } else {
-            (found.cheapest_nq, "NQ")
-        };
-        if cheapest == 0 {
-            kept.push((
-                want.name.clone(),
-                format!("no {quality} listings on {} right now", rule.world),
-            ));
-            continue;
-        }
-        let price = rule
-            .undercut
-            .off(cheapest * want.units)
-            .max(want.min_price.unwrap_or(0));
-        let recipe = teamcraft.recipes.get(&want.id);
-        let materials = match recipe {
-            Some(recipe) => materials_cost(recipe, market, want.units),
-            None => Materials::NoRecipe,
-        };
-        let mut notes: Vec<&str> = Vec::new();
-        if want.hq {
-            notes.push("HQ");
-        }
-        if want.units > 1 {
-            notes.extend(want.per.as_deref());
-        }
-        let label = if notes.is_empty() {
-            want.name.clone()
-        } else {
-            format!("{} ({})", want.name, notes.join(", "))
-        };
+        let materials = materials_cost(recipe, market);
+        let after = work_out(rule, cheapest, &materials, want.before);
         priced.push(Priced {
-            index: want.index,
-            label,
             id: want.id,
-            hq: want.hq,
+            label: if want.hq {
+                format!("{} (HQ)", want.name)
+            } else {
+                want.name
+            },
+            path: want.path,
+            text: want.text,
+            before: want.before,
+            after,
             cheapest,
-            price,
-            own_mats: own_mats(price, &materials, want),
+            unlisted,
             materials,
-            yields: recipe.map_or(1, |recipe| recipe.yields),
-            age_ms: now_ms.saturating_sub(found.updated_ms),
+            yields: recipe.yields,
+            age_ms: board.map(|board| now_ms.saturating_sub(board.updated_ms)),
         });
     }
     priced
 }
 
-/// What the materials for `units` of an item cost: each one at its cheapest
-/// listing of any quality, times how many the recipe needs, for as many
-/// crafts as `units` takes (a recipe that makes 3 at once needs a third of a
-/// craft for each one). Rounded down, so the price that's left rounds up.
-fn materials_cost(recipe: &Recipe, market: &HashMap<u32, Market>, units: u64) -> Materials {
-    let mut per_craft: u64 = 0;
+/// What one item's share of a craft costs in materials: each one at its
+/// cheapest listing of any quality, times how many the recipe needs, split
+/// between as many as the craft makes. Rounded down, so the price that's
+/// left rounds up.
+fn materials_cost(recipe: &Recipe, market: &HashMap<u32, Board>) -> Materials {
+    let (mut all, mut crystals) = (0_u64, 0_u64);
     let mut unlisted = Vec::new();
     for &(id, amount) in &recipe.materials {
-        match market.get(&id).and_then(Market::any) {
-            Some(gil) => per_craft += gil * amount,
+        match market.get(&id).and_then(Board::any) {
+            Some(gil) => {
+                all += gil * amount;
+                if CRYSTALS.contains(&id) {
+                    crystals += gil * amount;
+                }
+            }
             None => unlisted.push(id),
         }
     }
     if !unlisted.is_empty() {
         return Materials::Unlisted(unlisted);
     }
-    Materials::Cost(per_craft * units / recipe.yields)
-}
-
-/// The price when the buyer brings the materials: the price less the
-/// materials, never under the item's `min_price_own_mats` or over its price.
-fn own_mats(price: u64, materials: &Materials, want: &Wanted) -> OwnMats {
-    let floor = want.min_price_own_mats.map(|min| min.min(price));
-    match materials {
-        Materials::NoRecipe => OwnMats::NoRecipe,
-        Materials::Unlisted(_) => want
-            .written_own_mats
-            .map_or(OwnMats::Ask, |gil| OwnMats::Gil(gil.min(price))),
-        Materials::Cost(cost) => match (price.saturating_sub(*cost), floor) {
-            (0, None) => OwnMats::Ask,
-            (left, floor) => OwnMats::Gil(left.max(floor.unwrap_or(0))),
-        },
+    Materials::Cost {
+        all: all / recipe.yields,
+        without_crystals: (all - crystals) / recipe.yields,
     }
 }
 
-// ---------------------------------------------------------------------------
-// Writing the prices
-// ---------------------------------------------------------------------------
-
-/// The prices file the site and the orders service read. It's made with the
-/// types they read it with, from shop-core (core/src/prices.rs), so the
-/// writer and the readers can't drift apart.
-fn json_text(rule: &Rule, priced: &[Priced], now_ms: u64) -> String {
-    feed::to_json(&feed::Prices {
-        updated: Some(iso_time(now_ms)),
-        world: Some(rule.world.clone()),
-        items: priced
-            .iter()
-            .map(|p| feed::Price {
-                id: p.id,
-                hq: p.hq,
-                price: p.price,
-                price_own_mats: match p.own_mats {
-                    OwnMats::Gil(gil) => Some(feed::OwnMats::Gil(gil)),
-                    OwnMats::Ask => Some(feed::OwnMats::Ask(feed::AskWord::Ask)),
-                    OwnMats::NoRecipe => None,
-                },
-            })
-            .collect(),
-    })
-}
-
-/// Writes the whole file under a temporary name, then swaps it in, so the
-/// site never reads half a file.
-fn write_json(path: &Path, rule: &Rule, priced: &[Priced], now_ms: u64) -> Result<(), String> {
-    let mut temporary = path.as_os_str().to_owned();
-    temporary.push(".new");
-    let temporary = PathBuf::from(temporary);
-    fs::write(&temporary, json_text(rule, priced, now_ms))
-        .map_err(|e| format!("Couldn't write {}: {e}", temporary.display()))?;
-    fs::rename(&temporary, path).map_err(|e| format!("Couldn't write {}: {e}", path.display()))
-}
-
-/// Writes the prices into shop.toml. A price with your own materials that's
-/// "Ask", or has no recipe, leaves what's there.
-fn apply(doc: &mut DocumentMut, priced: &[Priced]) {
-    let Some(items) = doc
-        .get_mut("item")
-        .and_then(TomlItem::as_array_of_tables_mut)
-    else {
-        return;
+/// An item's new prices, from the cheapest listing of its quality (if there
+/// is one), what its materials cost, and the prices its file holds now.
+fn work_out(rule: &Rule, cheapest: Option<u64>, materials: &Materials, before: Prices) -> Prices {
+    let min_price = match materials {
+        Materials::Cost { all, .. } => Some(rule.margin.on(*all)).filter(|floor| *floor > 0),
+        // No floor can be worked out this time, so the one from the last
+        // run that had every material stays.
+        Materials::Unlisted(_) => before.min_price,
     };
-    for p in priced {
-        if let Some(table) = items.get_mut(p.index) {
-            let after = if table.contains_key("category") {
-                "category"
+    let Some(floor) = min_price else {
+        // It has never had a floor, so nothing says what it costs to make:
+        // it shows "Ask" until a run has every material.
+        return Prices::default();
+    };
+    let standard = match cheapest {
+        Some(cheapest) => Some(rule.undercut.off(cheapest).max(floor)),
+        // Nothing to price it from: its price stays, but never below the
+        // floor.
+        None => before.standard.map(|kept| kept.max(floor)),
+    };
+    let own_mats = standard.and_then(|standard| {
+        let own = match materials {
+            Materials::Cost {
+                without_crystals, ..
+            } => standard.saturating_sub(*without_crystals),
+            // What the materials come to isn't known this time, so the last
+            // price stays, never above the standard price.
+            Materials::Unlisted(_) => before.own_mats.unwrap_or(0).min(standard),
+        };
+        (own > 0).then_some(own)
+    });
+    Prices {
+        standard,
+        own_mats,
+        min_price: Some(floor),
+    }
+}
+
+/// One run: reads the folder, asks Universalis, works the prices out and
+/// writes each changed item file.
+fn price(folder: &Folder, game: &Game, which: Which, dry_run: bool) -> Result<(), String> {
+    let contents = folder.read()?;
+    let rule = Rule::from_config(&contents.config)?;
+    let stock = Stock::from_toml(&contents.stock_toml)
+        .map_err(|problem| format!("{} needs fixing:\n{problem}", contents.stock_name))?;
+    let now = now_ms();
+    let (wanted, kept) = wanted_items(&contents, &stock, game, which, now);
+    if wanted.is_empty() {
+        match which {
+            Which::All => println!("No items in {} to price.", folder.root.display()),
+            Which::New => println!("No new items to price."),
+        }
+        print_kept(&kept);
+        return Ok(());
+    }
+
+    let mut lookup: Vec<u32> = wanted.iter().map(|want| want.id).collect();
+    for want in &wanted {
+        if let Some(recipe) = game.recipes.get(&want.id) {
+            lookup.extend(recipe.materials.iter().map(|(id, _)| *id));
+        }
+    }
+    lookup.sort_unstable();
+    lookup.dedup();
+    eprintln!(
+        "Looking up {} items and materials on Universalis...",
+        lookup.len()
+    );
+    let market = fetch(&crate::game::http_agent(), &rule.world, &lookup)?;
+
+    finish(folder, &rule, (wanted, kept), game, &market, now, dry_run).map(|_| ())
+}
+
+/// The second half of a run, once Universalis has answered: works the prices
+/// out, writes each item file that changes, and prints what happened. The
+/// answer is how many files were written.
+fn finish(
+    folder: &Folder,
+    rule: &Rule,
+    (wanted, mut kept): (Vec<Wanted>, Vec<(String, String)>),
+    game: &Game,
+    market: &HashMap<u32, Board>,
+    now: u64,
+    dry_run: bool,
+) -> Result<usize, String> {
+    let priced = price_all(rule, wanted, game, market, now, &mut kept);
+    let mut written = 0;
+    let mut skipped: Vec<&str> = Vec::new();
+    if !dry_run {
+        let updated = iso_time(now);
+        for item in &priced {
+            // [market] says when the item's price last came from a listing,
+            // so it only moves on when there was one.
+            let from = item.cheapest.map(|_| files::Market {
+                world: rule.world.clone(),
+                updated: updated.clone(),
+            });
+            let text = files::with_prices(&item.path, &item.text, item.after, from.as_ref())?;
+            if text == item.text {
+                continue;
+            }
+            if folder.replace(&item.path, &item.text, &text)? {
+                written += 1;
             } else {
-                "name"
-            };
-            set_gil(table, "price", p.price, after);
-            if let OwnMats::Gil(gil) = p.own_mats {
-                set_gil(table, "price_own_mats", gil, "price");
+                skipped.push(&item.path);
             }
         }
     }
-}
-
-/// Writes `key = gil` the way shop.toml writes prices (89_437). A comment
-/// after the old value stays. A new key goes straight after `after`.
-fn set_gil(table: &mut Table, key: &str, gil: u64, after: &str) {
-    let mut value: Value = grouped(gil, '_')
-        .parse()
-        .expect("digits and underscores are a valid TOML number");
-    if let Some(old) = table.get_mut(key) {
-        if let Some(old) = old.as_value() {
-            *value.decor_mut() = old.decor().clone();
+    report(rule, &priced, &kept, game, market, now);
+    if dry_run {
+        println!("\nA dry run: nothing has been written.");
+    } else {
+        println!(
+            "\nWrote the prices of {written} item(s) into {} at {}; {} had not changed.",
+            folder
+                .root
+                .join(shop_core::ids::StockPath::FOLDER)
+                .display(),
+            iso_time(now),
+            priced.len() - written - skipped.len()
+        );
+    }
+    if !skipped.is_empty() {
+        println!(
+            "\nThese files were changed by hand while this ran, so they were left as they are.\nThe next run prices them:"
+        );
+        for path in skipped {
+            println!("  {path}");
         }
-        *old = TomlItem::Value(value);
-        return;
     }
-    let keys: Vec<String> = table.iter().map(|(k, _)| k.to_string()).collect();
-    let at = keys
-        .iter()
-        .position(|k| k == after)
-        .map_or(keys.len(), |i| i + 1);
-    let moved: Vec<_> = keys[at..]
-        .iter()
-        .filter_map(|k| table.remove_entry(k))
-        .collect();
-    table.insert(key, TomlItem::Value(value));
-    for (k, item) in moved {
-        table.insert_formatted(&k, item);
-    }
-}
-
-/// 89437 → "89_437" with '_', or "89,437" with ','.
-fn grouped(gil: u64, separator: char) -> String {
-    let digits = gil.to_string();
-    let mut out = String::with_capacity(digits.len() + digits.len() / 3);
-    for (i, c) in digits.chars().enumerate() {
-        if i > 0 && (digits.len() - i).is_multiple_of(3) {
-            out.push(separator);
-        }
-        out.push(c);
-    }
-    out
+    Ok(written)
 }
 
 /// ms since 1970 → "2026-11-23T10:26:49Z"
-fn iso_time(ms: u64) -> String {
+pub fn iso_time(ms: u64) -> String {
     let seconds = ms / 1000;
     let (days, rest) = (seconds / 86_400, seconds % 86_400);
     // Days since 1970 to a date (Howard Hinnant's civil_from_days).
@@ -844,6 +779,37 @@ fn iso_time(ms: u64) -> String {
     )
 }
 
+/// "2026-11-23T10:26:49Z" → ms since 1970: `iso_time` backwards, for telling
+/// how old an item file's `[market] updated` is. None when it isn't written
+/// that way.
+pub fn ms_of(iso: &str) -> Option<u64> {
+    let bytes = iso.as_bytes();
+    if bytes.len() != 20
+        || [bytes[4], bytes[7]] != *b"--"
+        || bytes[10] != b'T'
+        || [bytes[13], bytes[16]] != *b"::"
+        || bytes[19] != b'Z'
+    {
+        return None;
+    }
+    let number = |from: usize, to: usize| iso.get(from..to)?.parse::<i64>().ok();
+    let (year, month, day) = (number(0, 4)?, number(5, 7)?, number(8, 10)?);
+    let (hour, minute, second) = (number(11, 13)?, number(14, 16)?, number(17, 19)?);
+    if !(1..=12).contains(&month) || !(1..=31).contains(&day) || hour > 23 || minute > 59 {
+        return None;
+    }
+    // A date to days since 1970 (Howard Hinnant's days_from_civil).
+    let year = year - i64::from(month <= 2);
+    let era = year.div_euclid(400);
+    let year_of_era = year.rem_euclid(400);
+    let shifted_month = if month > 2 { month - 3 } else { month + 9 };
+    let day_of_year = (153 * shifted_month + 2) / 5 + day - 1;
+    let day_of_era = year_of_era * 365 + year_of_era / 4 - year_of_era / 100 + day_of_year;
+    let days = era * 146_097 + day_of_era - 719_468;
+    let seconds = days * 86_400 + hour * 3600 + minute * 60 + second;
+    u64::try_from(seconds).ok().map(|seconds| seconds * 1000)
+}
+
 // ---------------------------------------------------------------------------
 // What happened
 // ---------------------------------------------------------------------------
@@ -852,47 +818,50 @@ fn report(
     rule: &Rule,
     priced: &[Priced],
     kept: &[(String, String)],
-    teamcraft: &Teamcraft,
-    market: &HashMap<u32, Market>,
+    game: &Game,
+    market: &HashMap<u32, Board>,
     now_ms: u64,
 ) {
     println!(
-        "Prices from the {} market board, {} under the cheapest listing. With your",
+        "Prices from the {} market board: {} under the cheapest listing, and never",
         rule.world,
         rule.undercut.label()
     );
-    println!("own materials: the price less what the materials cost there. Market data from");
-    println!("Universalis; recipes from FFXIV Teamcraft.");
+    println!(
+        "below the floor, which is what the materials cost there plus {}. With your own",
+        rule.margin.label()
+    );
+    println!("materials: the standard price less the materials, apart from the crystals.");
+    println!("Market data from Universalis; recipes from FFXIV Teamcraft.");
 
     if !priced.is_empty() {
-        let gil = |amount: u64| grouped(amount, ',');
-        let rows: Vec<[String; 6]> = priced
+        let gil = |amount: Option<u64>| amount.map_or("Ask".to_string(), |gil| grouped(gil, ','));
+        let rows: Vec<[String; 8]> = priced
             .iter()
             .map(|p| {
                 [
                     p.label.clone(),
-                    gil(p.cheapest),
-                    gil(p.price),
-                    match &p.materials {
-                        Materials::Cost(cost) => gil(*cost),
-                        Materials::Unlisted(_) => "not listed".to_string(),
-                        Materials::NoRecipe => "no recipe".to_string(),
-                    },
-                    match p.own_mats {
-                        OwnMats::Gil(own) => gil(own),
-                        OwnMats::Ask => "Ask".to_string(),
-                        OwnMats::NoRecipe => "-".to_string(),
-                    },
-                    ago(p.age_ms),
+                    p.cheapest
+                        .map_or("none".to_string(), |gil| grouped(gil, ',')),
+                    p.after
+                        .min_price
+                        .map_or("-".to_string(), |gil| grouped(gil, ',')),
+                    gil(p.before.standard),
+                    gil(p.after.standard),
+                    gil(p.before.own_mats),
+                    gil(p.after.own_mats),
+                    p.age_ms.map_or("never".to_string(), ago),
                 ]
             })
             .collect();
         let head = [
             "Item",
             "Cheapest",
-            "Price",
-            "Materials",
-            "Your mats",
+            "Floor",
+            "Standard was",
+            "now",
+            "Own mats was",
+            "now",
             "Last checked",
         ];
         let width = |col: usize| {
@@ -902,24 +871,42 @@ fn report(
                 .max()
                 .unwrap_or(0)
         };
-        let widths: Vec<usize> = (0..6).map(width).collect();
-        let line = |cells: [&str; 6]| {
+        let widths: Vec<usize> = (0..8).map(width).collect();
+        let line = |cells: [&str; 8]| {
             let mut text = format!("  {:<w$}", cells[0], w = widths[0]);
-            for col in 1..5 {
+            for col in 1..7 {
                 text.push_str(&format!("  {:>w$}", cells[col], w = widths[col]));
             }
-            text.push_str(&format!("  {}", cells[5]));
+            text.push_str(&format!("  {}", cells[7]));
             println!("{}", text.trim_end());
         };
         println!();
         line(head);
         for row in &rows {
-            line([&row[0], &row[1], &row[2], &row[3], &row[4], &row[5]].map(String::as_str));
+            line(std::array::from_fn(|col| row[col].as_str()));
+        }
+
+        let lifted: Vec<&str> = priced
+            .iter()
+            .filter(|p| {
+                p.after.standard.is_some()
+                    && p.after.standard == p.after.min_price
+                    && p.cheapest.is_none_or(|cheapest| {
+                        rule.undercut.off(cheapest) < p.after.standard.unwrap_or(0)
+                    })
+            })
+            .map(|p| p.label.as_str())
+            .collect();
+        if !lifted.is_empty() {
+            println!(
+                "\nThe market price is below the floor, so the standard price is the floor:\n{}.",
+                lifted.join(", ")
+            );
         }
 
         let batches: Vec<String> = priced
             .iter()
-            .filter(|p| p.yields > 1 && matches!(p.materials, Materials::Cost(_)))
+            .filter(|p| p.yields > 1 && matches!(p.materials, Materials::Cost { .. }))
             .map(|p| format!("{} (makes {})", p.label, p.yields))
             .collect();
         if !batches.is_empty() {
@@ -929,16 +916,25 @@ fn report(
             );
         }
 
-        let costly: Vec<&str> = priced
+        let no_listing: Vec<String> = priced
             .iter()
-            .filter(|p| p.own_mats == OwnMats::Ask && matches!(p.materials, Materials::Cost(_)))
-            .map(|p| p.label.as_str())
+            .filter_map(|p| {
+                let why = p.unlisted.as_ref()?;
+                Some(format!(
+                    "  {}: {why}; {}",
+                    p.label,
+                    match p.after.standard {
+                        Some(_) => "its price stays",
+                        None => "it has no price to keep, so it shows Ask",
+                    }
+                ))
+            })
             .collect();
-        if !costly.is_empty() {
-            println!(
-                "\nThe materials cost as much as the price or more, so the price with your own\nmaterials is Ask (set min_price_own_mats to give it a price): {}.",
-                costly.join(", ")
-            );
+        if !no_listing.is_empty() {
+            println!("\nNothing to price these from right now:");
+            for line in no_listing {
+                println!("{line}");
+            }
         }
 
         let unlisted: Vec<String> = priced
@@ -948,15 +944,15 @@ fn report(
                     "  {}: no listings for {}; {}",
                     p.label,
                     ids.iter()
-                        .map(|id| teamcraft.name(*id))
+                        .map(|id| game.name(*id))
                         .collect::<Vec<_>>()
                         .join(", "),
-                    match p.own_mats {
-                        OwnMats::Ask => "Ask".to_string(),
-                        _ => "used price_own_mats from shop.toml".to_string(),
+                    match p.after.min_price {
+                        Some(_) => "the floor from the last run stays",
+                        None => "it has never had a floor, so it shows Ask",
                     }
                 )),
-                _ => None,
+                Materials::Cost { .. } => None,
             })
             .collect();
         if !unlisted.is_empty() {
@@ -969,12 +965,12 @@ fn report(
         let old_after = OLD_AFTER_DAYS * DAY_MS;
         let mut old: Vec<String> = priced
             .iter()
-            .filter(|p| p.age_ms > old_after)
-            .map(|p| format!("  {}, last checked {}", p.label, ago(p.age_ms)))
+            .filter_map(|p| Some((p, p.age_ms.filter(|age| *age > old_after)?)))
+            .map(|(p, age)| format!("  {}, last checked {}", p.label, ago(age)))
             .collect();
         let mut old_materials: Vec<(u32, u64)> = priced
             .iter()
-            .filter_map(|p| teamcraft.recipes.get(&p.id))
+            .filter_map(|p| game.recipes.get(&p.id))
             .flat_map(|recipe| recipe.materials.iter().map(|(id, _)| *id))
             .collect::<HashSet<u32>>()
             .into_iter()
@@ -988,13 +984,13 @@ fn report(
         old.extend(old_materials.into_iter().map(|(id, age)| {
             format!(
                 "  {} (a material), last checked {}",
-                teamcraft.name(id),
+                game.name(id),
                 ago(age)
             )
         }));
         if !old.is_empty() {
             println!(
-                "\nUniversalis's data for these is over a week old, so the listings may\nhave changed. Check them in game:"
+                "\nUniversalis's data for these is over a week old, so the listings may\nhave changed. They are priced as usual, with the floor underneath. Check them\nin game:"
             );
             for line in old {
                 println!("{line}");
@@ -1017,7 +1013,7 @@ fn print_kept(kept: &[(String, String)]) {
 
 /// How long ago, in words: "just now", "5 minutes ago", "3 hours ago",
 /// "13 days ago".
-fn ago(ms: u64) -> String {
+pub fn ago(ms: u64) -> String {
     let minutes = ms / 60_000;
     let (n, unit) = match minutes {
         0 => return "just now".to_string(),
@@ -1029,24 +1025,37 @@ fn ago(ms: u64) -> String {
     format!("{n} {unit}{s} ago")
 }
 
+/// An item whose prices were last worked out from a listing over a week
+/// ago, as its file's `[market] updated` says: how long ago, in words.
+/// `check` names these.
+pub fn old_market(file: &ItemFile, now_ms: u64) -> Option<String> {
+    let priced = ms_of(&file.market.as_ref()?.updated)?;
+    let age = now_ms.saturating_sub(priced);
+    (age > OLD_AFTER_DAYS * DAY_MS).then(|| ago(age))
+}
+
+/// The entries of stock.toml priced from the market, by ID, for `check`.
+pub fn market_priced(stock: &Stock) -> HashSet<ItemId> {
+    stock
+        .items
+        .iter()
+        .filter(|entry| entry.market_priced())
+        .map(|entry| entry.id)
+        .collect()
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::folder::tests::sample;
+    use crate::game::tests::game;
+    use std::fs;
 
     const HOUR: u64 = 60 * 60 * 1000;
+    const NOW: u64 = 1_795_429_609_978;
 
-    fn percent(text: &str) -> Result<Percent, String> {
-        let doc: DocumentMut = format!("x = {text}").parse().unwrap();
-        Percent::read("x", doc.get("x"))
-    }
-
-    fn args(words: &str) -> Result<Options, String> {
-        let words: Vec<String> = words.split_whitespace().map(str::to_string).collect();
-        Options::from_args(&words, false)
-    }
-
-    fn listing(updated_ms: u64, cheapest: u64, nq: u64, hq: u64) -> Market {
-        Market {
+    fn listing(updated_ms: u64, cheapest: u64, nq: u64, hq: u64) -> Board {
+        Board {
             updated_ms,
             cheapest,
             cheapest_nq: nq,
@@ -1054,77 +1063,68 @@ mod tests {
         }
     }
 
-    fn wanted(min_price_own_mats: Option<u64>, written_own_mats: Option<u64>) -> Wanted {
-        Wanted {
-            index: 0,
-            name: "Thing".to_string(),
-            id: 1,
-            hq: true,
-            units: 1,
-            per: None,
-            min_price: None,
-            min_price_own_mats,
-            written_own_mats,
+    fn rule() -> Rule {
+        Rule {
+            world: "Sagittarius".to_string(),
+            undercut: Percent::from(0.5),
+            margin: Percent::from(20.0),
         }
     }
 
-    #[test]
-    fn percentages() {
-        assert_eq!(percent("0.5"), Ok(Percent(5_000)));
-        assert_eq!(percent("2"), Ok(Percent(20_000)));
-        assert_eq!(percent("0"), Ok(Percent(0)));
-        assert_eq!(percent("0.125").unwrap().label(), "0.125%");
-        assert_eq!(Percent(5_000).label(), "0.5%");
-        assert_eq!(Percent(20_000).label(), "2%");
-        assert_eq!(percent("99.99999"), Ok(Percent(999_999)));
-        for bad in ["100", "-1", "nan", "inf", "\"2\""] {
-            assert!(percent(bad).is_err(), "{bad}");
-        }
+    fn none() -> Prices {
+        Prices::default()
+    }
+
+    fn args(text: &str) -> Result<Options, String> {
+        let words: Vec<String> = text.split_whitespace().map(String::from).collect();
+        Options::from_args(&words, false)
     }
 
     #[test]
-    fn prices_round_up_to_whole_gil() {
-        let undercut = Percent(5_000);
-        // 89,852 less 0.5% is 89,402.74.
-        assert_eq!(undercut.off(89_852), 89_403);
-        assert_eq!(undercut.off(400_000), 398_000);
-        assert_eq!(undercut.off(440), 438);
-        // Under 200 gil, 0.5% is less than 1 gil, so rounding up keeps it.
-        assert_eq!(undercut.off(199), 199);
-        assert_eq!(undercut.off(200), 199);
-        assert_eq!(Percent(0).off(12_345), 12_345);
-        assert_eq!(undercut.off(999_999_999 * 9_999), 9_949_004_990_051);
+    fn takes_half_a_percent_off() {
+        let half = Percent::from(0.5);
+        // 89,886 less 0.5% is 89,436.57, so 89,437.
+        assert_eq!(half.off(89_886), 89_437);
+        assert_eq!(half.off(200), 199);
+        assert_eq!(half.off(1), 1);
+        assert_eq!(Percent::from(0.0).off(500), 500);
+        assert_eq!(Percent::from(10.0).off(1_000), 900);
+        assert_eq!(half.label(), "0.5%");
+        assert_eq!(Percent::from(10.0).label(), "10%");
+        assert_eq!(Percent::from(2.25).label(), "2.25%");
     }
 
     #[test]
-    fn units_per_price() {
-        assert_eq!(units_in(None), Some(1));
-        assert_eq!(units_in(Some("each")), Some(1));
-        assert_eq!(units_in(Some(" Each ")), Some(1));
-        assert_eq!(units_in(Some("stack of 99")), Some(99));
-        assert_eq!(units_in(Some("2 stacks of 99")), None);
-        assert_eq!(units_in(Some("pair")), None);
-        assert_eq!(units_in(Some("stack of 0")), None);
+    fn adds_the_margin() {
+        let margin = Percent::from(20.0);
+        assert_eq!(margin.on(76_235), 91_482);
+        // The Longcoat's materials on 23 Nov 2026: 127,825.2, so 127,826.
+        assert_eq!(margin.on(106_521), 127_826);
+        assert_eq!(margin.on(1), 2);
+        assert_eq!(Percent::from(0.0).on(500), 500);
+        assert_eq!(Percent::from(150.0).on(1_000), 2_500);
+        assert_eq!(margin.label(), "20%");
     }
 
     #[test]
     fn command_words() {
         let plain = args("").unwrap();
-        assert!(plain.json.is_none() && plain.every_days.is_none());
-        let server = args("--json /data/prices.json --every-days 7 /app/shop.toml").unwrap();
-        assert_eq!(server.json, Some(PathBuf::from("/data/prices.json")));
+        assert!(plain.every_days.is_none() && !plain.dry_run);
+        let server = args("--every-days 7 /shop-data").unwrap();
         assert_eq!(server.every_days, Some(7));
-        assert_eq!(server.shop_toml, PathBuf::from("/app/shop.toml"));
+        assert_eq!(server.folder, PathBuf::from("/shop-data"));
+        assert!(args("--dry-run").unwrap().dry_run);
         assert!(
-            args("--every-days 7")
+            args("--dry-run --every-days 7")
                 .unwrap_err()
-                .contains("only works with --json")
+                .contains("writes nothing")
         );
-        assert!(args("--json").is_err());
-        assert!(args("--json a.json --every-days 0").is_err());
-        assert!(args("--json a.json --every-days soon").is_err());
-        assert!(args("--weekly").unwrap_err().contains("--weekly"));
-        assert!(args("a.toml b.toml").is_err());
+        assert!(args("--every-days").is_err());
+        assert!(args("--every-days 0").is_err());
+        assert!(args("--every-days soon").is_err());
+        // The prices file went with the catalogue's move to item files.
+        assert!(args("--json a.json").unwrap_err().contains("--json"));
+        assert!(args("a b").is_err());
     }
 
     #[test]
@@ -1150,315 +1150,411 @@ mod tests {
         assert_eq!(encode("North America"), "North%20America");
     }
 
-    /// The Courtly Lover's Rapier's recipe, with Sagittarius's prices on
-    /// 23 Nov 2026.
-    fn rapier() -> (Recipe, HashMap<u32, Market>) {
-        let recipe = Recipe {
-            yields: 1,
-            materials: vec![
-                (49215, 3), // Rose Garnet
-                (49214, 2), // Double Duraluminum Ingot
-                (44001, 1), // Ra'Kaznar Ingot
-                (49221, 2), // Grade 4 Gemsap of Intelligence
-                (46246, 2), // Levinchrome Aethersand
-                (16, 3),    // Wind Cluster
-                (14, 3),    // Fire Cluster
-            ],
-        };
-        let market = HashMap::from([
-            (49215, listing(1, 15_998, 15_998, 0)),
-            (49214, listing(1, 9_992, 9_992, 0)),
-            (44001, listing(1, 699, 699, 0)),
-            (49221, listing(1, 1_732, 1_732, 0)),
-            (46246, listing(1, 1_888, 1_888, 0)),
-            (16, listing(1, 76, 76, 0)),
-            (14, listing(1, 30, 30, 0)),
-        ]);
-        (recipe, market)
+    /// Sagittarius's prices for the Rapier's materials on 23 Nov 2026. Its
+    /// recipe is the one in the test game data.
+    fn rapier_market() -> HashMap<u32, Board> {
+        HashMap::from([
+            (49215, listing(1, 15_998, 15_998, 0)), // Rose Garnet
+            (49214, listing(1, 9_992, 9_992, 0)),   // Double Duraluminum Ingot
+            (44001, listing(1, 699, 699, 0)),       // Ra'Kaznar Ingot
+            (49221, listing(1, 1_732, 1_732, 0)),   // Grade 4 Gemsap of Intelligence
+            (46246, listing(1, 1_888, 1_888, 0)),   // Levinchrome Aethersand
+            (16, listing(1, 76, 76, 0)),            // Wind Cluster
+            (14, listing(1, 30, 30, 0)),            // Fire Cluster
+        ])
     }
 
     #[test]
-    fn materials_come_off_the_price() {
-        let (recipe, market) = rapier();
-        let materials = materials_cost(&recipe, &market, 1);
-        assert_eq!(materials, Materials::Cost(76_235));
+    fn the_rapier_under_the_new_rules() {
+        let game = game();
+        let materials = materials_cost(&game.recipes[&49263], &rapier_market());
+        // Materials 76,235, of which the crystals are 318.
         assert_eq!(
-            own_mats(89_403, &materials, &wanted(None, None)),
-            OwnMats::Gil(13_168)
+            materials,
+            Materials::Cost {
+                all: 76_235,
+                without_crystals: 75_917
+            }
         );
-        // Two of them: the site multiplies, 2 × 89,403 − 2 × 76,235.
-        assert_eq!(2 * 89_403 - 2 * 76_235, 2 * 13_168);
+        // The cheapest listing less 0.5% is 89,403, under the floor of
+        // 91,482, so the floor is the price. The crystals aren't taken off
+        // for a buyer's own materials: 91,482 − 75,917.
+        let prices = work_out(&rule(), Some(89_852), &materials, none());
+        assert_eq!(
+            prices,
+            Prices {
+                standard: Some(91_482),
+                own_mats: Some(15_565),
+                min_price: Some(91_482),
+            }
+        );
+        // A dearer market wins over the floor.
+        let prices = work_out(&rule(), Some(120_000), &materials, none());
+        assert_eq!(prices.standard, Some(119_400));
+        assert_eq!(prices.own_mats, Some(119_400 - 75_917));
+        assert_eq!(prices.min_price, Some(91_482));
     }
 
     #[test]
     fn a_recipe_that_makes_three_counts_a_third() {
         let recipe = Recipe {
             yields: 3,
-            materials: vec![(1, 1), (2, 2)],
+            materials: vec![(49221, 1), (14, 2)],
         };
-        let market = HashMap::from([(1, listing(1, 1_000, 1_000, 0)), (2, listing(1, 50, 0, 50))]);
-        // One craft costs 1,100 and makes 3: 366.67 each, rounded down.
-        assert_eq!(materials_cost(&recipe, &market, 1), Materials::Cost(366));
-        // A stack of 99 is 33 crafts.
+        let market = HashMap::from([
+            (49221, listing(1, 1_000, 1_000, 0)),
+            (14, listing(1, 50, 0, 50)),
+        ]);
+        // One craft costs 1,100 and makes 3: 366.67 each, rounded down. The
+        // 100 gil of crystals stays out of the buyer's share: 333.33.
         assert_eq!(
-            materials_cost(&recipe, &market, 99),
-            Materials::Cost(36_300)
+            materials_cost(&recipe, &market),
+            Materials::Cost {
+                all: 366,
+                without_crystals: 333
+            }
         );
     }
 
     #[test]
-    fn prices_with_your_own_materials() {
-        let costs = |gil| Materials::Cost(gil);
-        // Materials cost more than the price: Ask, or the minimum.
+    fn every_own_mats_price_is_above_zero() {
+        let costs = Materials::Cost {
+            all: 1_000,
+            without_crystals: 1_000,
+        };
+        // The floor is always above the materials, so there's always
+        // something left.
+        let prices = work_out(&rule(), Some(500), &costs, none());
+        assert_eq!(prices.standard, Some(1_200));
+        assert_eq!(prices.own_mats, Some(200));
+        // With no margin and no crystals nothing is left: no price, not 0.
+        let no_margin = Rule {
+            margin: Percent::from(0.0),
+            ..rule()
+        };
+        let prices = work_out(&no_margin, Some(500), &costs, none());
+        assert_eq!(prices.standard, Some(1_000));
+        assert_eq!(prices.own_mats, None);
+    }
+
+    #[test]
+    fn with_no_floor_yet() {
+        let unlisted = Materials::Unlisted(vec![46246]);
+        // A material has no listing: the floor from the last run that had
+        // every material stays, and so does the own-materials price.
+        let before = Prices {
+            standard: Some(91_482),
+            own_mats: Some(15_565),
+            min_price: Some(91_482),
+        };
+        assert_eq!(work_out(&rule(), Some(89_852), &unlisted, before), before);
+        let dearer = work_out(&rule(), Some(120_000), &unlisted, before);
+        assert_eq!(dearer.standard, Some(119_400));
+        assert_eq!(dearer.own_mats, Some(15_565));
+        assert_eq!(dearer.min_price, Some(91_482));
+        // The kept own-materials price never passes the standard price.
+        let low = Prices {
+            standard: Some(500),
+            own_mats: Some(450),
+            min_price: Some(300),
+        };
         assert_eq!(
-            own_mats(1_000, &costs(1_500), &wanted(None, None)),
-            OwnMats::Ask
-        );
-        assert_eq!(
-            own_mats(1_000, &costs(1_000), &wanted(None, None)),
-            OwnMats::Ask
-        );
-        assert_eq!(
-            own_mats(1_000, &costs(1_500), &wanted(Some(200), None)),
-            OwnMats::Gil(200)
-        );
-        // The minimum also lifts a small difference, but never past the price.
-        assert_eq!(
-            own_mats(1_000, &costs(950), &wanted(Some(200), None)),
-            OwnMats::Gil(200)
-        );
-        assert_eq!(
-            own_mats(1_000, &costs(500), &wanted(Some(200), None)),
-            OwnMats::Gil(500)
-        );
-        assert_eq!(
-            own_mats(1_000, &costs(1_500), &wanted(Some(5_000), None)),
-            OwnMats::Gil(1_000)
-        );
-        // A material with no listings: shop.toml's price, or Ask.
-        let unlisted = Materials::Unlisted(vec![7]);
-        assert_eq!(
-            own_mats(1_000, &unlisted, &wanted(None, None)),
-            OwnMats::Ask
-        );
-        assert_eq!(
-            own_mats(1_000, &unlisted, &wanted(None, Some(300))),
-            OwnMats::Gil(300)
-        );
-        assert_eq!(
-            own_mats(1_000, &Materials::NoRecipe, &wanted(None, None)),
-            OwnMats::NoRecipe
+            work_out(&rule(), Some(400), &unlisted, low).own_mats,
+            Some(398)
         );
 
-        let (recipe, mut market) = rapier();
+        // It has never had a floor: Ask, whatever the market says.
+        let never = Prices {
+            standard: Some(380_000),
+            own_mats: Some(90_000),
+            min_price: None,
+        };
+        assert_eq!(work_out(&rule(), Some(89_852), &unlisted, never), none());
+
+        let (game, mut market) = (game(), rapier_market());
         market.remove(&46246);
         assert_eq!(
-            materials_cost(&recipe, &market, 1),
+            materials_cost(&game.recipes[&49263], &market),
             Materials::Unlisted(vec![46246])
         );
         market.insert(46246, listing(1, 0, 0, 0));
         assert_eq!(
-            materials_cost(&recipe, &market, 1),
+            materials_cost(&game.recipes[&49263], &market),
             Materials::Unlisted(vec![46246])
         );
+    }
+
+    #[test]
+    fn an_item_nobody_is_selling_keeps_its_price() {
+        let costs = Materials::Cost {
+            all: 76_235,
+            without_crystals: 75_917,
+        };
+        let before = Prices {
+            standard: Some(95_000),
+            own_mats: Some(19_000),
+            min_price: Some(90_000),
+        };
+        // The floor is still worked out, and the price is still for sale.
+        let kept = work_out(&rule(), None, &costs, before);
+        assert_eq!(kept.standard, Some(95_000));
+        assert_eq!(kept.own_mats, Some(95_000 - 75_917));
+        assert_eq!(kept.min_price, Some(91_482));
+        // If the floor has passed the price it kept, the floor wins.
+        let low = Prices {
+            standard: Some(89_403),
+            ..before
+        };
+        assert_eq!(work_out(&rule(), None, &costs, low).standard, Some(91_482));
+        // Never priced and nothing to price it from: Ask, with its floor
+        // ready for when there is.
+        let new = work_out(&rule(), None, &costs, none());
+        assert_eq!((new.standard, new.own_mats), (None, None));
+        assert_eq!(new.min_price, Some(91_482));
     }
 
     #[test]
     fn times_in_utc() {
         assert_eq!(iso_time(0), "1970-01-01T00:00:00Z");
         assert_eq!(iso_time(951_782_400_000), "2000-02-29T00:00:00Z");
-        assert_eq!(iso_time(1_795_429_609_978), "2026-11-23T10:26:49Z");
+        assert_eq!(iso_time(NOW), "2026-11-23T10:26:49Z");
         assert_eq!(iso_time(4_102_444_799_000), "2099-12-31T23:59:59Z");
+        // And back again, to the second.
+        for ms in [0, 951_782_400_000, NOW, 4_102_444_799_000] {
+            assert_eq!(ms_of(&iso_time(ms)), Some(ms / 1000 * 1000));
+        }
+        for wrong in [
+            "",
+            "yesterday",
+            "2026-11-23",
+            "2026-11-23 10:26:49Z",
+            "2026-13-23T10:26:49Z",
+            "2026-11-23T10:26:49+",
+            "2026-11-23T10:2x:49Z",
+        ] {
+            assert_eq!(ms_of(wrong), None, "{wrong}");
+        }
     }
 
-    const SHOP: &str = r#"[location]
-world = "Sagittarius"
+    /// A shop folder with the test game's three items in it: the Rapier and
+    /// the gemdraught priced from the market, and the stage hand-set.
+    fn shop(name: &str) -> Folder {
+        let folder = sample(name);
+        fs::remove_dir_all(folder.root.join("stock")).unwrap();
+        fs::write(
+            folder.root.join("stock.toml"),
+            r#"[stock]
+version = 1
 
-[prices]
-undercut = 0.5
+[[stock.categories]]
+key = "arms"
+label = "Arms"
+glyph = "sword"
 
-[[item]]
-name = "Courtly Lover's Rapier"
-category = "arms"
-price = 380_000            # was set by hand
-price_own_mats = 90_000
-ready = "2d"
-hq = true
+[[stock.categories]]
+key = "consumables"
+label = "Medicine & meals"
+glyph = "potion"
+
+[[stock.categories]]
+key = "housing"
+label = "Housing"
+glyph = "house"
+
+[[stock.items]]
 id = 49263
+category = "arms"
 
-[[item]]
-name = "Everkeep Sofa"
-category = "housing"
-ready = "3d"
-min_price = 80_000
-id = 51256
-
-[[item]]
-name = "Grade 4 Gemdraught of Strength"
-category = "consumables"
-price = 4_500
-per = "stack of 99"
-hq = true
+[[stock.items]]
 id = 49234
+category = "consumables"
 
-[[item]]
-name = "Semicircular Outdoor Stage"
+[[stock.items]]
+id = 51271
 category = "housing"
 auto_price = false
-id = 51271
+standard = 50_000
+"#,
+        )
+        .unwrap();
+        fill::run(&folder, &game()).unwrap();
+        folder
+    }
 
-[[item]]
-name = "Something New"
-category = "housing"
-
-[[item]]
-name = "Quahog Chowder"
-category = "consumables"
-price = 2_500
-hq = true
-id = 49248
-"#;
-
-    fn shop_run(doc: &DocumentMut) -> (Rule, Vec<Priced>, Vec<(String, String)>, Teamcraft) {
-        let rule = Rule::from_doc(doc).unwrap();
-        let (wanted, mut kept) = wanted_items(doc);
-        let (rapier_recipe, mut market) = rapier();
-        let teamcraft = Teamcraft {
-            recipes: HashMap::from([
-                (49263, rapier_recipe),
-                // The sofa's materials come to more than its price.
-                (
-                    51256,
-                    Recipe {
-                        yields: 1,
-                        materials: vec![(49215, 6)],
-                    },
-                ),
-                (
-                    49234,
-                    Recipe {
-                        yields: 3,
-                        materials: vec![(14, 3), (16, 3)],
-                    },
-                ),
-            ]),
-            names: HashMap::from([(49215, "Rose Garnet".to_string())]),
-        };
-        let now = 1_795_429_609_978;
-        market.insert(49263, listing(now - 3 * HOUR, 89_852, 0, 89_852));
-        market.insert(51256, listing(now - 10 * 24 * HOUR, 73_446, 73_446, 0));
-        market.insert(49234, listing(now, 2_496, 0, 2_496));
+    fn shop_market() -> HashMap<u32, Board> {
+        let mut market = rapier_market();
+        market.insert(49263, listing(NOW - 3 * HOUR, 89_852, 0, 89_852));
         // Only NQ listed, but the shop sells it HQ.
-        market.insert(49248, listing(now, 300, 300, 0));
-        let priced = price_all(&rule, &wanted, &teamcraft, &market, now, &mut kept);
-        (rule, priced, kept, teamcraft)
+        market.insert(49234, listing(NOW - 10 * 24 * HOUR, 300, 300, 0));
+        market
     }
 
     #[test]
     fn works_out_a_whole_shop() {
-        let doc: DocumentMut = SHOP.parse().unwrap();
-        let (_, priced, kept, _) = shop_run(&doc);
-        assert_eq!(priced.len(), 3);
+        let folder = shop("whole-shop");
+        let contents = folder.read().unwrap();
+        let stock = Stock::from_toml(&contents.stock_toml).unwrap();
+        let game = game();
+        let (wanted, mut kept) = wanted_items(&contents, &stock, &game, Which::All, NOW);
+        assert_eq!(wanted.len(), 2);
+        let priced = price_all(&rule(), wanted, &game, &shop_market(), NOW, &mut kept);
 
         assert_eq!(priced[0].label, "Courtly Lover's Rapier (HQ)");
-        assert_eq!(priced[0].price, 89_403);
-        assert_eq!(priced[0].own_mats, OwnMats::Gil(13_168));
-        assert_eq!(ago(priced[0].age_ms), "3 hours ago");
+        assert_eq!(priced[0].path, "stock/arms/courtly-lovers-rapier.toml");
+        assert_eq!(priced[0].after.standard, Some(91_482));
+        assert_eq!(priced[0].after.own_mats, Some(15_565));
+        assert_eq!(ago(priced[0].age_ms.unwrap()), "3 hours ago");
 
-        // The sofa's market price is under its min_price, and its materials
-        // cost more than that.
-        assert_eq!(priced[1].price, 80_000);
-        assert_eq!(priced[1].materials, Materials::Cost(95_988));
-        assert_eq!(priced[1].own_mats, OwnMats::Ask);
-        assert_eq!(ago(priced[1].age_ms), "10 days ago");
-
-        // A stack of 99 at 2,496 each is 247,104; less 0.5% is 245,868.48.
-        // Its recipe makes 3, so the stack takes 33 crafts of 318 gil.
+        // Nothing to price the gemdraught from, and it has never had a
+        // price: Ask, with its floor worked out. One craft is 1,732 + 60 and
+        // makes 3: 597 each, plus 20%, rounded up.
+        assert_eq!(priced[1].cheapest, None);
         assert_eq!(
-            priced[2].label,
-            "Grade 4 Gemdraught of Strength (HQ, stack of 99)"
+            priced[1].unlisted.as_deref(),
+            Some("no HQ listings on Sagittarius right now")
         );
-        assert_eq!(priced[2].price, 245_869);
-        assert_eq!(priced[2].materials, Materials::Cost(10_494));
-        assert_eq!(priced[2].own_mats, OwnMats::Gil(235_375));
+        assert_eq!(priced[1].after.standard, None);
+        assert_eq!(priced[1].after.min_price, Some(717));
+        assert_eq!(priced[1].yields, 3);
+        assert_eq!(ago(priced[1].age_ms.unwrap()), "10 days ago");
 
         assert_eq!(
             kept,
-            [
-                (
-                    "Semicircular Outdoor Stage".to_string(),
-                    "auto_price = false".to_string()
-                ),
-                (
-                    "Something New".to_string(),
-                    "no id yet; run `cargo run -p shop-tools -- fill` first".to_string()
-                ),
-                (
-                    "Quahog Chowder".to_string(),
-                    "no HQ listings on Sagittarius right now".to_string()
-                ),
-            ]
+            [(
+                "Semicircular Outdoor Stage".to_string(),
+                "auto_price = false, so its prices are the ones in stock.toml".to_string()
+            )]
         );
+        fs::remove_dir_all(&folder.root).unwrap();
     }
 
     #[test]
-    fn writes_prices_into_shop_toml() {
-        let mut doc: DocumentMut = SHOP.parse().unwrap();
-        let (_, priced, _, _) = shop_run(&doc);
-        apply(&mut doc, &priced);
-        // The sofa's own-materials price is Ask, which shop.toml can't hold,
-        // so it gets none.
-        let expected = SHOP
-            .replace(
-                "price = 380_000            # was set by hand\nprice_own_mats = 90_000",
-                "price = 89_403            # was set by hand\nprice_own_mats = 13_168",
+    fn writes_the_prices_into_the_item_files() {
+        let folder = shop("writes");
+        let game = game();
+        let run = |dry_run: bool, now: u64| {
+            let contents = folder.read().unwrap();
+            let stock = Stock::from_toml(&contents.stock_toml).unwrap();
+            let (wanted, kept) = wanted_items(&contents, &stock, &game, Which::All, now);
+            finish(
+                &folder,
+                &rule(),
+                (wanted, kept),
+                &game,
+                &shop_market(),
+                now,
+                dry_run,
             )
-            .replace(
-                "category = \"housing\"\nready = \"3d\"",
-                "category = \"housing\"\nprice = 80_000\nready = \"3d\"",
-            )
-            .replace(
-                "price = 4_500\nper",
-                "price = 245_869\nprice_own_mats = 235_375\nper",
-            );
-        assert_eq!(doc.to_string(), expected);
+            .unwrap()
+        };
+        let before = folder.read().unwrap().items;
+
+        // A dry run writes nothing.
+        assert_eq!(run(true, NOW), 0);
+        assert_eq!(folder.read().unwrap().items, before);
+
+        // A real one writes both files: the Rapier's prices, and the
+        // gemdraught's floor.
+        assert_eq!(run(false, NOW), 2);
+        let contents = folder.read().unwrap();
+        let rapier = contents
+            .text_of("stock/arms/courtly-lovers-rapier.toml")
+            .unwrap();
+        assert!(rapier.ends_with(
+            "[pricing]\nstandard = 91_482\nown_mats = 15_565\nmin_price = 91_482\n\n[market]\nworld = \"Sagittarius\"\nupdated = \"2026-11-23T10:26:49Z\"\nsource = \"universalis\"\n"
+        ), "{rapier}");
+        let gemdraught = contents
+            .text_of("stock/consumables/grade-4-gemdraught-of-strength.toml")
+            .unwrap();
+        // Nothing to price it from yet, so [market] waits too.
+        assert!(
+            gemdraught.ends_with("[pricing]\nmin_price = 717\n"),
+            "{gemdraught}"
+        );
+        // The hand-set stage's file is never touched.
+        assert_eq!(
+            contents.text_of("stock/housing/semicircular-outdoor-stage.toml"),
+            before
+                .iter()
+                .find(|(path, _)| path.contains("stage"))
+                .map(|(_, text)| text.as_str())
+        );
+        // The folder is still one the orders service takes.
+        let catalogue = contents.catalogue().unwrap();
+        assert!(catalogue.problems.is_empty(), "{:?}", catalogue.problems);
+        assert_eq!(catalogue.items[0].standard, Some(91_482));
+        assert_eq!(catalogue.items[1].standard, None);
+
+        // The same market an hour later only moves the Rapier's time on.
+        assert_eq!(run(false, NOW + HOUR), 1);
+        fs::remove_dir_all(&folder.root).unwrap();
     }
 
     #[test]
-    fn writes_the_prices_file() {
-        let doc: DocumentMut = SHOP.parse().unwrap();
-        let (rule, priced, _, _) = shop_run(&doc);
-        // Byte for byte the sample shop-core's own tests read and write
-        // (core/src/prices.rs), so there's one copy of it.
-        let expected = include_str!("../../core/tests/prices.json");
-        assert_eq!(json_text(&rule, &priced, 1_795_429_609_978), expected);
+    fn only_new_items_are_priced_between_full_runs() {
+        let folder = shop("new-items");
+        let path = "stock/arms/courtly-lovers-rapier.toml";
+        let game = game();
+        let wanted = |folder: &Folder, which| {
+            let contents = folder.read().unwrap();
+            let stock = Stock::from_toml(&contents.stock_toml).unwrap();
+            let (wanted, _) = wanted_items(&contents, &stock, &game, which, NOW);
+            wanted.into_iter().map(|w| w.id).collect::<Vec<_>>()
+        };
+        // Neither has been priced yet.
+        assert_eq!(wanted(&folder, Which::New), [49263, 49234]);
 
-        let dir = std::env::temp_dir().join(format!("shop-tools-test-{}", std::process::id()));
-        fs::create_dir_all(&dir).unwrap();
-        let path = dir.join("prices.json");
-        fs::write(&path, "old").unwrap();
-        write_json(&path, &rule, &priced, 1_795_429_609_978).unwrap();
-        assert_eq!(fs::read_to_string(&path).unwrap(), expected);
-        assert!(!dir.join("prices.json.new").exists());
-        fs::remove_dir_all(&dir).unwrap();
+        // The Rapier was priced an hour ago: it waits for the full run.
+        let text = folder.read().unwrap().text_of(path).unwrap().to_string();
+        let priced = |updated: u64| {
+            files::with_prices(
+                path,
+                &text,
+                Prices {
+                    standard: Some(91_482),
+                    own_mats: Some(15_565),
+                    min_price: Some(91_482),
+                },
+                Some(&files::Market {
+                    world: "Sagittarius".to_string(),
+                    updated: iso_time(updated),
+                }),
+            )
+            .unwrap()
+        };
+        fs::write(folder.root.join(path), priced(NOW - HOUR)).unwrap();
+        assert_eq!(wanted(&folder, Which::New), [49234]);
+        assert_eq!(wanted(&folder, Which::All), [49263, 49234]);
+
+        // Priced over a week ago, as an item put back on sale may be: it
+        // counts as new again.
+        fs::write(folder.root.join(path), priced(NOW - 8 * 24 * HOUR)).unwrap();
+        assert_eq!(wanted(&folder, Which::New), [49263, 49234]);
+        let file = ItemFile::from_toml(&priced(NOW - 8 * 24 * HOUR)).unwrap();
+        assert_eq!(old_market(&file, NOW).as_deref(), Some("8 days ago"));
+        let file = ItemFile::from_toml(&priced(NOW - HOUR)).unwrap();
+        assert_eq!(old_market(&file, NOW), None);
+        fs::remove_dir_all(&folder.root).unwrap();
     }
 
     #[test]
     fn says_what_is_missing() {
-        let no_prices: DocumentMut = "[location]\nworld = \"Sagittarius\"\n".parse().unwrap();
+        let folder = sample("rule");
+        let mut config = folder.read().unwrap().config;
+        let rule = Rule::from_config(&config).unwrap();
+        assert_eq!(rule.world, "Cerberus");
+        assert_eq!(
+            (rule.undercut, rule.margin),
+            (Percent(5_000), Percent(200_000))
+        );
+        config.prices = None;
         assert!(
-            Rule::from_doc(&no_prices)
+            Rule::from_config(&config)
                 .err()
                 .unwrap()
                 .contains("no [prices] section")
         );
-        let no_world: DocumentMut = "[prices]\nundercut = 0.5\n".parse().unwrap();
-        assert!(
-            Rule::from_doc(&no_world)
-                .err()
-                .unwrap()
-                .contains("[location]")
-        );
+        fs::remove_dir_all(&folder.root).unwrap();
     }
 
     #[test]
@@ -1469,8 +1565,5 @@ id = 49248
         assert_eq!(ago(HOUR), "1 hour ago");
         assert_eq!(ago(47 * HOUR), "47 hours ago");
         assert_eq!(ago(48 * HOUR), "2 days ago");
-        assert_eq!(grouped(89_437, ','), "89,437");
-        assert_eq!(grouped(995, '_'), "995");
-        assert_eq!(grouped(4_500, '_'), "4_500");
     }
 }

@@ -16,11 +16,15 @@ leptos = { version = "0.8", features = ["csr"] }
 # them without reloading the site.
 leptos_router = "0.8"
 serde = { version = "1", features = ["derive"] }
-# The JSON the site sends and reads: orders and messages to the orders
-# service and its answers, /details.json and the Tales pages' cards and tales.
+# The JSON the site sends and reads: the shop from the orders service
+# (/api/shop), orders and messages to it and its answers, and the Tales
+# pages' cards and tales.
 serde_json = "1"
-# The code the site shares with build.rs and the services (core/).
-shop-core = { path = "core" }
+# The code the site shares with the services (core/): what the page is sent,
+# and the rules for an order. Without its `toml` feature, which reads the
+# shop folder's files: only the services and shop-tools do that, so the
+# browser carries no TOML parser.
+shop-core = { path = "core", default-features = false }
 wasm-bindgen = "0.2"
 wasm-bindgen-futures = "0.4"
 js-sys = "0.3"
@@ -52,12 +56,6 @@ web-sys = { version = "0.3", features = [
   "Storage",
   "Window",
 ] }
-
-# build.rs checks shop.toml with the same code the site uses, and writes the
-# values it finds in .env as JSON (see src/details.rs).
-[build-dependencies]
-serde_json = "1"
-shop-core = { path = "core" }
 
 [workspace]
 members = ["core", "tools", "orders", "tales"]

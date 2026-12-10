@@ -1,0 +1,8 @@
+# Written by shop-tools: never edited by hand. The orders service reloads it
+# within a minute of a change.
+# [item] comes from the game's data (shop-tools fill).
+[item]
+id = 900008
+name = "Sample Lantern"
+lodestone = "00000000010"
+icon = 52612

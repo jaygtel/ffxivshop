@@ -1,25 +1,44 @@
 //! The code the site and its services share, in one crate, so every program
 //! that uses it reads, prices and checks things exactly the same way:
 //!
-//! - `model` reads and checks shop.toml;
+//! - `ids` has an item's ID, a category's key and where an item's file goes;
+//! - `config` reads and checks shop.toml;
+//! - `stock` reads and checks stock.toml, the list of what's on sale;
+//! - `item` reads and checks an item's own file;
+//! - `catalogue` puts those together into the items on sale;
+//! - `api` is the shop as the page is sent it;
 //! - `basket` works out what an order costs and checks the buyer's details;
 //! - `message` checks a message from the contact page;
-//! - `prices` writes and reads the market prices file;
 //! - `tales` has the Tales pages' addresses, and the cards and tales the
 //!   tales service sends them;
-//! - `vars` fills in shop.toml's `${SHOP_…}` values.
+//! - `vars` fills in shop.toml's `${SHOP_…}` values and looks settings up.
 //!
-//! The site uses it in the browser, compiled to WebAssembly, and in build.rs,
-//! which checks shop.toml before the site is built. The orders service uses it
-//! to price and check the orders and messages it emails, and the tales service
-//! to read shop.toml and send the Tales pages their cards and tales. shop-tools,
-//! which the prices service runs, uses it to write the prices file. Nothing
-//! in it reads a file, the environment or the clock: each program passes in
-//! what a function needs, so the same code works in all of them.
+//! The orders service uses it to read the shop folder, to answer the page
+//! with the shop, and to price and check the orders and messages it emails.
+//! shop-tools, which the prices service runs, uses it to read the same
+//! folder before it writes item files into it. The tales service uses it to
+//! read shop.toml and to send the Tales pages their cards and tales. The site
+//! uses it in the browser, compiled to WebAssembly, to read what the orders
+//! service sends and to price an order as the receipt will.
+//!
+//! Reading the files in the shop folder is behind the `toml` feature, which
+//! is on by default. The site turns it off, so the page carries no TOML
+//! parser: it gets `api`, `basket`, `ids`, `message`, `tales` and `vars`.
+//!
+//! Nothing in it reads a file, the environment or the clock: each program
+//! passes in what a function needs, so the same code works in all of them.
 
+pub mod api;
 pub mod basket;
+#[cfg(feature = "toml")]
+pub mod catalogue;
+#[cfg(feature = "toml")]
+pub mod config;
+pub mod ids;
+#[cfg(feature = "toml")]
+pub mod item;
 pub mod message;
-pub mod model;
-pub mod prices;
+#[cfg(feature = "toml")]
+pub mod stock;
 pub mod tales;
 pub mod vars;

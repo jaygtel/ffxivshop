@@ -3,7 +3,7 @@ name = "shop-orders"
 version.workspace = true
 edition = "2024"
 rust-version = "1.88"
-description = "Emails the shop the orders sent from its order panel and the messages sent from its contact page, through Postmark."
+description = "The shop's backend: answers the page with the catalogue, and emails the shop the orders sent from its order panel and the messages sent from its contact page, through Postmark."
 # The code only. The emails it sends link to Aether & Allure artwork
 # (assets/img/email), which is all rights reserved: see docs/NOTICE.md.
 license = "BSD-3-Clause"
@@ -17,7 +17,9 @@ lettre = { version = "0.11", default-features = false, features = ["builder", "s
 serde = { version = "1", features = ["derive"] }
 serde_json = "1"
 # The code the service shares with the site (core/), so it prices and checks
-# an order, and checks a message, exactly as the page does.
+# an order, and checks a message, exactly as the page does. Its `toml`
+# feature (on by default) reads and checks the shop folder's files, as
+# shop-tools does.
 shop-core = { path = "../core" }
 tokio = { version = "1", features = ["macros", "net", "rt", "signal", "time"] }
 
