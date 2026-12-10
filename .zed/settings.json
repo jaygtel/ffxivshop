@@ -18,7 +18,8 @@
     // rustfmt via rust-analyzer. For Leptos view! macros, run the
     // "leptosfmt" task.
     "Rust": { "format_on_save": "on" },
-    // Keep shop.toml's hand-aligned comments as they are.
+    // Keep the hand-aligned comments in the shop's TOML files as they are:
+    // shop.toml and stock.toml in shop-data/, and the sample shop's.
     "TOML": { "format_on_save": "off" }
   }
 }

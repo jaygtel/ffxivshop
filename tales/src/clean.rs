@@ -75,6 +75,12 @@ pub fn is_picture_path(path: &str) -> bool {
             .all(|part| !part.is_empty() && part != "." && part != "..")
 }
 
+/// Where the tales' pictures are on the site. The service reads them from
+/// Ghost and answers for everything under it, so the site's nginx and
+/// `trunk serve` both pass /tales/ on to it (deploy/nginx.conf and
+/// Trunk.toml).
+pub const PICTURES: &str = "/tales/images/";
+
 /// Where the site shows a picture: Ghost's own pictures under
 /// /tales/images/, and pictures elsewhere on the web where they are, as
 /// long as they're on https. None for anything else, which is left out.
@@ -83,7 +89,7 @@ pub fn picture(src: &str, origin: &str) -> Option<String> {
     if let Some(rest) = on_cms(src, origin) {
         let path = rest.split(['?', '#']).next().unwrap_or_default();
         let path = path.strip_prefix("/content/images/")?;
-        return is_picture_path(path).then(|| format!("{}{path}", tales::PICTURES));
+        return is_picture_path(path).then(|| format!("{PICTURES}{path}"));
     }
     src.starts_with("https://").then(|| src.to_string())
 }
@@ -96,7 +102,7 @@ const WIDTHS: [u32; 4] = [600, 1000, 1600, 2400];
 /// one of Ghost's own pictures that it can make smaller (a JPEG, PNG or
 /// WebP). Ghost never makes a picture wider than it is.
 pub fn widths(src: &str) -> Option<String> {
-    let path = src.strip_prefix(tales::PICTURES)?;
+    let path = src.strip_prefix(PICTURES)?;
     if path.starts_with("size/") {
         return None;
     }
@@ -107,7 +113,7 @@ pub fn widths(src: &str) -> Option<String> {
     Some(
         WIDTHS
             .iter()
-            .map(|width| format!("{}size/w{width}/{path} {width}w", tales::PICTURES))
+            .map(|width| format!("{PICTURES}size/w{width}/{path} {width}w"))
             .collect::<Vec<_>>()
             .join(", "),
     )

@@ -72,6 +72,36 @@
   font-variant-numeric: tabular-nums lining-nums;
 }
 
+// An item that stacks can be ordered by the hundred, so its line has a box
+// to type the number into, between − and +. It looks like the number the
+// other lines show: no frame of its own, and none of the browser's small
+// arrows, as − and + are right beside it. Its width fits "9999", the most an
+// order holds.
+.stepper .stepper-number {
+  width: 6ch;
+  height: 28px;
+  padding: 0 2px;
+  border: 0;
+  border-radius: 0;
+  background: none;
+  color: var(--ink);
+  font: inherit;
+  font-variant-numeric: tabular-nums lining-nums;
+  text-align: center;
+  appearance: textfield;
+}
+
+.stepper .stepper-number::-webkit-outer-spin-button,
+.stepper .stepper-number::-webkit-inner-spin-button {
+  margin: 0;
+  appearance: none;
+}
+
+// The focus ring sits inside the stepper's frame, not across it.
+.stepper .stepper-number:focus-visible {
+  outline-offset: -2px;
+}
+
 .ol-price {
   grid-area: price;
   display: inline-flex;

@@ -3,8 +3,8 @@
 //! and the name, and Order Now leads to the shop, so nothing distracts from
 //! the hero's opening.
 
+use crate::api::Shop;
 use crate::components::{Footer, Hero};
-use crate::model::Shop;
 use leptos::prelude::*;
 
 #[component]

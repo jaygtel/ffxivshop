@@ -1,8 +1,9 @@
-# Runs the site on your server, behind your Traefik, the prices service that
-# keeps its market prices up to date, the orders service that emails the
-# orders sent with the order panel's Send by email, and the messages sent with
-# the contact page's form, and the tales service that reads Tales From Eorzea
-# from Ghost for the Tales pages.
+# Runs the site on your server, behind your Traefik, the orders service that
+# answers the page with the shop and emails the orders sent with the order
+# panel's Send by email, and the messages sent with the contact page's form,
+# the prices service that builds the shop's item files and keeps their
+# market prices up to date, and the tales service that reads Tales From
+# Eorzea from Ghost for the Tales pages.
 #
 # The images come from Docker Hub, where the Release workflow puts them
 # (.github/workflows/release.yml). Each release has a copy of this file with
@@ -14,14 +15,38 @@
 #   curl -fsSLO https://github.com/jaygtel/ffxivshop/releases/download/v1.2.0/compose.yaml
 #   docker compose up -d
 #
-# The images hold nothing secret. Your settings, the Discord name and email
-# included, stay in .env, and reach the containers when they start.
+# The images hold nothing secret, and nothing about the shop. Your settings,
+# the Discord name and email included, stay in .env, and reach the containers
+# when they start.
+#
+# The shop itself is the shop folder, shop-data/, kept beside this file and
+# .env: shop.toml (the shop's settings), stock.toml (what's on sale) and the
+# item files under stock/. The orders, prices and tales services each have it
+# mounted at /shop-data. Only the prices service can write to it; it writes
+# the item files, and nothing else. You copy stock.toml into it from your
+# computer, and the shop changes within a couple of minutes, with no restart
+# and no release. shop.toml is read when the services start, so after
+# editing it, run: docker compose restart orders tales prices
+#
+# The three services run as different users (10001 for prices, 10002 for
+# orders, 10003 for tales), and your own account copies stock.toml in. So
+# the folder has to let user 10001 write in it, your account write
+# stock.toml and shop.toml, and everyone read it. One way, run once in this
+# folder after copying shop-data/ up:
+#
+#   sudo chgrp -R 10001 shop-data
+#   sudo chmod -R g+rwX,o+rX shop-data
+#   sudo find shop-data -type d -exec chmod g+s {} +
+#
+# The folder is the live shop and has no history of its own, so it belongs
+# in the server's backups.
 #
 # No ports are published on the server. The site joins the existing
 # traefik_proxy network, where Traefik reaches it by name through Docker's
 # DNS: http://aether-allure-site:8080. It also joins this project's own
-# network, where it passes orders and messages on to the orders service, and
-# the Tales pages to the tales service, which nothing else can reach.
+# network, where it passes the page's request for the shop, orders and
+# messages on to the orders service, and the Tales pages to the tales
+# service, which nothing else can reach.
 
 name: aether-allure
 
@@ -31,28 +56,12 @@ services:
     # The name Traefik uses to reach it (see deploy/traefik/aether-allure.yml).
     container_name: aether-allure-site
     restart: unless-stopped
-    # The shop details kept out of the code (see .env.example). The site
-    # writes them into /details.json when it starts, for the page to show
-    # (deploy/details.sh). Every visitor sees them, so they aren't secrets.
-    # A new ${SHOP_…} value in shop.toml needs a line here too.
-    environment:
-      SHOP_DISCORD: ${SHOP_DISCORD:-}
-      SHOP_EMAIL: ${SHOP_EMAIL:-}
-      # The footer's links to your Discord, X and Lodestone profiles.
-      SHOP_DISCORD_PROFILE: ${SHOP_DISCORD_PROFILE:-}
-      SHOP_X_PROFILE: ${SHOP_X_PROFILE:-}
-      SHOP_LODESTONE_PROFILE: ${SHOP_LODESTONE_PROFILE:-}
-      # Whether the shop takes orders (open, busy or closed), and the note
-      # beside it. Change them in .env, then run docker compose up -d.
-      SHOP_STATUS: ${SHOP_STATUS:-}
-      SHOP_STATUS_NOTE: ${SHOP_STATUS_NOTE:-}
+    # It needs no settings and no files of the shop's: the page asks the
+    # orders service for the shop each time it opens.
     networks:
       - traefik_proxy
       # Where nginx finds the orders and tales services (deploy/nginx.conf).
       - default
-    # prices.json from the prices service, which nginx serves (read-only).
-    volumes:
-      - prices:/srv/prices:ro
     # nginx runs as an unprivileged user on a read-only filesystem.
     read_only: true
     tmpfs:
@@ -73,22 +82,27 @@ services:
         max-size: "10m"
         max-file: "3"
 
-  # Works out the market prices when it starts (so after every update), then
-  # every 7 days, and writes them to prices.json for the site. Change 7 to 1
-  # for daily prices. If a run fails, it tries again an hour later, and the
-  # site keeps the last prices. See what it did: docker compose logs prices
+  # shop-tools, keeping the shop folder's item files. When it starts (so
+  # after every update), then every 7 days, it brings every item's file up to
+  # date with the game's data and works out its prices from the market board.
+  # In between, it looks at stock.toml every minute, and builds and prices
+  # the file of any new item straight away. Change 7 to 1 for daily prices.
+  # If a run fails, it tries again an hour later, and the shop keeps the
+  # prices it has. See what it did: docker compose logs prices
   prices:
     image: jgtel/aether-allure-prices:${RELEASE:?download compose.yaml from a release}
     container_name: aether-allure-prices
-    command: ["prices", "--refresh", "--json", "/data/prices.json", "--every-days", "7", "/app/shop.toml"]
+    command: ["prices", "--refresh", "--every-days", "7", "/shop-data"]
     restart: unless-stopped
     # Passes on the stop signal, so it stops straight away rather than after
     # Docker's 10 seconds.
     init: true
     # Only reaches out (to Universalis and GitHub), so it stays off
     # traefik_proxy, on this project's own network.
+    # The shop folder, which only this service can write to: it writes the
+    # item files under stock/, and takes a lock file there while it does.
     volumes:
-      - prices:/data
+      - ./shop-data:/shop-data
     read_only: true
     tmpfs:
       - /tmp
@@ -102,13 +116,17 @@ services:
         max-size: "10m"
         max-file: "3"
 
-  # Emails each order sent with the order panel's Send by email through
-  # Postmark to you, with replies going to the buyer, and tells the page its
-  # order number. It also emails each message sent with the contact page's
-  # form to you, with replies going to whoever sent it. The site's nginx passes the
-  # orders and messages on to it. Its settings come from .env (see
-  # .env.example); until they're set, the order panel and the contact page
-  # say sending isn't ready. See what it did: docker compose logs orders
+  # The shop's backend. It reads the shop folder, answers the page with the
+  # shop (GET /api/shop), and reads the folder again within a minute of a
+  # change to stock.toml or an item file. It emails each order sent with the
+  # order panel's Send by email through Postmark to you, priced from that
+  # same shop, with replies going to the buyer, and tells the page its order
+  # number. It also emails each message sent with the contact page's form to
+  # you, with replies going to whoever sent it. The site's nginx passes all
+  # three on to it. Its settings come from .env (see .env.example); until
+  # the email ones are set, the order panel and the contact page say sending
+  # isn't ready. While it's down, the page says the shop cannot be loaded.
+  # See what it did: docker compose logs orders
   orders:
     image: jgtel/aether-allure-orders:${RELEASE:?download compose.yaml from a release}
     container_name: aether-allure-orders
@@ -127,13 +145,26 @@ services:
       CONTACT_EMAIL_TO: ${CONTACT_EMAIL_TO:-}
       MESSAGES_PER_HOUR: ${MESSAGES_PER_HOUR:-3}
       MESSAGES_PER_DAY: ${MESSAGES_PER_DAY:-20}
-      # While the shop is closed, it turns orders away. Messages from the
-      # contact page still go through.
+      # The shop details kept out of shop.toml (see .env.example). The
+      # service fills in shop.toml's ${SHOP_…} values with them when it
+      # starts, and sends them to the page with the rest of the shop. Every
+      # visitor sees them, so they aren't secrets. A new ${SHOP_…} value in
+      # shop.toml needs a line here too.
+      SHOP_DISCORD: ${SHOP_DISCORD:-}
+      SHOP_EMAIL: ${SHOP_EMAIL:-}
+      # The footer's links to your Discord, X and Lodestone profiles.
+      SHOP_DISCORD_PROFILE: ${SHOP_DISCORD_PROFILE:-}
+      SHOP_X_PROFILE: ${SHOP_X_PROFILE:-}
+      SHOP_LODESTONE_PROFILE: ${SHOP_LODESTONE_PROFILE:-}
+      # Whether the shop takes orders (open, busy or closed), and the note
+      # beside it. While the shop is closed, the service turns orders away;
+      # messages from the contact page still go through. Change them in
+      # .env, then run docker compose up -d.
       SHOP_STATUS: ${SHOP_STATUS:-}
-    # This week's market prices (read-only), so the receipt has the prices
-    # the order panel showed.
+      SHOP_STATUS_NOTE: ${SHOP_STATUS_NOTE:-}
+    # The shop folder (read-only).
     volumes:
-      - prices:/srv/prices:ro
+      - ./shop-data:/shop-data:ro
     # Stays off traefik_proxy: only the site can reach it, on this project's
     # own network, and it only reaches out to Postmark.
     read_only: true
@@ -143,6 +174,13 @@ services:
       - ALL
     security_opt:
       - no-new-privileges:true
+    # Shows in docker compose ps when it has stopped answering.
+    healthcheck:
+      test: ["CMD", "shop-orders", "--check", "--listen", "0.0.0.0:8080"]
+      interval: 30s
+      timeout: 5s
+      retries: 3
+      start_period: 10s
     logging:
       driver: json-file
       options:
@@ -172,6 +210,10 @@ services:
       # Where it reaches Ghost, by its container's name. Traefik has no route
       # to it, so nothing reaches it from outside.
       - traefik_proxy
+    # The shop folder (read-only). It reads the shop's name and the site's
+    # address from shop.toml there, and nothing else.
+    volumes:
+      - ./shop-data:/shop-data:ro
     read_only: true
     tmpfs:
       - /tmp
@@ -199,7 +241,3 @@ networks:
   # This project's own network (aether-allure_default), which Compose makes:
   # the site, the prices service, the orders service and the tales service.
   default: {}
-
-volumes:
-  # prices.json: the prices service writes it, the site reads it.
-  prices:

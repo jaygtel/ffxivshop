@@ -20,9 +20,10 @@
 //! compose.yaml and deploy/nginx.conf). Run `shop-tales --help` for its
 //! options and settings.
 
-// The shop's own code, shared with the site (core/), so the service reads
-// shop.toml as the site does, and gives the site exactly what it reads.
-use shop_core::{model, tales, vars};
+// The shop's own code, shared with the site and the orders service (core/),
+// so the service opens shop.toml as the orders service does, and gives the
+// site exactly what it reads.
+use shop_core::{api, config, tales, vars};
 
 mod clean;
 mod ghost;
@@ -34,13 +35,13 @@ use axum::extract::{Path, Query, State};
 use axum::http::{HeaderValue, StatusCode, header};
 use axum::response::{IntoResponse, Response};
 use axum::routing::get;
+use config::Config;
 use ghost::{Ghost, Told};
-use model::Shop;
 use serde::Deserialize;
 use settings::{Lookup, Settings};
 use std::collections::HashMap;
 use std::net::{IpAddr, Ipv4Addr, Ipv6Addr, SocketAddr};
-use std::path::PathBuf;
+use std::path::{Path as FilePath, PathBuf};
 use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
 use tales::{Card, Cards, Neighbour};
@@ -266,7 +267,7 @@ impl Found {
 /// How many pages of cards there are for this many tales: always at least
 /// one, which may be empty.
 fn pages_for(tales: usize) -> u32 {
-    let pages = tales.div_ceil(tales::PER_PAGE as usize).max(1);
+    let pages = tales.div_ceil(ghost::PER_PAGE as usize).max(1);
     u32::try_from(pages).unwrap_or(u32::MAX)
 }
 
@@ -290,7 +291,7 @@ async fn main() {
             .unwrap_or(false);
         std::process::exit(if answering { 0 } else { 1 });
     }
-    let shop = match load_shop(&settings.shop_toml) {
+    let shop = match load_shop(&settings.shop_folder) {
         Ok(shop) => shop,
         Err(problem) => {
             eprintln!("shop-tales: {problem}");
@@ -313,15 +314,10 @@ async fn main() {
         }
     };
     let site = page::Site {
-        address: shop
-            .site
-            .address
-            .as_deref()
-            .map(|address| address.trim_end_matches('/').to_string())
-            .filter(|address| !address.is_empty()),
+        site: shop.public_site(),
         name: shop.shop.name.clone(),
     };
-    if site.address.is_none() {
+    if site.site.address.is_none() {
         println!(
             "shop.toml has no [site] address, so the Tales pages' link previews have no pictures or addresses."
         );
@@ -367,16 +363,15 @@ impl Service {
     }
 }
 
-/// Reads shop.toml, filling in its ${SHOP_…} values as the site does. The
-/// service only needs the shop's name and address, so values that aren't
-/// set just use their examples.
-fn load_shop(path: &PathBuf) -> Result<Shop, String> {
-    let text =
-        std::fs::read_to_string(path).map_err(|e| format!("can't read {}: {e}", path.display()))?;
+/// Reads shop.toml from the shop folder, the one way every program opens it
+/// (shop-core's `Config::open`). The service only needs the shop's name and
+/// the site's address from it, and reads nothing else in the folder.
+fn load_shop(folder: &FilePath) -> Result<Config, String> {
+    let path = folder.join("shop.toml");
+    let text = std::fs::read_to_string(&path)
+        .map_err(|e| format!("can't read {}: {e}", path.display()))?;
     let lookup = Lookup::new();
-    let filled = vars::fill(&text, vars::Unset::Example, |name| lookup.get(name))
-        .map_err(|problem| format!("{} needs fixing:\n{problem}", path.display()))?;
-    Shop::from_toml(&filled.text)
+    Config::open(&text, |name| lookup.get(name))
         .map_err(|problem| format!("{} needs fixing:\n{problem}", path.display()))
 }
 
@@ -386,7 +381,11 @@ fn read_template(path: &PathBuf) -> Result<String, String> {
     let template =
         std::fs::read_to_string(path).map_err(|e| format!("can't read {}: {e}", path.display()))?;
     let site = page::Site {
-        address: None,
+        site: api::Site {
+            address: None,
+            copyright: String::new(),
+            since: 0,
+        },
         name: String::new(),
     };
     if !page::list(&template, &site).contains(&format!("<title>{}", tales::NAME)) {
@@ -449,7 +448,7 @@ fn router(service: Arc<Service>) -> Router {
         .route(&format!("{}/", tales::ADDRESS), get(to_list))
         .route(&format!("{}/{{slug}}", tales::ADDRESS), get(tale_page))
         .route(&format!("{}/{{slug}}/", tales::ADDRESS), get(to_tale))
-        .route(&format!("{}{{*path}}", tales::PICTURES), get(picture))
+        .route(&format!("{}{{*path}}", clean::PICTURES), get(picture))
         .route("/health", get(|| async { "ok\n" }))
         .with_state(service)
 }
@@ -803,7 +802,11 @@ mod tests {
 
     fn site() -> page::Site {
         page::Site {
-            address: Some("https://aetherandallure.com".into()),
+            site: api::Site {
+                address: Some("https://aetherandallure.com".into()),
+                copyright: "Jason Telford".into(),
+                since: 2026,
+            },
             name: "Aether & Allure".into(),
         }
     }
@@ -1105,15 +1108,33 @@ mod tests {
 
     #[test]
     fn the_shop_gives_its_name_and_address() {
-        let shop = load_shop(&PathBuf::from(concat!(
+        // The sample shop in the repository (core/tests/sample-shop).
+        let folder = PathBuf::from(concat!(
             env!("CARGO_MANIFEST_DIR"),
-            "/../shop.toml"
-        )))
-        .unwrap();
-        assert_eq!(shop.shop.name, "Aether & Allure");
+            "/../core/tests/sample-shop"
+        ));
+        let shop = load_shop(&folder).unwrap();
+        assert_eq!(shop.shop.name, "The Sample Shop");
+        let site = page::Site {
+            site: shop.public_site(),
+            name: shop.shop.name.clone(),
+        };
         assert_eq!(
-            shop.site.address.as_deref(),
-            Some("https://aetherandallure.com")
+            site.site.url(tales::ADDRESS).as_deref(),
+            Some("https://shop.example/tales")
         );
+        // Without the folder there's nothing to go on.
+        let problem = load_shop(&folder.join("stock")).unwrap_err();
+        assert!(problem.contains("can't read"), "{problem}");
+    }
+
+    #[test]
+    fn the_pictures_are_under_the_tales_pages() {
+        // nginx and `trunk serve` pass everything under /tales/ to this
+        // service, so the pictures have to stay there, and a picture's
+        // address is never taken for a tale's.
+        assert_eq!(clean::PICTURES, "/tales/images/");
+        assert!(clean::PICTURES.starts_with(&format!("{}/", tales::ADDRESS)));
+        assert_eq!(tales::slug_at("/tales/images/2026/12/a.jpg"), None);
     }
 }

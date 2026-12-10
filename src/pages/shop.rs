@@ -11,9 +11,10 @@
 //! page shows itself.)
 
 use super::SHOP;
+use crate::api::Shop;
 use crate::browser;
 use crate::components::{BackToTop, ContactCard, Crafters, FindMe, Footer, OrderSlip, Wares};
-use crate::model::{EDB_TOOLTIP_SCRIPT, Shop};
+use crate::display::{self, EDB_TOOLTIP_SCRIPT};
 use crate::order::Order;
 use leptos::prelude::*;
 use leptos_router::hooks::use_location;
@@ -57,7 +58,7 @@ pub fn ShopPage(shop: &'static Shop, order: Order) -> impl IntoView {
                                     <p class="closed-notice" role="note">
                                         <strong>"Closed for orders."</strong>
                                         " "
-                                        {shop.closed_note().to_string()}
+                                        {display::closed_note(shop).to_string()}
                                     </p>
                                 }
                             })}
@@ -82,9 +83,9 @@ pub fn ShopPage(shop: &'static Shop, order: Order) -> impl IntoView {
 }
 
 /// What the sample-shop notice says after "Sample shop.", given the
-/// ${SHOP_…} values showing their examples (see src/details.rs). The contact
-/// details are only called examples while they are: once .env sets them,
-/// they're real.
+/// ${SHOP_…} values showing their examples (the orders service sends their
+/// names with the shop). The contact details are only called examples while
+/// they are: once .env sets them, they're real.
 fn sample_notice(unset: &[String]) -> String {
     let example = |name: &str| unset.iter().any(|unset| unset == name);
     let contact = match (example("SHOP_DISCORD"), example("SHOP_EMAIL")) {
@@ -95,9 +96,9 @@ fn sample_notice(unset: &[String]) -> String {
     };
     match contact {
         Some(contact) => format!(
-            " The listings, prices and {contact} here are examples. Edit shop.toml and .env to make them yours, then set demo = false."
+            " The listings, prices and {contact} here are examples. Edit the files in the shop folder, and .env, to make them yours, then set demo = false in shop.toml."
         ),
-        None => " The listings and prices here are examples. Edit shop.toml to make them yours, then set demo = false."
+        None => " The listings and prices here are examples. Edit the files in the shop folder to make them yours, then set demo = false in shop.toml."
             .to_string(),
     }
 }
@@ -115,11 +116,11 @@ mod tests {
         // .env set both contacts, so only the listings and prices are examples.
         assert_eq!(
             sample_notice(&[]),
-            " The listings and prices here are examples. Edit shop.toml to make them yours, then set demo = false."
+            " The listings and prices here are examples. Edit the files in the shop folder to make them yours, then set demo = false in shop.toml."
         );
         assert_eq!(
             sample_notice(&names(&["SHOP_DISCORD", "SHOP_EMAIL"])),
-            " The listings, prices and contact details here are examples. Edit shop.toml and .env to make them yours, then set demo = false."
+            " The listings, prices and contact details here are examples. Edit the files in the shop folder, and .env, to make them yours, then set demo = false in shop.toml."
         );
         assert!(
             sample_notice(&names(&["SHOP_DISCORD"])).contains(" prices and Discord name here ")

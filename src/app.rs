@@ -1,41 +1,69 @@
+use crate::api::Shop;
 use crate::browser;
 use crate::components::{AetherSky, MenuOpen, SiteNav};
-use crate::details::{self, Details};
-use crate::model::Shop;
 use crate::order::Order;
 use crate::pages::{
     self, ContactPage, HomePage, MessageDraft, ShopPage, TalePage, TalesKept, TalesPage,
 };
-use crate::prices::{self, Prices};
 use crate::tales;
 use leptos::prelude::*;
 use leptos_router::components::{Redirect, Route, Router, Routes};
 use leptos_router::hooks::use_location;
 use leptos_router::{NavigateOptions, path};
 
-/// `prices`: the market prices from prices.json, if the site could load them.
-/// `details`: the shop details from details.json, the same way: shop.toml is
-/// built into the site, and they fill in its ${SHOP_…} values (see
-/// src/details.rs). build.rs has already checked it.
+/// What the page says when the orders service can't send it the shop.
+const CANNOT_LOAD: &str = "The shop cannot be loaded right now. Please try again in a few minutes.";
+
+/// `shop`: the shop as the orders service sent it when the site opened, if
+/// it could be loaded (see src/main.rs). The orders service has checked it
+/// already. Without it there's nothing to show but a note saying so, as
+/// nothing about the shop is built into the site.
 #[component]
-pub fn App(prices: Option<Prices>, details: Option<Details>) -> impl IntoView {
-    match details::open_shop(details.as_ref()) {
-        Ok(mut shop) => {
-            if !shop.shop.demo && !shop.unset.is_empty() {
-                leptos::logging::warn!(
-                    "The live site leaves out what the server's .env doesn't set: {}",
-                    shop.unset.join(", ")
-                );
-            }
-            if let Some(prices) = &prices {
-                prices::apply(&mut shop, prices);
-            }
-            // The shop's details never change while the site is open, so they
-            // live for the whole visit and every page can borrow them.
-            let shop: &'static Shop = Box::leak(Box::new(shop));
-            view! { <Site shop /> }.into_any()
-        }
-        Err(problems) => view! { <SetupProblem problems /> }.into_any(),
+pub fn App(shop: Option<Shop>) -> impl IntoView {
+    let Some(shop) = shop else {
+        return view! { <CannotLoad /> }.into_any();
+    };
+    if !shop.shop.demo && !shop.unset.is_empty() {
+        leptos::logging::warn!(
+            "The live site leaves out what the server's .env doesn't set: {}",
+            shop.unset.join(", ")
+        );
+    }
+    // The shop's details never change while the site is open, so they live
+    // for the whole visit and every page can borrow them. (When the shop has
+    // changed under an order, the page loads again: see the order slip.)
+    let shop: &'static Shop = Box::leak(Box::new(shop));
+    view! { <Site shop /> }.into_any()
+}
+
+/// The whole site while the shop can't be loaded: the orders service is
+/// down, or the visitor is offline. Try again loads the page afresh, which
+/// asks for the shop again.
+#[component]
+fn CannotLoad() -> impl IntoView {
+    view! {
+        <AetherSky />
+        <main class="page">
+            <section class="window" aria-labelledby="cannot-load-title">
+                <header class="window-title">
+                    <h1 id="cannot-load-title">"The shop cannot be loaded"</h1>
+                </header>
+                <div class="window-body">
+                    <p class="lede" role="status">
+                        {CANNOT_LOAD}
+                    </p>
+                    <p>
+                        <button
+                            type="button"
+                            class="btn btn-primary"
+                            on:click=|_| browser::reload()
+                        >
+                            "Try again"
+                        </button>
+                    </p>
+                </div>
+            </section>
+        </main>
     }
 }
 
@@ -132,12 +160,7 @@ fn PageChanges(shop: &'static Shop) -> impl IntoView {
         if tales::slug_at(&path).is_none() {
             browser::set_title(&pages::title(&path, &shop.shop.name));
             // Search engines learn each page's own address from this.
-            let canonical = shop
-                .site
-                .address
-                .as_deref()
-                .filter(|_| pages::name(&path).is_some())
-                .map(|address| format!("{}{path}", address.trim_end_matches('/')));
+            let canonical = pages::name(&path).and_then(|_| shop.site.url(&path));
             browser::set_canonical(canonical.as_deref());
         }
         if before.is_some_and(|before| before != path) {
@@ -176,19 +199,12 @@ fn NotFound() -> impl IntoView {
     }
 }
 
-/// Only seen if shop.toml is broken in a way build.rs couldn't catch.
-#[component]
-fn SetupProblem(problems: String) -> impl IntoView {
-    view! {
-        <main class="page">
-            <section class="window">
-                <header class="window-title">
-                    <h1>"shop.toml needs fixing"</h1>
-                </header>
-                <div class="window-body">
-                    <pre class="problems">{problems}</pre>
-                </div>
-            </section>
-        </main>
+#[cfg(test)]
+mod tests {
+    use super::CANNOT_LOAD;
+
+    #[test]
+    fn its_words_are_plain_english() {
+        assert!(!CANNOT_LOAD.contains("n't"), "{CANNOT_LOAD}");
     }
 }

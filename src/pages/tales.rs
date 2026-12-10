@@ -9,9 +9,9 @@
 //! step as the visitor moves around.
 
 use super::TALES;
+use crate::api::Shop;
 use crate::browser;
 use crate::components::{BackToTop, Footer};
-use crate::model::Shop;
 use crate::tales::{self, Author, Card, Cards, Neighbour, Picture, Tale};
 use leptos::prelude::*;
 use leptos::task::spawn_local;
@@ -434,13 +434,7 @@ pub fn TalePage(shop: &'static Shop) -> impl IntoView {
         match got {
             Got::Found(tale) => {
                 browser::set_title(&tales::tab_title(&tale.card.title));
-                let canonical = shop.site.address.as_deref().map(|address| {
-                    format!(
-                        "{}{}",
-                        address.trim_end_matches('/'),
-                        tales::address(&tale.card.slug)
-                    )
-                });
+                let canonical = shop.site.url(&tales::address(&tale.card.slug));
                 browser::set_canonical(canonical.as_deref());
             }
             Got::Missing => {

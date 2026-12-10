@@ -1,5 +1,6 @@
 //! Fills in `${SHOP_…}` values in shop.toml, so details such as the Discord
-//! name and email can live in `.env` rather than the code.
+//! name and email can live in `.env` rather than the file, and finds a
+//! setting's value in the environment or `.env`.
 //!
 //! In shop.toml, `${SHOP_EMAIL}` becomes the value of SHOP_EMAIL, and
 //! `${SHOP_EMAIL:-commissions@example.com}` becomes that value or, when it
@@ -9,9 +10,15 @@
 //! `.env` can end up there by mistake. Lines that start with `#` are comments
 //! and are left as they are.
 //!
-//! The page fills them in when it opens (src/details.rs), so they're never
-//! built into the site. build.rs uses it from shop-core to check shop.toml,
-//! and the orders and tales services to read it.
+//! The orders service fills them in when it opens shop.toml, and the page is
+//! sent the result. The tales service and shop-tools open shop.toml the same
+//! way (see `config::Config::open`). They share this so there is one rule for
+//! what reaches the page, and one rule for where a setting's value comes
+//! from (see [`setting`]).
+//!
+//! Nothing here reads the environment or a file. Each program passes in a
+//! lookup for `fill`, the text of its `.env` for `read_env_file`, and both
+//! for `setting`. Keep it that way, and free of browser-only code.
 
 /// What a value that isn't set becomes.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -156,6 +163,28 @@ pub fn read_env_file(text: &str) -> Vec<(String, String)> {
         .collect()
 }
 
+/// A setting's value: from the environment (`environment`), or else from the
+/// lines of a `.env` file (`dot_env`, as `read_env_file` gives them, where a
+/// later line wins over an earlier one). Spaces around a value are dropped,
+/// and an empty value counts as not set, so an empty variable in the
+/// environment never hides the one in `.env`. The orders and tales services
+/// both look their settings up with this, so the same `.env` means the same
+/// thing to each.
+pub fn setting(
+    name: &str,
+    environment: impl Fn(&str) -> Option<String>,
+    dot_env: &[(String, String)],
+) -> Option<String> {
+    let given = |value: String| Some(value.trim().to_string()).filter(|value| !value.is_empty());
+    environment(name).and_then(given).or_else(|| {
+        dot_env
+            .iter()
+            .rev()
+            .find(|(n, _)| n == name)
+            .and_then(|(_, value)| given(value.clone()))
+    })
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -253,9 +282,12 @@ mod tests {
         }
     }
 
+    // vars itself needs no TOML parser, but this test reads what it filled
+    // in, so it only runs with the feature that brings one.
+    #[cfg(feature = "toml")]
     #[test]
     fn the_sample_shop_fills_in_every_way() {
-        let shop = include_str!("../../shop.toml");
+        let shop = include_str!("../tests/sample-shop/shop.toml");
         let examples = fill(shop, Unset::Example, from(&[])).unwrap();
         assert!(examples.text.contains("discord = \"your.discord.name\""));
         assert!(
@@ -265,16 +297,17 @@ mod tests {
         );
         assert!(examples.text.contains("x = \"https://x.com/your-handle\""));
         assert_eq!(examples.unset.len(), 5);
-        crate::model::Shop::from_toml(&examples.text).expect("filled-in shop.toml should be valid");
+        crate::config::Config::from_toml(&examples.text)
+            .expect("filled-in shop.toml should be valid");
 
         let left_out = fill(shop, Unset::LeaveOut, from(&[])).unwrap();
         assert_eq!(left_out.unset, examples.unset);
         assert_eq!(left_out.text.lines().count(), shop.lines().count());
-        let without = crate::model::Shop::from_toml(&left_out.text)
+        let without = crate::config::Config::from_toml(&left_out.text)
             .expect("shop.toml without its contacts should be valid");
         assert_eq!(without.contact.discord, None);
         assert_eq!(without.contact.email, None);
-        assert!(without.social.profiles().is_empty());
+        assert_eq!(without.social.x, None);
 
         let real = fill(
             shop,
@@ -312,5 +345,43 @@ mod tests {
                 ("SHOP_A".to_string(), "later".to_string()),
             ]
         );
+    }
+
+    #[test]
+    fn a_setting_comes_from_the_environment_then_dot_env() {
+        let dot_env =
+            read_env_file("SHOP_STATUS=closed\nORDERS_PER_HOUR=3\nORDERS_PER_HOUR= 5 \nEMPTY=\n");
+        let none = |_: &str| None;
+        // Only .env has it. A later line wins.
+        assert_eq!(
+            setting("SHOP_STATUS", none, &dot_env).as_deref(),
+            Some("closed")
+        );
+        assert_eq!(
+            setting("ORDERS_PER_HOUR", none, &dot_env).as_deref(),
+            Some("5")
+        );
+        assert_eq!(setting("MISSING", none, &dot_env), None);
+        assert_eq!(setting("EMPTY", none, &dot_env), None);
+
+        // Set in the environment: that wins, with the spaces around it gone.
+        let set = from(&[("SHOP_STATUS", " busy ")]);
+        assert_eq!(
+            setting("SHOP_STATUS", set, &dot_env).as_deref(),
+            Some("busy")
+        );
+
+        // Set but empty in the environment: it counts as not set, so .env's
+        // value is used.
+        let empty = from(&[("SHOP_STATUS", ""), ("ORDERS_PER_HOUR", "   ")]);
+        assert_eq!(
+            setting("SHOP_STATUS", &empty, &dot_env).as_deref(),
+            Some("closed")
+        );
+        assert_eq!(
+            setting("ORDERS_PER_HOUR", &empty, &dot_env).as_deref(),
+            Some("5")
+        );
+        assert_eq!(setting("SHOP_STATUS", &empty, &[]), None);
     }
 }

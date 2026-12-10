@@ -9,7 +9,9 @@
   {
     "label": "trunk serve",
     // Builds the site and serves it at http://localhost:8080, rebuilding and
-    // reloading the page whenever you save. Stop it with ctrl-c.
+    // reloading the page whenever you save. The page shows the shop only
+    // while the "orders service: save emails to files" task runs too, as it
+    // asks that service for the shop. Stop it with ctrl-c.
     "command": "bash .devcontainer/tidy-build.sh && trunk serve",
     "use_new_terminal": false,
     "allow_concurrent_runs": false,
@@ -34,40 +36,44 @@
     "save": "all"
   },
   {
-    "label": "shop-tools: fill shop.toml",
-    // Looks up the Eorzea Database link, icon, item level and jobs for every
-    // item in shop.toml that has a name.
-    "command": "bash .devcontainer/tidy-build.sh && cargo run -q -p shop-tools -- fill",
+    "label": "cargo clippy (shop-core, wasm32)",
+    // Lints shop-core for the browser, without its `toml` feature, as the
+    // site builds it: the files that read the shop folder stay out.
+    "command": "bash .devcontainer/tidy-build.sh && cargo clippy -p shop-core --no-default-features --target wasm32-unknown-unknown -- -D warnings",
     "save": "all"
   },
   {
-    "label": "shop-tools: write market prices into shop.toml",
-    // Sets each item's prices in shop.toml from your world's market board, as
-    // [prices] in shop.toml says. On the server this happens every week in
-    // prices.json instead; the prices in shop.toml are the ones used where the
-    // market has none.
-    "command": "bash .devcontainer/tidy-build.sh && cargo run -q -p shop-tools -- prices",
+    "label": "shop-tools: update shop-data",
+    // Builds the file of every new item in shop-data/stock.toml from the
+    // game's data, then works out every item's prices from your world's
+    // market board, as [prices] in shop-data/shop.toml says. On the server
+    // the prices service does both by itself. Run it after changing
+    // stock.toml, to see the change in trunk serve before copying the file
+    // up.
+    "command": "bash .devcontainer/tidy-build.sh && cargo run -q -p shop-tools -- fill && cargo run -q -p shop-tools -- prices",
     "save": "all"
   },
   {
-    "label": "shop-tools: show market prices in trunk serve",
-    // Writes today's market prices to dist/prices.json, as the server's
-    // prices service does, so the page `trunk serve` shows uses them. Start
-    // trunk serve first, then reload the page. Trunk clears dist/ when it
-    // rebuilds, so run this again after changing anything.
-    "command": "bash .devcontainer/tidy-build.sh && cargo run -q -p shop-tools -- prices --json dist/prices.json",
+    "label": "shop-tools: check shop-data",
+    // Says what needs fixing in shop-data/, exactly as the orders service
+    // would, and compares each item's file with the game's data. Run it
+    // before copying stock.toml to the server.
+    "command": "bash .devcontainer/tidy-build.sh && cargo run -q -p shop-tools -- check",
     "save": "all"
   },
   {
     "label": "orders service: save emails to files",
-    // Runs the orders service, so Send by email and the contact page work in
-    // trunk serve: each order and message is saved in target/emails (the
-    // email as a .eml file, and its HTML and plain-text copies) instead of
-    // being sent. Open the .html file in a browser to see the email. It reads
-    // ORDER_EMAIL_FROM, ORDER_EMAIL_TO, CONTACT_EMAIL_FROM and
-    // CONTACT_EMAIL_TO from .env, and takes the emails' pictures and fonts
-    // from trunk serve. Stop it with ctrl-c.
-    "command": "bash .devcontainer/tidy-build.sh && cargo run -q -p shop-orders -- --prices dist/prices.json --save-to target/emails --assets http://localhost:8080",
+    // Runs the orders service, which trunk serve needs to show anything: it
+    // reads the shop from shop-data/ and answers the page with it, and reads
+    // the folder again within a minute of a change. Send by email and the
+    // contact page work too: each order and message is saved in
+    // target/emails (the email as a .eml file, and its HTML and plain-text
+    // copies) instead of being sent. Open the .html file in a browser to see
+    // the email. It reads ORDER_EMAIL_FROM, ORDER_EMAIL_TO,
+    // CONTACT_EMAIL_FROM, CONTACT_EMAIL_TO and the SHOP_ settings from .env,
+    // and takes the emails' pictures and fonts from trunk serve. Stop it
+    // with ctrl-c.
+    "command": "bash .devcontainer/tidy-build.sh && cargo run -q -p shop-orders -- --save-to target/emails --assets http://localhost:8080 shop-data",
     "use_new_terminal": false,
     "allow_concurrent_runs": false,
     "reveal": "always",
@@ -77,9 +83,10 @@
     "label": "tales service",
     // Runs the tales service, so the Tales pages work in trunk serve. It
     // reads the tales from Ghost through cms.aetherandallure.com, with the
-    // Content API key from .env (GHOST_CONTENT_API_KEY: see .env.example).
+    // Content API key from .env (GHOST_CONTENT_API_KEY: see .env.example),
+    // and the shop's name and the site's address from shop-data/shop.toml.
     // Stop it with ctrl-c.
-    "command": "bash .devcontainer/tidy-build.sh && cargo run -q -p shop-tales",
+    "command": "bash .devcontainer/tidy-build.sh && cargo run -q -p shop-tales -- shop-data",
     "env": { "GHOST_URL": "https://cms.aetherandallure.com" },
     "use_new_terminal": false,
     "allow_concurrent_runs": false,
@@ -88,7 +95,9 @@
   },
   {
     "label": "shop-tools: find selected item",
-    // Select an item name in the editor, then run this.
+    // Select an item's name in the editor, then run this. It prints the
+    // entry to paste into shop-data/stock.toml, with the category the game
+    // suggests from the shop's own.
     "command": "cargo",
     "args": ["run", "-q", "-p", "shop-tools", "--", "find", "$ZED_SELECTED_TEXT"]
   },

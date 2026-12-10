@@ -16,7 +16,7 @@
 //! Those pictures are Aether & Allure artwork: all rights reserved, and not
 //! covered by the BSD licence (see docs/NOTICE.md).
 
-use crate::model::Shop;
+use crate::api::{SQUARE_ENIX, Shop};
 
 // The colours are the site's (assets/scss/base/_custom-properties.scss),
 // worked out as they look over its night sky, since email programs can't
@@ -44,17 +44,14 @@ pub const BODY: &str = "'Alegreya Sans','Gill Sans','Segoe UI','Helvetica Neue',
 /// ring (1), the gap (5), the gold line (1) and the glass inside (17).
 pub const CORNER: u32 = 24;
 
-const SQUARE_ENIX: &str = "FINAL FANTASY XIV \u{a9} SQUARE ENIX CO., LTD. All Rights Reserved.";
-
 fn this_year() -> u16 {
     crate::clock::UkTime::at(crate::clock::now()).year as u16
 }
 
+/// The two legal notices under every email are the page footer's own, from
+/// shop-core (`Shop::design_notice` and `SQUARE_ENIX`).
 fn copyright(shop: &Shop) -> String {
-    format!(
-        "Website design {}. All rights reserved.",
-        shop.copyright_notice(this_year())
-    )
+    shop.design_notice(this_year())
 }
 
 /// "aetherandallure.com"
@@ -402,9 +399,7 @@ pub fn text_footer(shop: &Shop, why: &str) -> String {
 mod tests {
     use super::*;
 
-    fn shop() -> Shop {
-        Shop::from_toml(include_str!("../../shop.toml")).unwrap()
-    }
+    use crate::catalogue::tests::sample as shop;
 
     #[test]
     fn the_last_two_words_stay_together() {
@@ -435,13 +430,13 @@ mod tests {
     #[test]
     fn the_footer_names_the_website() {
         let mut shop = shop();
-        assert_eq!(website(&shop), "aetherandallure.com");
+        assert_eq!(website(&shop), "shop.example");
         let text = text_footer(&shop, "Why you got it.");
-        assert!(text.starts_with("\n-- \nAether & Allure \u{b7} https://aetherandallure.com\nWhy you got it.\nWebsite design \u{a9} 2026"));
+        assert!(text.starts_with("\n-- \nThe Sample Shop \u{b7} https://shop.example\nWhy you got it.\nWebsite design \u{a9} 2026"));
         assert!(text.ends_with("SQUARE ENIX CO., LTD. All Rights Reserved.\n"));
         shop.site.address = None;
         assert_eq!(website(&shop), "the shop's website");
-        assert!(text_footer(&shop, "Why.").starts_with("\n-- \nAether & Allure\nWhy.\n"));
+        assert!(text_footer(&shop, "Why.").starts_with("\n-- \nThe Sample Shop\nWhy.\n"));
         assert!(!footer(&shop, "Why.").contains("&middot;"));
     }
 }

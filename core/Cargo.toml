@@ -3,16 +3,28 @@ name = "shop-core"
 version.workspace = true
 edition = "2024"
 rust-version = "1.88"
-description = "The shop's shared data, contracts and rules: shop.toml, orders, messages, prices and Tales."
+description = "The shop's shared data, contracts and rules: the shop folder, the catalogue, orders, messages and Tales."
 license = "BSD-3-Clause"
 authors = ["Jason Telford"]
 publish = false
 
-# The site uses this crate in the browser, compiled to WebAssembly, and in
-# build.rs, and the orders and tales services and shop-tools use it on the
-# server, so what it depends on has to work in all of them. Keep it to these
-# three: nothing that needs a browser, a server or the network belongs here.
+# Reading shop.toml, stock.toml and the item files needs a TOML parser. The
+# services and shop-tools read them, so the feature is on by default. The
+# site turns it off: the page is sent the shop as JSON, so it never parses
+# TOML, and the parser stays out of the WebAssembly.
+[features]
+default = ["toml"]
+toml = ["dep:toml"]
+
+# The site uses this crate in the browser, compiled to WebAssembly, and the
+# orders and tales services and shop-tools use it on the server, so what it
+# depends on has to work in all of them. Keep it to these: nothing that needs
+# a browser, a server or the network belongs here.
 [dependencies]
 serde = { version = "1", features = ["derive"] }
+toml = { version = "1", default-features = false, features = ["std", "parse", "serde"], optional = true }
+
+# Only the tests read and write JSON: the programs that send it (the orders
+# and tales services, and the site) bring their own serde_json.
+[dev-dependencies]
 serde_json = "1"
-toml = { version = "1", default-features = false, features = ["std", "parse", "serde"] }

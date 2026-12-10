@@ -1,0 +1,97 @@
+# ─────────────────────────────────────────────────────────────────
+#  A sample shop of made-up items, for the tests and the Build check. It's
+#  laid out exactly like the real shop folder (shop-data/ on your computer
+#  and on the server), which never comes into the repository, so this is
+#  also the place to see what goes where.
+#
+#  This file, shop.toml, holds the shop's own settings: the site, the shop,
+#  the house, how to get in touch and how prices are worked out. You edit it
+#  by hand, rarely. The services read it when they start, so a change needs
+#  a restart: docker compose restart orders tales prices
+#
+#  What's on sale isn't here. That's stock.toml, beside this file, and the
+#  item files in stock/, which shop-tools writes.
+#
+#  A mistake here stops the services with a message saying what to fix.
+#  Your Discord name and email come from .env rather than this file: see
+#  [contact] below. So does whether you're taking orders: see [shop].
+# ─────────────────────────────────────────────────────────────────
+
+[site]
+address = "https://shop.example"
+copyright = "Mira Ashwood"               # owner of the site design; shown in the footer as © <since> <name>
+since = 2026                             # the notice becomes "2026–2027" and so on automatically
+
+[shop]
+name = "The Sample Shop"
+title = "Master Artisan"                 # shown above the name
+owner = "Mira Ashwood"                   # the character who owns the shop
+owner_role = "Owned and designed by"
+tagline = "Made-up gear, meals and furnishings, for the tests."
+
+# Whether you're taking orders (open, busy or closed), and a line beside it
+# in your own words, come from .env rather than this file: SHOP_STATUS and
+# SHOP_STATUS_NOTE (see .env.example). The orders service reads them when it
+# starts, so change them in .env and run docker compose up -d.
+
+default_ready = "1d"                     # used by any item in stock.toml without its own `ready`
+lodestone = "eu"                         # which Lodestone the item links open: na, eu, fr, de or jp
+icons = true                             # item icons, loaded from XIVAPI
+tooltips = true                          # Square Enix's Eorzea Database hover tooltips
+
+# Shows a "sample shop" notice. With false, the shop is live: it never shows
+# the examples below, so a Discord name or email that .env doesn't set is left
+# out (see [contact]).
+demo = true
+
+how_to_order = [
+  "Add what you'd like to your order.",
+  "Send it to me by email or on Discord.",
+  "I'll confirm the price and when it'll be ready.",
+  "Collect it from me at my house with a trade.",
+]
+
+[shop.crafters]                          # job = level; remove any you don't do
+CRP = 100
+GSM = 100
+ALC = 100
+
+[location]                               # your house, where buyers collect their orders
+data_center = "Chaos"
+world = "Cerberus"                       # shop-tools prices items from this world's market board
+district = "The Lavender Beds"           # Mist, The Lavender Beds, The Goblet, Shirogane or Empyreum
+ward = 12
+plot = 34                                # 31-60 are in the subdivision
+
+[contact]
+note = "I usually reply within a few hours."
+tell = true                              # shows "/tell Mira Ashwood@Cerberus" with a copy button under Request a craft
+send_by_email = true                     # the order panel's Send by email button (the orders service sends it)
+friend_request = true
+message_book = true                      # visitors can leave a note in the estate's message book
+# Your Discord username and email are set in .env, as SHOP_DISCORD and
+# SHOP_EMAIL, so they stay out of this file. The orders service fills them in
+# when it starts. Where one isn't set, a sample shop (demo = true) shows the
+# example after :- instead, and a live shop leaves it out.
+discord = "${SHOP_DISCORD:-your.discord.name}"
+email = "${SHOP_EMAIL:-commissions@example.com}"
+
+# The icons in every page's footer link to your profiles elsewhere. They are
+# set in .env too, and treated the same way when one isn't set.
+[social]
+discord = "${SHOP_DISCORD_PROFILE:-https://discord.com/users/your-user-id}"
+x = "${SHOP_X_PROFILE:-https://x.com/your-handle}"
+lodestone = "${SHOP_LODESTONE_PROFILE:-https://eu.finalfantasyxiv.com/lodestone/character/your-character-id/}"
+
+# How shop-tools works out prices from the market board. The standard price
+# is the cheapest listing on your world less `undercut`, and never below the
+# item's floor: what all its materials cost there, plus `margin`. With your
+# own materials, the price is the standard price less what the materials
+# cost, apart from the crystals, which the shop always supplies.
+[prices]
+undercut = 0.5                           # percent below the cheapest listing
+margin = 20                              # percent added to the materials' cost, for the floor
+
+# Where the catalogue is, relative to this file's folder.
+[catalogue]
+stock = "stock.toml"

@@ -1,0 +1,112 @@
+# ─────────────────────────────────────────────────────────────────
+#  What's on sale. This is the only file in the shop folder you edit by
+#  hand: on your computer, then copied to the server. Nothing needs
+#  restarting: the orders service reloads it within a minute, and the
+#  prices service builds and prices the file of any new item.
+#
+#  Each item needs its game ID and a category. The rest is what only you
+#  can decide: when it will be ready, a note, whether it's on sale, and its
+#  prices if you set them by hand. Everything else about an item (its name,
+#  icon, item level and market prices) is in its own file under stock/,
+#  which shop-tools writes. Those files are never edited by hand.
+#
+#  For a new item, `shop-tools find <name>` prints the entry to paste here.
+#  Before copying this file up, `shop-tools check` says what needs fixing.
+# ─────────────────────────────────────────────────────────────────
+
+[stock]
+version = 1
+
+# The tabs above the item list, in this order. `key` is what items use, what
+# appears in links such as yoursite/shop#housing, and the name of the
+# category's folder under stock/. `glyph` is the picture shown when an item
+# has no icon: sword, shield, armor, ring, tool, potion, food, house, gem or
+# crate.
+
+[[stock.categories]]
+key = "arms"
+label = "Arms"
+glyph = "sword"
+
+[[stock.categories]]
+key = "armor"
+label = "Armor"
+glyph = "armor"
+
+[[stock.categories]]
+key = "accessories"
+label = "Accessories"
+glyph = "ring"
+
+[[stock.categories]]
+key = "tools"
+label = "Tools"
+glyph = "tool"
+
+[[stock.categories]]
+key = "consumables"
+label = "Medicine & meals"
+glyph = "potion"
+
+[[stock.categories]]
+key = "housing"
+label = "Housing"
+glyph = "house"
+
+# The items, in the order the page lists them. `ready` is how long until an
+# item is ready for delivery ("now", "6h", "2d", "1w"); without one, it takes
+# default_ready from shop.toml. `enabled = false` hides an item and keeps its
+# file.
+
+[[stock.items]]
+id = 900001              # Sample Rapier
+category = "arms"
+ready = "2d"
+enabled = true
+
+[[stock.items]]
+id = 900002              # Sample Longcoat
+category = "armor"
+enabled = true
+
+[[stock.items]]
+id = 900003              # Sample Ring
+category = "accessories"
+ready = "12h"
+enabled = true
+
+[[stock.items]]
+id = 900004              # Sample Hatchet
+category = "tools"
+enabled = true
+
+[[stock.items]]
+id = 900005              # Sample Gemdraught
+category = "consumables"
+ready = "now"
+enabled = true
+
+# `auto_price = false` makes an item hand-set: shop-tools never prices it
+# from the market, and the `standard` and `own_mats` written here are used as
+# they are. With no `standard`, the item shows "Ask".
+
+[[stock.items]]
+id = 900007              # Sample Stage
+category = "housing"
+ready = "1w"
+note = "Price depends on materials; ask me."
+enabled = true
+auto_price = false       # hand-set; with no standard written, it shows Ask
+
+[[stock.items]]
+id = 900008              # Sample Lantern
+category = "housing"
+enabled = true
+auto_price = false
+standard = 50_000
+own_mats = "ask"
+
+[[stock.items]]
+id = 900009              # Sample Shield
+category = "arms"
+enabled = false          # hidden; its file stays in stock/arms/

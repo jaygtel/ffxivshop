@@ -15,9 +15,20 @@
 # candidates, which are only for development and never go live on the server,
 # so their notes say that where a release's notes say how to put it live.
 #
+# Last, for a full release only (a version with no hyphen), it sends the four
+# Docker Hub overviews in docs/dockerhub to their repositories on Docker Hub,
+# so each one describes the latest full release. A release candidate leaves
+# them as they are. If that job fails, the release itself is still fine: its
+# images and its draft are done. Put right whatever it reports, then choose
+# Re-run failed jobs on the run's page, which runs that job alone again.
+#
 # It signs in to Docker Hub with the DOCKERHUB_USERNAME variable and the
-# DOCKERHUB_TOKEN secret (Settings → Secrets and variables → Actions). The
-# images are public, and hold nothing secret: no settings go into them.
+# DOCKERHUB_TOKEN secret (Settings → Secrets and variables → Actions), a
+# token that can read and write, for pushing the images. Changing an overview
+# needs a token that can delete too, so the last job has one of its own, the
+# DOCKERHUB_OVERVIEWS_TOKEN secret (Read, Write, Delete), which only its one
+# step is given. The images are public, and hold nothing secret: no settings
+# go into them.
 
 name: Release
 
@@ -232,3 +243,27 @@ jobs:
             echo
             echo "Its images are on Docker Hub. Check its notes, then publish the draft on the [Releases page]($GITHUB_SERVER_URL/$GITHUB_REPOSITORY/releases)."
           } >> "$GITHUB_STEP_SUMMARY"
+
+  # Full releases only: each repository on Docker Hub has one overview, and
+  # its commands use releases/latest, which skips release candidates, so the
+  # overview describes the latest full release. It comes after the draft, so
+  # a failure here never holds a release up (see the top of this file).
+  overviews:
+    name: Update the Docker Hub overviews
+    needs: [version, release]
+    if: needs.version.outputs.prerelease != 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      # The same commit the images were built from.
+      - name: Get the code
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      # The only step given the overviews' token.
+      - name: Send the overviews
+        env:
+          DOCKERHUB_USERNAME: ${{ vars.DOCKERHUB_USERNAME }}
+          DOCKERHUB_OVERVIEWS_TOKEN: ${{ secrets.DOCKERHUB_OVERVIEWS_TOKEN }}
+        run: bash .github/scripts/release_overviews.sh

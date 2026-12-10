@@ -8,12 +8,12 @@
 //! the browser.
 
 use super::SHOP;
+use crate::api::Shop;
 use crate::browser;
 use crate::components::Footer;
 use crate::message::{
     ContactMessage, MESSAGE_LIMIT, NAME_LIMIT, Part, Reply, SEND_ADDRESS, SUBJECT_LIMIT,
 };
-use crate::model::Shop;
 use leptos::ev::SubmitEvent;
 use leptos::prelude::*;
 use leptos::task::spawn_local;
@@ -398,11 +398,11 @@ fn not_sent(shop: &Shop) -> String {
 #[cfg(test)]
 mod tests {
     use super::{not_sent, other_ways};
-    use crate::model::Shop;
+    use crate::api::Shop;
 
     #[test]
     fn the_pages_own_words_are_plain_english() {
-        let mut shop = Shop::from_toml(include_str!("../../shop.toml")).unwrap();
+        let mut shop: Shop = crate::sample_shop();
         shop.contact.discord = Some("mira.crafts".into());
         shop.contact.email = Some("mira@example.com".into());
         let words = not_sent(&shop);

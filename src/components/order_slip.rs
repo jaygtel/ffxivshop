@@ -1,11 +1,15 @@
 //! The visitor's order, and the two ways to send it: by email, through the
 //! orders service on the server, or copied for a Discord message. While the
 //! shop is closed, the panel says so instead.
+//!
+//! An item is ordered a whole craft at a time, so − and + move by as many as
+//! one craft makes. An item that stacks can be ordered by the hundred, so
+//! its line has a box to type the number into as well.
 
 use super::glyphs::GilIcon;
+use crate::api::{Shop, gil};
 use crate::basket::{Answer, MATS_RULE, NOTE_LIMIT, SEND_ADDRESS};
 use crate::browser;
-use crate::model::{Shop, gil};
 use crate::order::Order;
 use crate::pages;
 use leptos::prelude::*;
@@ -18,6 +22,14 @@ const SEND_WAIT_MS: i32 = 30_000;
 /// How long the note that an order was sent stays, before the panel goes
 /// back to the empty order.
 const SENT_SHOWN: Duration = Duration::from_secs(10);
+
+/// Kept for this tab while the page loads again because the shop had changed
+/// under the buyer's order, so the panel can say why when it comes back.
+const CHANGED_KEY: &str = "ffxiv-shop.shop-changed";
+
+/// What the panel says then. The order itself is as the buyer left it: it's
+/// saved in the browser (see src/order.rs).
+const SHOP_CHANGED: &str = "The shop has changed since you opened this page, so the page has loaded it again. Check your order, then send it again.";
 
 /// An order that has just been emailed.
 #[derive(Clone)]
@@ -38,8 +50,11 @@ pub fn OrderSlip(shop: &'static Shop, order: Order) -> impl IntoView {
     // If the browser blocks the clipboard, the message is shown for copying by hand.
     let by_hand = RwSignal::new(None::<String>);
     let sending = RwSignal::new(false);
-    // Why the order wasn't sent, for the buyer to put right.
-    let problem = RwSignal::new(None::<String>);
+    // Why the order wasn't sent, for the buyer to put right. When the page
+    // has just loaded again because the shop had changed under the order,
+    // the panel starts by saying so.
+    let problem =
+        RwSignal::new(browser::take_for_this_tab(CHANGED_KEY).map(|_| SHOP_CHANGED.to_string()));
     let sent = RwSignal::new(None::<Sent>);
     // The hidden box (see `trap` below).
     let trap = RwSignal::new(String::new());
@@ -109,6 +124,15 @@ pub fn OrderSlip(shop: &'static Shop, order: Order) -> impl IntoView {
                         },
                         SENT_SHOWN,
                     );
+                }
+                // The shop has changed since this page loaded it, in a way
+                // that touches this order: a price in it is different now,
+                // or something in it can no longer be ordered. So the page
+                // loads again, with the shop as it is now and the order as
+                // the buyer left it, and the panel asks them to check it.
+                Some((_, Some(Answer { reload: true, .. }))) => {
+                    browser::keep_for_this_tab(CHANGED_KEY, "1");
+                    browser::reload();
                 }
                 Some((
                     _,
@@ -473,10 +497,38 @@ fn TotalAmount(order: Order) -> impl IntoView {
 fn OrderLine(shop: &'static Shop, order: Order, index: usize) -> impl IntoView {
     let item = &shop.items[index];
     let qty = move || order.quantity(index);
-    let line_total = move || {
-        order
-            .unit_price(index)
-            .map(|price| gil(price * u64::from(qty())))
+    let (step, most) = (order.step(index), order.most(index));
+    let (fewer, more) = if step == 1 {
+        ("One fewer".to_string(), "One more".to_string())
+    } else {
+        (format!("{step} fewer"), format!("{step} more"))
+    };
+    // An item that stacks can be ordered by the hundred, so the number can
+    // be typed as well. It's rounded up to whole crafts when the buyer
+    // leaves the box, and the box then shows what the order holds.
+    let typed = move |ev| {
+        let text = event_target_value(&ev);
+        // Something that isn't a number leaves the order as it was.
+        let wanted = text.trim().parse::<u32>().unwrap_or_else(|_| qty());
+        order.set(index, wanted);
+    };
+    let number = if item.stack > 1 {
+        view! {
+            <input
+                class="stepper-number"
+                type="number"
+                inputmode="numeric"
+                min=step
+                max=most
+                step=step
+                aria-label=format!("How many {}", item.name)
+                prop:value=move || qty().to_string()
+                on:change=typed
+            />
+        }
+        .into_any()
+    } else {
+        view! { <output aria-live="polite">{qty}</output> }.into_any()
     };
     view! {
         <li class="order-line">
@@ -484,16 +536,16 @@ fn OrderLine(shop: &'static Shop, order: Order, index: usize) -> impl IntoView {
             <span class="stepper" role="group" aria-label=format!("How many {}", item.name)>
                 <button
                     type="button"
-                    aria-label="One fewer"
-                    on:click=move |_| order.set(index, qty().saturating_sub(1))
+                    aria-label=fewer
+                    on:click=move |_| order.set(index, qty().saturating_sub(step))
                 >
                     "−"
                 </button>
-                <output aria-live="polite">{qty}</output>
+                {number}
                 <button
                     type="button"
-                    aria-label="One more"
-                    on:click=move |_| order.set(index, qty() + 1)
+                    aria-label=more
+                    on:click=move |_| order.set(index, qty().saturating_add(step))
                 >
                     "+"
                 </button>
@@ -501,7 +553,7 @@ fn OrderLine(shop: &'static Shop, order: Order, index: usize) -> impl IntoView {
             // "Ask" looks just like a price here: coin first, same size and colour.
             <span class="ol-price">
                 <GilIcon />
-                {move || line_total().unwrap_or_else(|| "Ask".to_string())}
+                {move || order.line_amount(index).map_or_else(|| "Ask".to_string(), gil)}
             </span>
         </li>
     }
@@ -509,12 +561,12 @@ fn OrderLine(shop: &'static Shop, order: Order, index: usize) -> impl IntoView {
 
 #[cfg(test)]
 mod tests {
-    use super::not_sent;
-    use crate::model::Shop;
+    use super::{SHOP_CHANGED, not_sent};
 
     #[test]
     fn the_panels_own_words_are_plain_english() {
-        let shop = Shop::from_toml(include_str!("../../shop.toml")).unwrap();
+        let shop = crate::sample_shop();
+        assert!(!SHOP_CHANGED.contains("n't"), "{SHOP_CHANGED}");
         let words = not_sent(&shop);
         assert!(!words.contains("n't"), "{words}");
         assert!(words.ends_with("Or copy it for Discord."));

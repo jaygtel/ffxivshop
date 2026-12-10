@@ -19,8 +19,8 @@
 //! name, and Order Now leads to the shop.
 
 use super::hero::{CORNERS, divider_art, emblem_art, name_words};
+use crate::api::Shop;
 use crate::browser;
-use crate::model::Shop;
 use crate::pages;
 use leptos::ev;
 use leptos::prelude::*;

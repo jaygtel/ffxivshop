@@ -25,6 +25,9 @@ const MOST_PICTURE: u64 = 32 * 1024 * 1024;
 const AT_ONCE: u32 = 100;
 const MOST_PAGES: u32 = 100;
 
+/// Cards to a page. Older tales load a page at a time.
+pub const PER_PAGE: u32 = 12;
+
 /// The slug of Ghost's internal tag #spoilers. (Internal tags start with #
 /// in Ghost, and their slugs with "hash-".)
 pub const SPOILERS: &str = "hash-spoilers";
@@ -280,7 +283,7 @@ impl Ghost {
                 "posts/",
                 &[
                     ("include", "tags,authors"),
-                    ("limit", &tales::PER_PAGE.to_string()),
+                    ("limit", &PER_PAGE.to_string()),
                     ("page", &page.to_string()),
                     ("order", "published_at desc"),
                 ],

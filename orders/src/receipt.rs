@@ -5,12 +5,12 @@
 //! programs that can't show HTML. How it's built, and what it shares with
 //! the contact page's messages (letter.rs), is in look.rs.
 
+use crate::api::{Shop, gil};
 use crate::basket::MATS_RULE;
 use crate::look::{
     self, BRIGHT, DASHES, DISPLAY, GOLD, GOLD_DEEP, INK, LINE, LINK_LINE, MUTED, OVERLINE, ROW,
     WIDTH, body_text, detail, esc, last_words_together, overline, wrap,
 };
-use crate::model::{Shop, gil};
 use crate::order::{Line, Order};
 
 /// The email, ready to send.
@@ -75,6 +75,17 @@ fn ready_words(order: &Order) -> String {
 }
 
 const PAY: &str = "In gil, when you collect";
+
+/// Which catalogue the buyer's page showed, for finding the orders sent
+/// while the shop's files, or the site itself, were changing. The page sends
+/// the catalogue's revision with each order; one from before orders carried
+/// it sends none.
+fn page_words(order: &Order) -> String {
+    match &order.revision {
+        Some(revision) => format!("Catalogue {revision}"),
+        None => "An older page".to_string(),
+    }
+}
 
 fn materials_words(order: &Order) -> &'static str {
     match (order.mats_offered, order.own_mats) {
@@ -166,11 +177,12 @@ fn details(order: &Order, placed: &str) -> String {
         ),
     );
     let when = format!(
-        "{}<table role=\"presentation\" width=\"100%\" cellpadding=\"0\" cellspacing=\"0\" border=\"0\">{}{}{}</table>",
+        "{}<table role=\"presentation\" width=\"100%\" cellpadding=\"0\" cellspacing=\"0\" border=\"0\">{}{}{}{}</table>",
         overline("Order"),
         detail("Placed", &esc(placed), 56),
         detail("Ready", &esc(&ready_words(order)), 56),
         detail("Pay", PAY, 56),
+        detail("Page", &esc(&page_words(order)), 56),
     );
     side_by_side(&buyer, &when)
 }
@@ -373,7 +385,8 @@ fn text(shop: &Shop, order: &Order, number: &str, placed: &str) -> String {
     t.push_str("ORDER\n");
     t.push_str(&format!("  Placed     {placed}\n"));
     t.push_str(&format!("  Ready      {}\n", ready_words(order)));
-    t.push_str(&format!("  Pay        {PAY}\n\n"));
+    t.push_str(&format!("  Pay        {PAY}\n"));
+    t.push_str(&format!("  Page       {}\n\n", page_words(order)));
 
     t.push_str("ITEMS\n");
     t.push_str(&rule);
@@ -427,14 +440,18 @@ mod tests {
     use crate::basket::{EmailOrder, Ordered};
     use crate::order::check;
 
+    /// An order from an older page, which names its items. One from the page
+    /// as it is now is in `the_receipt_says_which_catalogue_the_page_showed`.
     fn sample(own_mats: bool, note: &str, items: &[(&str, u32)]) -> (Shop, Order) {
-        let shop = Shop::from_toml(include_str!("../../shop.toml")).unwrap();
+        let shop = crate::catalogue::tests::sample();
         let sent = EmailOrder {
+            revision: None,
             items: items
                 .iter()
                 .map(|(name, quantity)| Ordered {
-                    name: name.to_string(),
+                    name: Some(name.to_string()),
                     quantity: *quantity,
+                    ..Ordered::default()
                 })
                 .collect(),
             own_mats,
@@ -455,14 +472,14 @@ mod tests {
             &order,
             "AA-2611-7K3Q",
             "23 Nov 2026, 12:41 UK time",
-            "https://aetherandallure.com/",
+            "https://shop.example/",
         )
     }
 
     const MIXED: [(&str, u32); 3] = [
-        ("Courtly Lover's Rapier", 1),
-        ("Grade 4 Gemdraught of Strength", 10),
-        ("Semicircular Outdoor Stage", 1),
+        ("Sample Rapier", 1),
+        ("Sample Gemdraught", 9),
+        ("Sample Stage", 1),
     ];
 
     #[test]
@@ -486,23 +503,24 @@ mod tests {
             "23 Nov 2026, 12:41 UK time",
             "In about 1 week",
             "In gil, when you collect",
-            "Courtly Lover&#39;s Rapier",
-            "https://eu.finalfantasyxiv.com/lodestone/playguide/db/item/6246afd2ba5/",
-            ">10<",
+            "An older page",
+            "Sample Rapier",
+            "https://eu.finalfantasyxiv.com/lodestone/playguide/db/item/0000000000a/",
+            ">9<",
             "90,000",
-            "4,500",
-            "45,000",
+            "900",
+            "8,100",
             "Ask",
             "Items marked <em>Ask</em> have no price yet.",
             "You will bring the materials, so the lower prices apply.",
-            "You must bring all the materials, not just some.",
+            "Bring every material except the crystals, which I supply.",
             // The buyer's words can't add their own HTML.
             "Jet Black &lt;b&gt;please&lt;/b&gt; &amp; thanks",
-            "Shirogane, Ward 29, Plot 3, on Sagittarius (Chaos).",
+            "The Lavender Beds, Ward 12, Plot 34 (Subdivision), on Cerberus (Chaos).",
             "Website design \u{a9} 2026",
             "FINAL FANTASY XIV \u{a9} SQUARE ENIX",
-            "https://aetherandallure.com/assets/img/email/corner-tl.png",
-            "https://aetherandallure.com/assets/fonts/cinzel.woff2",
+            "https://shop.example/assets/img/email/corner-tl.png",
+            "https://shop.example/assets/fonts/cinzel.woff2",
         ] {
             assert!(html.contains(part), "missing {part:?}");
         }
@@ -521,22 +539,22 @@ mod tests {
             phones.contains(".foot{padding-left:24px!important;padding-right:24px!important;}")
         );
         // Its paragraphs never end with one word alone on a line.
-        assert!(html.contains("Sent from the order panel on&nbsp;aetherandallure.com.</div>"));
+        assert!(html.contains("Sent from the order panel on&nbsp;shop.example.</div>"));
         // It goes to the shop only, so it says nothing to a stranger about
         // ignoring it.
         assert!(!html.contains("ignore this"));
         assert!(html.contains("All Rights&nbsp;Reserved.</div>"));
-        assert!(!html.contains(".com//assets"));
+        assert!(!html.contains(".example//assets"));
         // Gmail cuts off emails over about 102 KB.
         assert!(html.len() < 60_000, "{} bytes", html.len());
     }
 
     #[test]
     fn the_total_never_shows_a_free_order() {
-        let html = receipt(false, "", &[("Semicircular Outdoor Stage", 1)]).html;
+        let html = receipt(false, "", &[("Sample Stage", 1)]).html;
         assert!(html.contains(">Ask</em>"));
         assert!(!html.contains(">0<"));
-        let text = receipt(false, "", &[("Semicircular Outdoor Stage", 1)]).text;
+        let text = receipt(false, "", &[("Sample Stage", 1)]).text;
         assert!(text.contains("TOTAL  Ask (no prices yet)"));
     }
 
@@ -544,17 +562,19 @@ mod tests {
     fn the_plain_text_says_the_same() {
         let text = receipt(true, "Jet Black", &MIXED).text;
         for part in [
-            "AETHER & ALLURE\nOrder receipt AA-2611-7K3Q\n",
+            "THE SAMPLE SHOP\nOrder receipt AA-2611-7K3Q\n",
             "  Character  Mira Ashwood\n",
             "  World      Cerberus\n",
             "  Email      mira@example.com\n",
             "  Placed     23 Nov 2026, 12:41 UK time\n",
-            "Courtly Lover's Rapier\n  1 \u{d7} 90,000 gil = 90,000 gil\n",
-            "Grade 4 Gemdraught of Strength\n  10 \u{d7} 4,500 gil = 45,000 gil\n",
-            "Semicircular Outdoor Stage\n  1 \u{d7} Ask (no price yet)\n",
+            "  Pay        In gil, when you collect\n  Page       An older page\n\n",
+            "Sample Rapier\n  1 \u{d7} 90,000 gil = 90,000 gil\n",
+            "Sample Gemdraught\n  9 \u{d7} 900 gil = 8,100 gil\n",
+            "Sample Stage\n  1 \u{d7} Ask (no price yet)\n",
             "TOTAL  ",
             "plus the items with no price yet",
             "MATERIALS\n  You will bring the materials",
+            "\n  Bring every material except the crystals, which I supply. If you",
             "ANYTHING ELSE?\n  Jet Black\n",
             "  1. I'll reply to confirm the price",
             "\n-- \n",
@@ -577,10 +597,46 @@ mod tests {
             materials_words(&mine),
             "I will use my own materials, at the standard price."
         );
-        let (_, no_option) = sample(true, "", &[("Gold Thumb's Hatchet", 1)]);
+        let (_, no_option) = sample(true, "", &[("Sample Hatchet", 1)]);
         assert_eq!(materials_words(&no_option), "I will use my own materials.");
         let html = receipt(false, "", &MIXED).html;
-        assert!(!html.contains("You must bring all the materials"));
+        assert!(!html.contains("Bring every material"));
+    }
+
+    #[test]
+    fn the_receipt_says_which_catalogue_the_page_showed() {
+        let (shop, mut order) = sample(false, "", &MIXED);
+        order.revision = Some("0123456789abcdef".to_string());
+        let receipt = write(
+            &shop,
+            &order,
+            "AA-2611-7K3Q",
+            "23 Nov 2026, 12:41 UK time",
+            "https://shop.example/",
+        );
+        assert!(
+            receipt
+                .text
+                .contains("  Page       Catalogue 0123456789abcdef\n")
+        );
+        assert!(receipt.html.contains("Catalogue 0123456789abcdef"));
+        assert!(!receipt.html.contains("An older page"));
+    }
+
+    #[test]
+    fn a_line_above_one_stack_prints_as_ask() {
+        // 1,002 gemdraughts is more than one of the game's stacks of 999: a
+        // price to agree, though one of them still has its price.
+        let receipt = receipt(false, "", &[("Sample Gemdraught", 1_002)]);
+        assert!(
+            receipt
+                .text
+                .contains("Sample Gemdraught\n  1002 \u{d7} Ask (no price yet)\n"),
+            "{}",
+            receipt.text
+        );
+        assert!(receipt.text.contains("TOTAL  Ask (no prices yet)"));
+        assert!(receipt.html.contains(">Ask</em>"));
     }
 
     #[test]

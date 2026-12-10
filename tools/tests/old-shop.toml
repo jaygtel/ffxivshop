@@ -1,0 +1,148 @@
+# ─────────────────────────────────────────────────────────────────────────────
+#  Your shop. Everything on the website comes from this file.
+#
+#  This is a shop.toml as they were before the shop folder, with the
+#  categories and items in it. shop-tools' `migrate` test turns it into a
+#  shop folder, so it stays in the old layout: nothing else reads it.
+# ─────────────────────────────────────────────────────────────────────────────
+
+[site]
+address = "https://shop.example"
+copyright = "Mira Ashwood"               # owner of the site design; shown in the footer as © <since> <name>
+since = 2026                             # the notice becomes "2026–2027" and so on automatically
+
+[shop]
+name = "The Sample Shop"
+title = "Master Artisan"                 # shown above the name
+owner = "Mira Ashwood"                   # the character who owns the shop
+owner_role = "Owned and designed by"
+tagline = "Made-up gear, meals and furnishings, for the tests."
+
+default_ready = "1d"                     # used by any item without its own `ready`
+
+lodestone = "eu"                         # which Lodestone the item links open: na, eu, fr, de or jp
+icons = true                             # item icons, loaded from XIVAPI
+tooltips = true                          # Square Enix's Eorzea Database hover tooltips
+
+# Shows a "sample shop" notice. Set to false once your own details are in.
+demo = true
+
+how_to_order = [
+  "Add what you'd like to your order.",
+  "Send it to me by email or on Discord.",
+]
+
+[shop.crafters]                          # job = level; remove any you don't do
+CRP = 100
+ALC = 100
+
+[location]                               # your house, where buyers collect their orders
+data_center = "Chaos"
+world = "Cerberus"
+district = "The Lavender Beds"           # Mist, The Lavender Beds, The Goblet, Shirogane or Empyreum
+ward = 12
+plot = 34                                # 31-60 are in the subdivision
+
+[contact]
+note = "I usually reply within a few hours."
+tell = true
+send_by_email = true
+friend_request = true
+message_book = true                      # visitors can leave a note in the estate's message book
+# Your Discord username and email are set in .env, as SHOP_DISCORD and
+# SHOP_EMAIL, so they stay out of the code. The page still shows them: on the
+# server, the site reads them from .env each time it starts. Where they aren't
+# set, the examples after :- are shown instead, and the build warns you; with
+# demo = false they're left out instead. Any "double-quoted" value in this
+# file can do the same with a name of its own that starts with SHOP_, if it's
+# also listed under the site's environment in compose.yaml.
+discord = "${SHOP_DISCORD:-your.discord.name}"
+email = "${SHOP_EMAIL:-commissions@example.com}"
+
+[social]
+discord = "${SHOP_DISCORD_PROFILE:-https://discord.com/users/your-user-id}"
+
+# ─── Categories ──────────────────────────────────────────────────────────────
+# The tabs above the item list, in this order.
+
+[[category]]
+key = "arms"
+label = "Arms"
+glyph = "sword"
+
+[[category]]
+key = "armor"
+label = "Armor"
+glyph = "armor"
+
+[[category]]
+key = "accessories"
+label = "Accessories"
+glyph = "ring"
+
+[[category]]
+key = "tools"
+label = "Tools"
+glyph = "tool"
+
+[[category]]
+key = "consumables"
+label = "Medicine & meals"
+glyph = "potion"
+
+[[category]]
+key = "housing"
+label = "Housing"
+glyph = "house"
+
+# ─── Prices ──────────────────────────────────────────────────────────────────
+# On the server, the prices service works out every item's prices from the
+# market board on your world. The site reads the result (prices.json) when it
+# opens, so prices change without a rebuild.
+
+[prices]
+undercut = 0.5                           # percent below the cheapest listing
+
+# ─── Items ───────────────────────────────────────────────────────────────────
+# name, category, price, price_own_mats, min_price, min_price_own_mats,
+# auto_price, per, ready, hq, note; id, lodestone, icon, ilvl, level and jobs
+# are filled in by shop-tools.
+
+[[item]]
+name = "Courtly Lover's Rapier"
+category = "arms"
+price = 380_000
+price_own_mats = 90_000
+min_price = 82_300
+min_price_own_mats = 13_800
+ready = "2d"
+hq = true
+id = 49263
+lodestone = "6246afd2ba5"
+icon = 36880
+ilvl = 770
+level = 100
+jobs = "RDM"
+
+[[item]]
+name = "Grade 4 Gemdraught of Strength"
+category = "consumables"
+price = 4_500
+min_price = 700
+per = "each"
+ready = "now"
+hq = true
+note = "Sold in threes."
+id = 49234
+lodestone = "29ed6727b55"
+icon = 20710
+
+[[item]]
+name = "Semicircular Outdoor Stage"
+category = "housing"
+price = 250_000
+price_own_mats = 40_000
+auto_price = false
+note = "Price depends on materials; ask me."
+id = 51271
+icon = 52611

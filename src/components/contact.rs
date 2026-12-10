@@ -1,7 +1,7 @@
 //! Ways to reach the shopkeeper, in and out of the game.
 
 use super::copy_button::CopyButton;
-use crate::model::Shop;
+use crate::api::Shop;
 use leptos::prelude::*;
 
 const DEFAULT_STEPS: [&str; 4] = [

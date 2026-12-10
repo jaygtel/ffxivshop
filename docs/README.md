@@ -21,8 +21,8 @@ is in the [wiki][wiki].
 
 ### The shop
 
-- [Editing the shop][]: what each part of [`shop.toml`](../shop.toml) controls
-- [Adding items][]: looking items up, and setting prices from the market board, with shop-tools
+- [Editing the shop][]: the shop folder, `shop-data/`: what `shop.toml` and `stock.toml` control, and copying them to the server ([the sample shop](../core/tests/sample-shop) shows the layout)
+- [Adding items][]: looking items up, building their files and setting prices from the market board, with shop-tools
 - [Settings and secrets][]: `.env`, your Discord name, email and profile links, and secrets
 - [Item links and icons][]: Eorzea Database links, tooltips and icons
 - [Visitor orders][]: how a visitor's order is kept in their browser
@@ -43,7 +43,7 @@ is in the [wiki][wiki].
 ### The server
 
 - [Hosting on your server][]: what the server needs, the first deploy, and Ghost
-- [Releases][]: making a release, and the images on Docker Hub that the server runs
+- [Releases][]: making a release, the images on Docker Hub that the server runs, and their overviews there, which each full release sends from [`docs/dockerhub`](dockerhub)
 - [Updating the site][]: putting a new release live, and going back to an earlier one
 
 ### Reference
