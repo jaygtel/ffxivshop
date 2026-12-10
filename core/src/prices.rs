@@ -7,9 +7,14 @@
 //! The orders service (orders/) uses it from shop-core too, and reads the
 //! same file, so the receipt it emails has the prices the order panel
 //! showed. Keep it free of browser-only code.
+//!
+//! shop-tools (tools/) writes the file with these types too, through
+//! `to_json`, so the prices service always writes exactly what the site and
+//! the orders service read. A change to the file's shape is made here, once,
+//! for all three.
 
 use crate::model::Shop;
-use serde::Deserialize;
+use serde::{Deserialize, Serialize};
 
 /// Where the server serves the file (see deploy/nginx.conf).
 pub const ADDRESS: &str = "/prices.json";
@@ -18,32 +23,42 @@ pub const ADDRESS: &str = "/prices.json";
 /// on it and shows shop.toml's prices.
 pub const WAIT_MS: i32 = 3000;
 
-#[derive(Debug, Clone, PartialEq, Deserialize)]
+/// The whole file: when and where the prices were worked out, and each
+/// item's prices.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct Prices {
+    /// When the prices were worked out, in UTC, like `2026-11-23T10:26:49Z`.
+    /// shop-tools always writes this and `world`, but the prices don't need
+    /// them, so a file without them still reads.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub updated: Option<String>,
+    /// The world whose market board the prices came from.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub world: Option<String>,
     pub items: Vec<Price>,
 }
 
 /// One item's market prices, matched to shop.toml's items by `id` and `hq`.
-#[derive(Debug, Clone, PartialEq, Deserialize)]
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct Price {
     pub id: u32,
     #[serde(default)]
     pub hq: bool,
     pub price: u64,
     /// Left out when the item has no recipe, so shop.toml's stays.
-    #[serde(default)]
+    #[serde(default, skip_serializing_if = "Option::is_none")]
     pub price_own_mats: Option<OwnMats>,
 }
 
 /// The price when the buyer brings the materials: gil, or "ask".
-#[derive(Debug, Clone, Copy, PartialEq, Deserialize)]
+#[derive(Debug, Clone, Copy, PartialEq, Serialize, Deserialize)]
 #[serde(untagged)]
 pub enum OwnMats {
     Gil(u64),
     Ask(AskWord),
 }
 
-#[derive(Debug, Clone, Copy, PartialEq, Deserialize)]
+#[derive(Debug, Clone, Copy, PartialEq, Serialize, Deserialize)]
 pub enum AskWord {
     #[serde(rename = "ask")]
     Ask,
@@ -60,6 +75,15 @@ pub fn read(text: &str) -> Result<Option<Prices>, String> {
         return Ok(None);
     }
     parse(text).map(Some)
+}
+
+/// The file's text, as the prices service writes it: indented so it's easy
+/// to read, with a newline at the end. `parse` reads it back to the same
+/// prices.
+pub fn to_json(prices: &Prices) -> String {
+    let mut text = serde_json::to_string_pretty(prices).expect("prices always turn into JSON");
+    text.push('\n');
+    text
 }
 
 /// Puts the market prices in place of shop.toml's, for the items shop-tools
@@ -93,37 +117,16 @@ pub fn apply(shop: &mut Shop, prices: &Prices) {
 mod tests {
     use super::*;
 
-    /// What shop-tools writes for its test shop (tools/src/prices.rs,
-    /// writes_the_prices_file), so the two stay in step.
-    const FROM_SHOP_TOOLS: &str = r#"{
-  "updated": "2026-11-23T10:26:49Z",
-  "world": "Sagittarius",
-  "items": [
-    {
-      "id": 49263,
-      "hq": true,
-      "price": 89403,
-      "price_own_mats": 13168
-    },
-    {
-      "id": 51256,
-      "hq": false,
-      "price": 80000,
-      "price_own_mats": "ask"
-    },
-    {
-      "id": 49234,
-      "hq": true,
-      "price": 245869,
-      "price_own_mats": 235375
-    }
-  ]
-}
-"#;
+    /// What shop-tools writes for its test shop. Its own test,
+    /// writes_the_prices_file in tools/src/prices.rs, checks it writes this
+    /// file byte for byte, so the two crates' tests share one sample.
+    const FROM_SHOP_TOOLS: &str = include_str!("../tests/prices.json");
 
     #[test]
     fn reads_what_shop_tools_writes() {
         let prices = parse(FROM_SHOP_TOOLS).unwrap();
+        assert_eq!(prices.updated.as_deref(), Some("2026-11-23T10:26:49Z"));
+        assert_eq!(prices.world.as_deref(), Some("Sagittarius"));
         assert_eq!(prices.items.len(), 3);
         assert_eq!(prices.items[0].price_own_mats, Some(OwnMats::Gil(13_168)));
         assert_eq!(
@@ -141,6 +144,37 @@ mod tests {
     }
 
     #[test]
+    fn writes_the_file_back_byte_for_byte() {
+        // shop-tools writes through to_json, so this is what the prices
+        // service writes.
+        assert_eq!(to_json(&parse(FROM_SHOP_TOOLS).unwrap()), FROM_SHOP_TOOLS);
+    }
+
+    #[test]
+    fn a_file_without_its_time_and_world_still_reads() {
+        let bare = parse(r#"{"items":[{"id":1,"hq":false,"price":5}]}"#).unwrap();
+        assert_eq!(
+            (bare.updated.as_deref(), bare.world.as_deref()),
+            (None, None)
+        );
+        // Written again, whatever was missing stays out, rather than coming
+        // back as null.
+        assert_eq!(
+            to_json(&bare),
+            r#"{
+  "items": [
+    {
+      "id": 1,
+      "hq": false,
+      "price": 5
+    }
+  ]
+}
+"#
+        );
+    }
+
+    #[test]
     fn market_prices_replace_shop_toml_ones() {
         let mut shop = Shop::from_toml(include_str!("../../shop.toml")).unwrap();
         let find = |shop: &Shop, name: &str| {
@@ -152,6 +186,8 @@ mod tests {
         };
         let sofa_before = find(&shop, "Everkeep Sofa");
         let prices = Prices {
+            updated: None,
+            world: None,
             items: vec![
                 Price {
                     id: 49263,
