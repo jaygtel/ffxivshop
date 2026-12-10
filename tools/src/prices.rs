@@ -25,7 +25,8 @@
 //! the prices service on the server does. Nothing is written unless every
 //! lookup has worked.
 
-use serde::{Deserialize, Serialize};
+use serde::Deserialize;
+use shop_core::prices as feed;
 use std::collections::{HashMap, HashSet};
 use std::fs;
 use std::path::{Path, PathBuf};
@@ -717,54 +718,27 @@ fn own_mats(price: u64, materials: &Materials, want: &Wanted) -> OwnMats {
 // Writing the prices
 // ---------------------------------------------------------------------------
 
-/// The file the site reads (core/src/prices.rs reads the same shape).
-#[derive(Serialize)]
-struct PricesFile<'a> {
-    /// When the prices were worked out, in UTC.
-    updated: String,
-    world: &'a str,
-    items: Vec<FileItem>,
-}
-
-#[derive(Serialize)]
-struct FileItem {
-    id: u32,
-    hq: bool,
-    price: u64,
-    /// Left out when there's no recipe, so the site keeps shop.toml's.
-    #[serde(skip_serializing_if = "Option::is_none")]
-    price_own_mats: Option<FileOwnMats>,
-}
-
-#[derive(Serialize)]
-#[serde(untagged)]
-enum FileOwnMats {
-    Gil(u64),
-    /// Always "ask".
-    Word(&'static str),
-}
-
+/// The prices file the site and the orders service read. It's made with the
+/// types they read it with, from shop-core (core/src/prices.rs), so the
+/// writer and the readers can't drift apart.
 fn json_text(rule: &Rule, priced: &[Priced], now_ms: u64) -> String {
-    let file = PricesFile {
-        updated: iso_time(now_ms),
-        world: &rule.world,
+    feed::to_json(&feed::Prices {
+        updated: Some(iso_time(now_ms)),
+        world: Some(rule.world.clone()),
         items: priced
             .iter()
-            .map(|p| FileItem {
+            .map(|p| feed::Price {
                 id: p.id,
                 hq: p.hq,
                 price: p.price,
                 price_own_mats: match p.own_mats {
-                    OwnMats::Gil(gil) => Some(FileOwnMats::Gil(gil)),
-                    OwnMats::Ask => Some(FileOwnMats::Word("ask")),
+                    OwnMats::Gil(gil) => Some(feed::OwnMats::Gil(gil)),
+                    OwnMats::Ask => Some(feed::OwnMats::Ask(feed::AskWord::Ask)),
                     OwnMats::NoRecipe => None,
                 },
             })
             .collect(),
-    };
-    let mut text = serde_json::to_string_pretty(&file).expect("prices always turn into JSON");
-    text.push('\n');
-    text
+    })
 }
 
 /// Writes the whole file under a temporary name, then swaps it in, so the
@@ -1454,32 +1428,9 @@ id = 49248
     fn writes_the_prices_file() {
         let doc: DocumentMut = SHOP.parse().unwrap();
         let (rule, priced, _, _) = shop_run(&doc);
-        // The same text as the test in core/src/prices.rs reads.
-        let expected = r#"{
-  "updated": "2026-11-23T10:26:49Z",
-  "world": "Sagittarius",
-  "items": [
-    {
-      "id": 49263,
-      "hq": true,
-      "price": 89403,
-      "price_own_mats": 13168
-    },
-    {
-      "id": 51256,
-      "hq": false,
-      "price": 80000,
-      "price_own_mats": "ask"
-    },
-    {
-      "id": 49234,
-      "hq": true,
-      "price": 245869,
-      "price_own_mats": 235375
-    }
-  ]
-}
-"#;
+        // Byte for byte the sample shop-core's own tests read and write
+        // (core/src/prices.rs), so there's one copy of it.
+        let expected = include_str!("../../core/tests/prices.json");
         assert_eq!(json_text(&rule, &priced, 1_795_429_609_978), expected);
 
         let dir = std::env::temp_dir().join(format!("shop-tools-test-{}", std::process::id()));
