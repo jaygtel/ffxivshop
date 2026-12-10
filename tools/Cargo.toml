@@ -11,5 +11,8 @@ publish = false
 [dependencies]
 serde = { version = "1", features = ["derive"] }
 serde_json = "1"
+# The prices file is written with shop-core's types, the ones the site and the
+# orders service read it with (core/src/prices.rs).
+shop-core = { path = "../core" }
 toml_edit = "0.25"
 ureq = { version = "3", features = ["platform-verifier"] }
