@@ -1,0 +1,24 @@
+{
+  "updated": "2026-11-23T10:26:49Z",
+  "world": "Sagittarius",
+  "items": [
+    {
+      "id": 49263,
+      "hq": true,
+      "price": 89403,
+      "price_own_mats": 13168
+    },
+    {
+      "id": 51256,
+      "hq": false,
+      "price": 80000,
+      "price_own_mats": "ask"
+    },
+    {
+      "id": 49234,
+      "hq": true,
+      "price": 245869,
+      "price_own_mats": 235375
+    }
+  ]
+}
