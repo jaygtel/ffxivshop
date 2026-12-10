@@ -9,9 +9,9 @@ authors = ["Jason Telford"]
 publish = false
 
 # The site uses this crate in the browser, compiled to WebAssembly, and in
-# build.rs, and the orders and tales services use it on the server, so what
-# it depends on has to work in all of them. Keep it to these three: nothing
-# that needs a browser, a server or the network belongs here.
+# build.rs, and the orders and tales services and shop-tools use it on the
+# server, so what it depends on has to work in all of them. Keep it to these
+# three: nothing that needs a browser, a server or the network belongs here.
 [dependencies]
 serde = { version = "1", features = ["derive"] }
 serde_json = "1"
