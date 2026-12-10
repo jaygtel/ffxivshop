@@ -61,9 +61,18 @@ pub struct Shelf {
     /// headings and footers, which need no catalogue.
     about: api::Shop,
     held: RwLock<Option<Arc<Held>>>,
-    /// What was last said about the folder, so the same trouble is logged
-    /// once, not every minute.
-    said: Mutex<String>,
+    /// What the log was last told about the folder, so the same trouble is
+    /// logged once, not every minute.
+    said: Mutex<Said>,
+}
+
+/// The last thing the log was told about the folder.
+#[derive(Debug, Default, Clone, PartialEq, Eq)]
+struct Said {
+    words: String,
+    /// It said the folder couldn't be used. Once it can be again, the log
+    /// says so, even when the shop is the one already held.
+    trouble: bool,
 }
 
 /// The folder's files, as text.
@@ -94,7 +103,7 @@ impl Shelf {
             config,
             about,
             held: RwLock::new(None),
-            said: Mutex::new(String::new()),
+            said: Mutex::new(Said::default()),
         };
         shelf.look(Duration::ZERO);
         shelf
@@ -124,7 +133,7 @@ impl Shelf {
         let read = match self.read() {
             Ok(read) => read,
             Err(problem) => {
-                return self.say(format!(
+                return self.trouble(format!(
                     "Can't read the shop folder, so the shop stays as it is: {problem}"
                 ));
             }
@@ -156,7 +165,7 @@ impl Shelf {
         let catalogue = match assembled {
             Ok(catalogue) => catalogue,
             Err(problem) => {
-                return self.say(format!(
+                return self.trouble(format!(
                     "{} needs fixing, so the shop stays as it is:\n{problem}",
                     self.folder.join(&self.config.catalogue.stock).display()
                 ));
@@ -166,6 +175,18 @@ impl Shelf {
             .as_ref()
             .is_some_and(|held| held.catalogue.revision == catalogue.revision)
         {
+            // Nothing has changed, which is only worth a line when the last
+            // one said the folder couldn't be used: the log then shows that
+            // it has been put right, and the same mistake made again later
+            // is logged again rather than taken for one already reported.
+            if self.in_trouble() {
+                self.say(format!(
+                    "{} can be used again. The shop is as it was: {} item(s) on sale, revision {}.",
+                    self.folder.display(),
+                    catalogue.items.len(),
+                    catalogue.revision
+                ));
+            }
             return;
         }
 
@@ -206,13 +227,38 @@ impl Shelf {
 
     /// Logs `words`, unless they're what was said last.
     fn say(&self, words: String) {
+        self.tell(Said {
+            words,
+            trouble: false,
+        });
+    }
+
+    /// Logs that the folder can't be used, and why, unless that's what was
+    /// said last.
+    fn trouble(&self, words: String) {
+        self.tell(Said {
+            words,
+            trouble: true,
+        });
+    }
+
+    /// Whether the last thing said was that the folder couldn't be used.
+    fn in_trouble(&self) -> bool {
+        self.said
+            .lock()
+            .unwrap_or_else(|poisoned| poisoned.into_inner())
+            .trouble
+    }
+
+    /// Logs `now`, unless it's what the log was last told.
+    fn tell(&self, now: Said) {
         let mut said = self
             .said
             .lock()
             .unwrap_or_else(|poisoned| poisoned.into_inner());
-        if *said != words {
-            println!("{words}");
-            *said = words;
+        if *said != now {
+            println!("{}", now.words);
+            *said = now;
         }
     }
 
@@ -487,6 +533,54 @@ pub mod tests {
         fs::write(folder.join("stock.toml"), &good).unwrap();
         fresh.look(Duration::ZERO);
         assert_eq!(names(&fresh).len(), 7);
+        fs::remove_dir_all(folder).unwrap();
+    }
+
+    #[test]
+    fn the_log_says_when_the_folder_is_put_right() {
+        let folder = copy("put-right");
+        let shelf = Shelf::open(folder.clone(), sample_config());
+        let said = || shelf.said.lock().unwrap().clone();
+        let loaded = said();
+        assert!(loaded.words.starts_with("Loaded the shop from "));
+        assert!(!loaded.trouble);
+        // Nothing has changed, so there's nothing to say.
+        shelf.look(Duration::ZERO);
+        assert_eq!(said(), loaded);
+
+        let stock = folder.join("stock.toml");
+        let good = fs::read_to_string(&stock).unwrap();
+        fs::write(&stock, "[stock\nversion = 1").unwrap();
+        shelf.look(Duration::ZERO);
+        let broken = said();
+        assert!(broken.words.contains("needs fixing"), "{broken:?}");
+        assert!(broken.trouble);
+
+        // Put right, the shop is the one already held. The log says so,
+        // once.
+        fs::write(&stock, &good).unwrap();
+        shelf.look(Duration::ZERO);
+        let right = said();
+        assert!(right.words.contains("can be used again"), "{right:?}");
+        assert!(right.words.contains("7 item(s) on sale"), "{right:?}");
+        assert!(!right.trouble);
+        shelf.look(Duration::ZERO);
+        assert_eq!(said(), right);
+
+        // The same mistake again is new trouble, so it's logged again.
+        fs::write(&stock, "[stock\nversion = 1").unwrap();
+        shelf.look(Duration::ZERO);
+        assert_eq!(said(), broken);
+
+        // A folder that can't be read is put right the same way.
+        fs::remove_file(&stock).unwrap();
+        shelf.look(Duration::ZERO);
+        let unread = said();
+        assert!(unread.words.starts_with("Can't read the shop folder"));
+        assert!(unread.trouble);
+        fs::write(&stock, &good).unwrap();
+        shelf.look(Duration::ZERO);
+        assert_eq!(said(), right);
         fs::remove_dir_all(folder).unwrap();
     }
 
