@@ -310,8 +310,11 @@ impl Config {
                 self.location.plot
             ));
         }
-        if self.location.ward == 0 {
-            out.push("[location] wards are numbered from 1".into());
+        if !(1..=30).contains(&self.location.ward) {
+            out.push(format!(
+                "[location] ward is {}, but wards run from 1 to 30",
+                self.location.ward
+            ));
         }
 
         if let Some(prices) = &self.prices {
@@ -581,6 +584,29 @@ mod tests {
             err.contains("\"Carrd\" needs an address starting with https://"),
             "{err}"
         );
+    }
+
+    #[test]
+    fn the_house_is_at_a_ward_and_plot_the_game_has() {
+        let base = filled();
+        let at = |ward: u8, plot: u8| {
+            let text = base
+                .replacen("ward = 12", &format!("ward = {ward}"), 1)
+                .replacen("plot = 34", &format!("plot = {plot}"), 1);
+            assert_ne!(text, base);
+            Config::from_toml(&text)
+        };
+        // Each district has 30 wards of 60 plots, counting the subdivision.
+        assert!(at(1, 1).is_ok());
+        assert!(at(30, 60).is_ok());
+        for ward in [0, 31] {
+            let err = at(ward, 34).unwrap_err();
+            assert!(err.contains("wards run from 1 to 30"), "{err}");
+        }
+        for plot in [0, 61] {
+            let err = at(12, plot).unwrap_err();
+            assert!(err.contains("plots run from 1 to 60"), "{err}");
+        }
     }
 
     #[test]
