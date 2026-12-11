@@ -62,7 +62,7 @@ shop-orders [--listen ADDRESS] [--save-to FOLDER] [--assets ADDRESS] [--check] [
 
 ## Tags
 
-Each release has its own tag, such as `v0.7.0`. A tag is never moved or replaced, and there's no `latest` tag: use a release's `compose.yaml`, or a version tag. A version with a hyphen, such as `v0.7.0-rc.1`, is a release candidate: it's for development and never goes live, and `releases/latest` in the commands above always skips it. The [releases](https://github.com/jaygtel/ffxivshop/releases) list them all, with what changed.
+Each release has its own tag, such as `v0.8.0`. A tag is never moved or replaced, and there's no `latest` tag: use a release's `compose.yaml`, or a version tag. A version with a hyphen, such as `v0.8.0-rc.1`, is a release candidate: it's for development and never goes live, and `releases/latest` in the commands above always skips it. The [releases](https://github.com/jaygtel/ffxivshop/releases) list them all, with what changed.
 
 ## Source and support
 
