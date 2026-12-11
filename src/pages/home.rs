@@ -124,8 +124,8 @@ fn crafts_view(shop: &'static Shop) -> impl IntoView {
 }
 
 /// A few wares shown off (display::featured says which): each with its icon,
-/// its name, which opens it in the Eorzea Database as in the shop, its kind,
-/// which opens the shop at that kind, and its price.
+/// name, kind and price. The whole card is one link, which opens the shop at
+/// that ware's kind; the shop's list has the ware's Eorzea Database link.
 fn featured_view(shop: &'static Shop) -> Option<impl IntoView> {
     let featured = display::featured(shop);
     if featured.is_empty() {
@@ -161,18 +161,9 @@ fn featured_view(shop: &'static Shop) -> Option<impl IntoView> {
                             })}
                     </span>
                     <h3 class="home-ware-name">
-                        <a
-                            href=shop.edb_url(item)
-                            target="_blank"
-                            rel="noopener"
-                            title="Open in the Eorzea Database"
-                        >
-                            {item.name.clone()}
-                        </a>
+                        <a href=format!("{}#{}", pages::SHOP, item.category)>{item.name.clone()}</a>
                     </h3>
-                    <p class="home-ware-kind">
-                        <a href=format!("{}#{}", pages::SHOP, item.category)>{kind}</a>
-                    </p>
+                    <p class="home-ware-kind">{kind}</p>
                     {item
                         .standard
                         .map(|price| {
@@ -316,7 +307,7 @@ fn live_view(live: RwSignal<Option<Live>>, now: RwSignal<f64>) -> impl IntoView 
                     <h3 class="live-title">{stream.video.title.clone()}</h3>
                     {when}
                     <p>
-                        <a class="btn" href=pages::LIVE>
+                        <a class="btn home-cta" href=pages::LIVE>
                             {if on_air { "Watch it live" } else { "See the livestreams" }}
                         </a>
                     </p>
