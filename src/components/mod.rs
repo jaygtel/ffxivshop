@@ -12,10 +12,11 @@ mod sky;
 mod wares;
 
 pub use back_to_top::BackToTop;
-pub use contact::ContactCard;
+pub use contact::{ContactCard, how_to_order};
 pub use crafters::Crafters;
 pub use find_me::FindMe;
 pub use footer::Footer;
+pub use glyphs::{GilIcon, GlyphIcon};
 pub use hero::name_words;
 pub use order_slip::OrderSlip;
 pub use site_nav::{MenuOpen, SiteNav};
