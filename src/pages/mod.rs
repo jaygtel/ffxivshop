@@ -1,4 +1,4 @@
-//! The site's pages, each at its own address: the homepage (the hero) at /,
+//! The site's pages, each at its own address: the homepage at /,
 //! the shop at /shop, Tales From Eorzea at /tales (with each tale beneath
 //! it, at /tales/<slug>), its livestreams at /live, and the contact page at
 //! /contact. src/app.rs shows the page for the address. The navigation at
