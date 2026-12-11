@@ -87,7 +87,7 @@ pub fn SiteNav(shop: &'static Shop) -> impl IntoView {
                 request_animation_frame(|| browser::focus_quietly("top"));
             }
         };
-        pages::PAGES
+        pages::MENU
             .into_iter()
             .map(|(page, address)| {
                 view! {
