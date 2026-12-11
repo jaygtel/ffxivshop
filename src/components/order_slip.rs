@@ -237,7 +237,8 @@ pub fn OrderSlip(shop: &'static Shop, order: Order) -> impl IntoView {
                         </strong>
                     </div>
                     <p class="order-small" hidden=move || order.totals().unpriced == 0>
-                        "Items marked " <em>"Ask"</em>
+                        "Items marked "
+                        <em>"Ask"</em>
                         " have no price yet. I'll tell you the price when you send me your order."
                     </p>
                     <p class="order-small">
@@ -273,13 +274,18 @@ pub fn OrderSlip(shop: &'static Shop, order: Order) -> impl IntoView {
                         {MATS_RULE}
                     </p>
 
+                    // Each box says what it's for inside itself, until
+                    // something is typed in it. Its label stays for screen
+                    // readers, which don't all read a box's hint.
                     <div class="field">
-                        <label for="order-note">"Anything else?"</label>
+                        <label class="sr-only" for="order-note">
+                            "Anything else?"
+                        </label>
                         <input
                             id="order-note"
                             type="text"
                             maxlength=NOTE_LIMIT
-                            placeholder="Dye, materia, how many in HQ"
+                            placeholder="Anything else?"
                             prop:value=move || order.note.get()
                             on:input=move |ev| {
                                 order.note.set(event_target_value(&ev));
@@ -289,12 +295,14 @@ pub fn OrderSlip(shop: &'static Shop, order: Order) -> impl IntoView {
                     </div>
                     <div class="field-pair">
                         <div class="field">
-                            <label for="order-me">"Your character"</label>
+                            <label class="sr-only" for="order-me">
+                                "Your character"
+                            </label>
                             <input
                                 id="order-me"
                                 type="text"
                                 maxlength="30"
-                                placeholder="First and last name"
+                                placeholder="Your character"
                                 autocomplete="off"
                                 prop:value=move || order.character.get()
                                 on:input=move |ev| {
@@ -304,12 +312,14 @@ pub fn OrderSlip(shop: &'static Shop, order: Order) -> impl IntoView {
                             />
                         </div>
                         <div class="field">
-                            <label for="order-world">"Your world"</label>
+                            <label class="sr-only" for="order-world">
+                                "Your world"
+                            </label>
                             <input
                                 id="order-world"
                                 type="text"
                                 maxlength="20"
-                                placeholder="Cerberus"
+                                placeholder="Your world"
                                 autocomplete="off"
                                 prop:value=move || order.world.get()
                                 on:input=move |ev| {
@@ -323,12 +333,14 @@ pub fn OrderSlip(shop: &'static Shop, order: Order) -> impl IntoView {
                         .then(|| {
                             view! {
                                 <div class="field">
-                                    <label for="order-email">"Your email, so I can reply"</label>
+                                    <label class="sr-only" for="order-email">
+                                        "Your email, so I can reply"
+                                    </label>
                                     <input
                                         id="order-email"
                                         type="email"
                                         maxlength="254"
-                                        placeholder="name@example.com"
+                                        placeholder="Your email, so I can reply"
                                         autocomplete="email"
                                         prop:value=move || order.email.get()
                                         on:input=move |ev| {
