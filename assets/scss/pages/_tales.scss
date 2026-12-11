@@ -447,7 +447,9 @@
   height: 10px;
   padding: 2px;
   border: 1px solid var(--gold-hi);
-  background: var(--aether) content-box, #0b1430 padding-box;
+  // A colour may only be a background's last layer, so the aether heart is
+  // a gradient of one colour; the night fill under it hides the line.
+  background: linear-gradient(var(--aether), var(--aether)) content-box, #0b1430 padding-box;
   transform: translate(-50%, -50%) rotate(45deg);
   box-shadow: 0 0 10px rgba(127, 216, 255, 0.45);
 }
