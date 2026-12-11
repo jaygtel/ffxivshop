@@ -11,8 +11,9 @@ mod order;
 mod pages;
 
 // The shop's own code, shared with the services (core/): what the page is
-// sent, and the rules for an order, a message and the Tales pages.
-use shop_core::{api, basket, ids, message, tales};
+// sent, and the rules for an order, a message, the Tales pages and the Live
+// page.
+use shop_core::{api, basket, ids, live, message, tales};
 
 use app::App;
 use leptos::prelude::*;
