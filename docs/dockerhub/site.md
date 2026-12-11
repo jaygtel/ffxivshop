@@ -6,7 +6,7 @@ This image is the site itself: [unprivileged nginx](https://hub.docker.com/r/ngi
 
 - [`jgtel/aether-allure-orders`](https://hub.docker.com/r/jgtel/aether-allure-orders) answers the page with the shop, and emails the orders, and the messages from the contact page.
 - [`jgtel/aether-allure-prices`](https://hub.docker.com/r/jgtel/aether-allure-prices) builds the shop's item files, and works out their prices from the market board every week.
-- [`jgtel/aether-allure-tales`](https://hub.docker.com/r/jgtel/aether-allure-tales) gives it the Tales pages, read from Ghost.
+- [`jgtel/aether-allure-tales`](https://hub.docker.com/r/jgtel/aether-allure-tales) gives it the Tales pages, read from Ghost, and the Live page's livestreams, read from YouTube.
 
 The site and the three services share one Rust crate for what the page is sent, an order's sums and checks, and the Tales pages, so the page, the emailed receipts and the Tales pages always agree.
 
@@ -31,10 +31,11 @@ On its own, the page says the shop cannot be loaded, as there's no orders servic
 
 ## What it does
 
-- Serves the pages (`/`, `/shop` and `/contact`) on port 8080, and "not found" for any other address.
+- Serves the pages (`/`, `/shop`, `/live` and `/contact`) on port 8080, and "not found" for any other address.
 - Passes `/api/shop`, `/api/order` and `/api/contact` on to the orders service (`aether-allure-orders`, port 8080): the shop the page shows, the orders it sends and the contact page's messages. If the service can't be reached, the page says the shop cannot be loaded.
 - Passes the Tales pages (`/tales` and `/tales/…`) and `/api/tales/…` on to the tales service (`aether-allure-tales`, port 8080). If the service can't be reached, the Tales pages still open, and say the tales can't be loaded.
-- Lets browsers keep the build files, which have hashed names, for a year, and has them check everything else on every visit, so a new release shows straight away. The shop, the Tales pages and their pictures get theirs from the services that send them.
+- Passes `/api/live` on to the tales service too: what the Live page shows. If the service can't be reached, the Live page says the livestreams can't be loaded.
+- Lets browsers keep the build files, which have hashed names, for a year, and has them check everything else on every visit, so a new release shows straight away. The shop, the Tales pages, their pictures and the Live page's livestreams get theirs from the services that send them.
 - Runs as a non-root user. With the release's `compose.yaml`, it also runs on a read-only filesystem (with a tmpfs at `/tmp`), with no Linux capabilities, no ports published on the host, and a health check.
 
 ## Settings
