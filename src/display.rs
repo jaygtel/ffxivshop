@@ -85,6 +85,32 @@ pub fn profiles(social: &Social) -> Vec<(SocialSite, String)> {
     .collect()
 }
 
+/// How many wares the homepage shows off.
+pub const FEATURED: usize = 4;
+
+/// The wares the homepage shows off, as their places in the shop's list: the
+/// dearest ware in each category, then the dearest few of those, dearest
+/// first. Taking one from each category keeps them varied, where the dearest
+/// few of all might come from a single category. A ware priced "Ask" has no
+/// price to compare, so it's left out.
+pub fn featured(shop: &Shop) -> Vec<usize> {
+    let mut dearest: Vec<(usize, u64)> = Vec::new();
+    for category in &shop.categories {
+        let best = shop
+            .items
+            .iter()
+            .enumerate()
+            .filter(|(_, item)| item.category == category.key)
+            .filter_map(|(index, item)| Some((index, item.standard?)))
+            // The first of them in the shop's list, where prices tie.
+            .max_by(|a, b| a.1.cmp(&b.1).then(b.0.cmp(&a.0)));
+        dearest.extend(best);
+    }
+    dearest.sort_by(|a, b| b.1.cmp(&a.1).then(a.0.cmp(&b.0)));
+    dearest.truncate(FEATURED);
+    dearest.into_iter().map(|(index, _)| index).collect()
+}
+
 /// XIVAPI serves the game's icons as PNGs.
 pub fn icon_url(icon: u32) -> String {
     let folder = icon / 1000 * 1000;
@@ -106,6 +132,40 @@ pub fn per_words(stack: u32, yields: u32) -> Option<String> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn the_homepage_shows_off_the_dearest_ware_of_each_kind() {
+        let shop = crate::sample_shop();
+        let names: Vec<&str> = featured(&shop)
+            .into_iter()
+            .map(|index| shop.items[index].name.as_str())
+            .collect();
+        // One from each category, dearest first, and four at most. The
+        // housing category's dearest priced ware is 50,000 gil, behind
+        // these; its other ware is priced "Ask", so it isn't counted.
+        assert_eq!(
+            names,
+            [
+                "Sample Rapier",
+                "Sample Longcoat",
+                "Sample Hatchet",
+                "Sample Ring"
+            ]
+        );
+
+        // Nothing to show off in a shop where everything is "Ask".
+        let mut asking = shop.clone();
+        for item in &mut asking.items {
+            item.standard = None;
+        }
+        assert!(featured(&asking).is_empty());
+
+        // Where prices tie, the first in the shop's list.
+        let mut tied = shop.clone();
+        tied.items[6].category = "arms".into();
+        tied.items[6].standard = tied.items[0].standard;
+        assert_eq!(featured(&tied)[0], 0);
+    }
 
     #[test]
     fn the_status_has_its_words_and_colour() {
