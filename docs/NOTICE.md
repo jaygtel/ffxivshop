@@ -82,6 +82,32 @@ Screenshots of the game in them are Square Enix's: see
 The tales service in [`tales/`](../tales) only reads the published tales from
 Ghost and passes them on. Its code stays under the BSD licence.
 
+## The livestreams: all rights reserved
+
+© Jason Telford. All rights reserved. The livestreams, videos and Shorts on
+the Live page, Tales From Eorzea: Live, with their titles and pictures, are
+kept on the shop's YouTube channel, not in this repository. The BSD 3-Clause
+License does not cover them, and they may not be copied, changed or reused
+without Jason Telford's written permission. The game shown in them is Square
+Enix's: see
+[below](#final-fantasy-xiv-game-data-and-assets-their-respective-terms).
+
+The tales service only reads what the channel shows publicly, through
+YouTube's Data API, and passes it on. The Live page plays each video in
+YouTube's own player, which a visitor's browser loads from YouTube when they
+press play, and shows each video's picture from YouTube's servers. The player
+and YouTube's services are YouTube's, under
+[YouTube's own terms](https://www.youtube.com/t/terms). YouTube is a trademark
+of Google LLC. The site names YouTube only to say where its videos are kept
+and to link to them, shows none of YouTube's marks, and is not affiliated with
+or endorsed by YouTube or Google.
+
+The code that reads the channel
+([`tales/src/youtube.rs`](../tales/src/youtube.rs)) and shows the page
+([`src/pages/live.rs`](../src/pages/live.rs)) stays under the BSD licence. So
+does the sample content the service sends until a channel is set, which is
+made up.
+
 ## Fonts: SIL Open Font License
 
 The fonts in [`assets/fonts/`](../assets/fonts) are not under the BSD licence.
@@ -129,6 +155,8 @@ Telford's copyright covers:
   [XIVAPI](https://v2.xivapi.com) and which aren't kept in this repository;
 - screenshots of the game in the tales, which the tales service passes on from
   Ghost and which aren't kept in this repository either;
+- the game as it's shown in the livestreams, videos and Shorts on the Live
+  page, which are kept on YouTube;
 - the screenshot of the game shown as the newest tale's picture in the footer
   screenshots in [`docs/images/footer/`](images/footer);
 - the [Eorzea Database](https://eu.finalfantasyxiv.com/lodestone/playguide/db/)
