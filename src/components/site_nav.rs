@@ -1,22 +1,20 @@
-//! The navigation bar on every page but the homepage. It sits at the very top
-//! of the page and scrolls away with it: dark glass with a very slight
-//! shadow, and a gold line along its foot that runs into the emblem's gold
-//! ring on each side. The hero's emblem, with all its animation, sits in the
-//! centre, hanging below the bar.
+//! The navigation bar on every page. It sits at the very top of the page and
+//! scrolls away with it: dark glass with a very slight shadow, and a gold line
+//! along its foot that runs into the emblem's gold ring on each side. The
+//! welcome overlay's emblem, with all its animation, sits in the centre,
+//! hanging below the bar.
 //!
-//! From 961px wide, the shop's name, set like the hero's, sits on the left
-//! and the pages on the right, which glow very slightly under the pointer.
-//! The name and the emblem both lead to the homepage.
+//! From 961px wide, the shop's name, set like the welcome overlay's, sits on
+//! the left and the pages on the right, which glow very slightly under the
+//! pointer. The name and the emblem both lead to the homepage.
 //!
 //! Narrower than that, the bar holds only the emblem, which opens and closes
-//! the menu: the hero's panel, frame and all, filling the screen below the
-//! bar and holding the name, the divider and the pages. The top edge of its
-//! frame takes the place of the bar's gold line while it's open, with the
-//! emblem over it. Choosing a page or pressing Escape also closes it. While it's
-//! open, the page behind it can't scroll or be reached (see src/app.rs).
-//!
-//! The homepage has no bar: its hero already carries the emblem and the
-//! name, and Order Now leads to the shop.
+//! the menu: the welcome overlay's panel, frame and all, filling the screen
+//! below the bar and holding the name, the divider and the pages. The top edge
+//! of its frame takes the place of the bar's gold line while it's open, with
+//! the emblem over it. Choosing a page or pressing Escape also closes it.
+//! While it's open, the page behind it can't scroll or be reached (see
+//! src/app.rs).
 
 use super::hero::{CORNERS, divider_art, emblem_art, name_words};
 use crate::api::Shop;
