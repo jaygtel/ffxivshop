@@ -12,6 +12,11 @@
 //! own, so nothing here searches: the newest uploads are listed, then looked
 //! up, and the stream that leads the page is chosen from those (`choose`).
 //!
+//! Only the channel's own videos are shown. A public playlist can hold
+//! anyone's videos, such as a playlist of favourite songs, and the site
+//! shouldn't play other people's work, so a playlist is only passed on when
+//! every video in it was uploaded by the channel (`all_its_own`).
+//!
 //! Until both settings are there, the page gets `sample`: made-up content,
 //! so the page's layout can be seen before the channel is connected.
 
@@ -31,6 +36,9 @@ const MOST_JSON: u64 = 4 * 1024 * 1024;
 const AT_ONCE: &str = "50";
 /// Playlists are read 50 at a time, up to 500.
 const MOST_PLAYLIST_PAGES: usize = 10;
+/// A playlist's videos are checked 50 at a time, up to 500. A longer
+/// playlist can't be checked to its end, so it's left out.
+const MOST_VIDEO_PAGES: usize = 10;
 /// How many Shorts the page shows.
 const SHORTS: usize = 12;
 /// A stream still marked as coming this long after it should have started
@@ -77,6 +85,10 @@ struct Snippet {
     /// On an entry in a playlist: the video it is.
     #[serde(default, rename = "resourceId")]
     resource: Resource,
+    /// On an entry in a playlist: the channel that uploaded the video.
+    /// YouTube leaves it out for a video that's private or deleted.
+    #[serde(default, rename = "videoOwnerChannelId")]
+    owner: Option<String>,
 }
 
 #[derive(Debug, Default, Deserialize)]
@@ -312,8 +324,44 @@ impl YouTube {
         Ok(choose(videos, now))
     }
 
-    /// Every public playlist with something in it, newest first. (With a
-    /// key alone, YouTube only lists the public ones.)
+    /// Whether every video in a playlist was uploaded by `channel`, so the
+    /// site only plays the channel's own videos. Videos that are private or
+    /// deleted don't count either way, as nobody can play them. A playlist
+    /// with nothing of the channel's own to play, or too long to check to
+    /// its end, doesn't pass.
+    fn all_its_own(&self, playlist: &str, channel: &str) -> Result<bool, String> {
+        let mut own = 0;
+        let mut next: Option<String> = None;
+        for _ in 0..MOST_VIDEO_PAGES {
+            let mut query = vec![
+                ("part", "snippet"),
+                ("playlistId", playlist),
+                ("maxResults", AT_ONCE),
+            ];
+            if let Some(token) = &next {
+                query.push(("pageToken", token));
+            }
+            let Some(list) = self.read::<Entry>("playlistItems", &query)? else {
+                return Ok(false);
+            };
+            for entry in list.items {
+                match entry.snippet.owner {
+                    Some(owner) if owner == channel => own += 1,
+                    Some(_) => return Ok(false),
+                    None => {}
+                }
+            }
+            next = list.next;
+            if next.is_none() {
+                return Ok(own > 0);
+            }
+        }
+        Ok(false)
+    }
+
+    /// Every public playlist of the channel's own videos, newest first.
+    /// (With a key alone, YouTube only lists the public ones.) A playlist
+    /// with anyone else's video in it is left out: see `all_its_own`.
     pub fn playlists(&self, channel: &str) -> Result<Vec<Playlist>, String> {
         let mut playlists = Vec::new();
         let mut next: Option<String> = None;
@@ -345,7 +393,13 @@ impl YouTube {
                 break;
             }
         }
-        Ok(playlists)
+        let mut own = Vec::with_capacity(playlists.len());
+        for playlist in playlists {
+            if self.all_its_own(&playlist.id, channel)? {
+                own.push(playlist);
+            }
+        }
+        Ok(own)
     }
 
     /// The channel's newest Shorts. YouTube keeps a playlist of each

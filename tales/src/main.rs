@@ -1287,11 +1287,16 @@ mod tests {
                 return StatusCode::FORBIDDEN.into_response();
             }
             let on_air = *state.on_air.lock().unwrap();
-            let entry = |id: &str| {
+            // An entry in a playlist, uploaded by `owner`.
+            let entry_by = |id: &str, owner: &str| {
                 format!(
-                    r#"{{"snippet":{{"title":"Video {id}","resourceId":{{"videoId":"{id}"}},"thumbnails":{{"high":{{"url":"https://i.ytimg.com/vi/{id}/hqdefault.jpg"}}}}}}}}"#
+                    r#"{{"snippet":{{"title":"Video {id}","videoOwnerChannelId":"{owner}","resourceId":{{"videoId":"{id}"}},"thumbnails":{{"high":{{"url":"https://i.ytimg.com/vi/{id}/hqdefault.jpg"}}}}}}}}"#
                 )
             };
+            let entry = |id: &str| entry_by(id, CHANNEL);
+            // Made private since: no owner and no picture.
+            let hidden =
+                r#"{"snippet":{"title":"Private video","resourceId":{"videoId":"hidden"}}}"#;
             let items: Vec<String> = match (list.as_str(), query.get("playlistId")) {
                 ("channels", _)
                     if query.get("forHandle").map(String::as_str) == Some("@standin") =>
@@ -1305,12 +1310,42 @@ mod tests {
                     vec![entry("newest"), entry("upload"), entry("ended")]
                 }
                 ("playlistItems", Some(playlist)) if playlist == "UUSHstandinchannel" => {
+                    vec![entry("short1"), hidden.to_string(), entry("short2")]
+                }
+                // The channel's own videos, on two pages for PLone.
+                ("playlistItems", Some(playlist)) if playlist == "PLone" => {
+                    if query.get("pageToken").map(String::as_str) == Some("more") {
+                        vec![entry("one3")]
+                    } else {
+                        let body = format!(
+                            r#"{{"items":[{},{}],"nextPageToken":"more"}}"#,
+                            entry("one1"),
+                            entry("one2")
+                        );
+                        return ([(header::CONTENT_TYPE, "application/json")], body)
+                            .into_response();
+                    }
+                }
+                ("playlistItems", Some(playlist)) if playlist == "PLtwo" => {
+                    vec![entry("two1"), hidden.to_string()]
+                }
+                ("playlistItems", Some(playlist)) if playlist == "PLthree" => {
+                    vec![entry("three1")]
+                }
+                // Someone else's videos, and a mix of theirs and the
+                // channel's own.
+                ("playlistItems", Some(playlist)) if playlist == "PLmusic" => {
                     vec![
-                        entry("short1"),
-                        // Made private since: no picture.
-                        r#"{"snippet":{"title":"Private video","resourceId":{"videoId":"hidden"}}}"#.to_string(),
-                        entry("short2"),
+                        entry_by("song1", "UCsomeoneelse"),
+                        entry_by("song2", "UCanother"),
                     ]
+                }
+                ("playlistItems", Some(playlist)) if playlist == "PLmixed" => {
+                    vec![entry("mine"), entry_by("theirs", "UCsomeoneelse")]
+                }
+                // Only videos nobody can play.
+                ("playlistItems", Some(playlist)) if playlist == "PLgone" => {
+                    vec![hidden.to_string()]
                 }
                 ("playlistItems", _) => {
                     return (
@@ -1351,15 +1386,18 @@ mod tests {
                             r#"{{"id":"{id}","snippet":{{"title":"Playlist {id}","thumbnails":{{"medium":{{"url":"https://i.ytimg.com/vi/{id}/mqdefault.jpg"}}}}}},"contentDetails":{{"itemCount":{count}}}}}"#
                         )
                     };
-                    // Two pages, and an empty playlist that isn't shown.
+                    // Two pages, an empty playlist that isn't shown, and
+                    // three that aren't all the channel's own videos.
                     if query.get("pageToken").map(String::as_str) == Some("second") {
-                        vec![playlist("PLthree", 3)]
+                        vec![playlist("PLthree", 3), playlist("PLgone", 1)]
                     } else {
                         let body = format!(
-                            r#"{{"items":[{},{},{}],"nextPageToken":"second"}}"#,
+                            r#"{{"items":[{},{},{},{},{}],"nextPageToken":"second"}}"#,
                             playlist("PLone", 12),
                             playlist("PLempty", 0),
-                            playlist("PLtwo", 1)
+                            playlist("PLmusic", 72),
+                            playlist("PLtwo", 1),
+                            playlist("PLmixed", 2)
                         );
                         return ([(header::CONTENT_TYPE, "application/json")], body)
                             .into_response();
@@ -1428,7 +1466,9 @@ mod tests {
         assert_eq!(feature.video.id, "newest");
         assert_eq!(feature.state, live::State::Upcoming);
         assert_eq!(feature.starts.as_deref(), Some("2026-12-13T19:00:00Z"));
-        // Every playlist with something in it, from both pages.
+        // Every playlist of the channel's own videos, from both pages. The
+        // playlists of other people's videos, the mixed one and the one
+        // with nothing to play are left out.
         let playlists: Vec<(&str, u32)> = live
             .playlists
             .iter()
@@ -1441,10 +1481,11 @@ mod tests {
         );
         let shorts: Vec<&str> = live.shorts.iter().map(|short| short.id.as_str()).collect();
         assert_eq!(shorts, ["short1", "short2"]);
-        // Six requests: the channel, its uploads, their details, two pages
-        // of playlists and the Shorts. None of them a search.
+        // Thirteen requests: the channel, its uploads, their details, two
+        // pages of playlists, each of the six playlists' videos (two pages
+        // for one of them) and the Shorts. None of them a search.
         let asked = youtube.asked.lock().unwrap().clone();
-        assert_eq!(asked.len(), 6, "{asked:?}");
+        assert_eq!(asked.len(), 13, "{asked:?}");
         assert!(asked.iter().all(|a| !a.contains("/search")), "{asked:?}");
 
         // Within the minute, nothing is asked again.
@@ -1452,7 +1493,7 @@ mod tests {
         let soon = start + Duration::from_secs(30);
         let live = service.live(soon, noon + 30).await.unwrap();
         assert_eq!(live.feature.unwrap().state, live::State::Upcoming);
-        assert_eq!(youtube.asked.lock().unwrap().len(), 6);
+        assert_eq!(youtube.asked.lock().unwrap().len(), 13);
 
         // After it, only the stream is: two requests, and it's on air.
         let later = start + FRESH + Duration::from_secs(1);
@@ -1462,7 +1503,7 @@ mod tests {
             (feature.video.id.as_str(), feature.state),
             ("newest", live::State::Live)
         );
-        assert_eq!(youtube.asked.lock().unwrap().len(), 8);
+        assert_eq!(youtube.asked.lock().unwrap().len(), 15);
 
         // While YouTube turns the key down, the copy from before is used.
         *youtube.refuse.lock().unwrap() = Some(403);
