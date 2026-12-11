@@ -13,9 +13,10 @@ use crate::api::{Shop, gil};
 use crate::browser;
 use crate::display::{self, Soon, icon_url};
 use crate::order::Order;
+use crate::pages;
 use leptos::ev;
 use leptos::prelude::*;
-use leptos_router::hooks::use_location;
+use leptos_router::hooks::{use_location, use_query_map};
 use std::cmp::Reverse;
 
 #[derive(Clone, Copy, PartialEq, Eq)]
@@ -83,20 +84,38 @@ pub fn Wares(shop: &'static Shop, order: Order) -> impl IntoView {
     // when the part after # changes (Back and Forward, say), and whenever the
     // site moves to another address, such as the navigation's Shop link,
     // which has no # (and the router changes it without a hashchange).
-    let tab = RwSignal::new(known(browser::hash()));
+    //
+    // A link from another page, such as a card on the homepage, brings the
+    // shop up before the browser's address has changed. So the router's
+    // address is read here, which is already the new one, and not the
+    // browser's.
+    let location = use_location();
+    let asked = move || known(location.hash.get().trim_start_matches('#').to_string());
+    let tab = RwSignal::new(asked());
     let listener = window_event_listener(ev::hashchange, move |_| tab.set(known(browser::hash())));
     on_cleanup(move || listener.remove());
-    let location = use_location();
     Effect::new(move |_| {
         location.pathname.track();
-        location.hash.track();
-        let now = known(browser::hash());
+        let now = asked();
         if tab.with_untracked(|t| *t != now) {
             tab.set(now);
         }
     });
 
-    let query = RwSignal::new(String::new());
+    // The search starts with what the address asks for, so /shop?search=Rapier
+    // links work (pages::shop_search writes them), and follows it when the
+    // site moves to another address. Typing in the box leaves the address
+    // as it is.
+    let wanted = use_query_map();
+    let search = Memo::new(move |_| wanted.with(|map| map.get(pages::SEARCH).unwrap_or_default()));
+    let query = RwSignal::new(search.get_untracked());
+    Effect::new(move |_| {
+        let now = search.get();
+        if query.with_untracked(|q| *q != now) {
+            query.set(now);
+        }
+    });
+
     let sort = RwSignal::new(SortBy::Featured);
 
     let matches = move |index: usize| {
