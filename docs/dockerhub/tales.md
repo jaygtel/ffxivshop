@@ -19,6 +19,7 @@ It listens on port 8080. The site reaches it on the project's own network, and t
 
 - Answers the Tales pages, `/tales` and `/tales/<slug>`, with the site's own `index.html` and each page's link-preview tags written in: the title and description, Open Graph and X card tags, the canonical address and structured data. For a tale with spoilers, previews only use a picture chosen for sharing, never the tale's feature image.
 - Gives the site's code the cards, newest first and 12 to a page, and each tale, cleaned of anything the site doesn't show, with the tales before and after it (`/api/tales/posts`).
+- Gives the site's code who writes the tales (`/api/tales/author`): the name, picture and line about themselves on their Ghost profile, for the homepage's introduction. It's kept for a quarter of an hour.
 - Serves the tales' pictures from Ghost (`/tales/images/…`), in the sizes the page asks for, and lets browsers keep them for a year.
 - Keeps each answer from Ghost for a minute, so a newly published tale shows within a minute. If Ghost can't be reached, it keeps serving the last copy it had, up to a day old. With nothing to serve, the Tales pages say the tales can't be loaded.
 - Only reads published tales: previews, and everything else in Ghost, stay there.
