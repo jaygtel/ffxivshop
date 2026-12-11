@@ -1,24 +1,44 @@
+@use '../abstracts/controls';
+
+// Every button on the site, and every link that's set as one, is a .btn, in
+// one of two styles (a profile's round icon has a third, .social-icon,
+// below):
+//
+// - .btn alone, the dark one: gold letters on a faint gold wash, for the
+//   lesser things to do (Add, Copy);
+// - .btn.btn-primary, the bright one: dark letters on gold, in a dark gap
+//   and a faint gold ring, for the main thing to do (Order Now, Send,
+//   Member Login, Subscribe).
+//
+// Its size and shape come from one more class, whatever its style:
+// .btn-large for a button that stands alone, such as Order Now, and
+// .btn-round for an icon in a circle. A button's own class (.footer-login,
+// say) only places it: its look comes from here, so buttons match wherever
+// they are. Give a button's own rules the .btn too (.btn.footer-login) where
+// they load before this partial, so they win.
 .btn {
   appearance: none;
   display: inline-flex;
   align-items: center;
   justify-content: center;
   gap: 6px;
-  padding: 7px 14px;
+  @include controls.usual-button;
   border: 1px solid var(--gold-line);
   border-radius: 3px;
   background: linear-gradient(180deg, rgba(217, 180, 90, 0.2), rgba(217, 180, 90, 0.06));
   box-shadow: inset 0 1px 0 rgba(248, 233, 187, 0.12);
   color: var(--gold-1);
-  font: inherit;
-  font-size: var(--step--1);
-  font-weight: 500;
+  // Every button's letters are the display face's, as the headings' are.
+  font-family: var(--font-display);
+  font-weight: 700;
+  letter-spacing: 0.06em;
   line-height: 1.3;
   white-space: nowrap;
   // A link can be a button too: it's the button that shows it can be
   // pressed, so it has no underline.
   text-decoration: none;
   cursor: pointer;
+  transition: border-color 0.2s ease, color 0.2s ease;
 }
 
 .btn:hover {
@@ -35,16 +55,78 @@
   border-color: var(--gold-hi);
   background: linear-gradient(180deg, #f8e9bb 0%, #e5c477 45%, #c3953f 100%);
   box-shadow:
-    0 0 18px rgba(217, 180, 90, 0.2),
-    inset 0 1px 0 rgba(255, 255, 255, 0.55);
+    0 0 0 4px rgba(6, 10, 26, 0.55),
+    0 0 0 5px rgba(217, 180, 90, 0.24),
+    0 0 30px rgba(217, 180, 90, 0.24),
+    inset 0 1px 0 rgba(255, 255, 255, 0.5);
   color: var(--ink-on-gold);
-  font-weight: 700;
 }
 
 .btn-primary:hover {
   border-color: #fff3cf;
   background: linear-gradient(180deg, #fff4d2 0%, #eed18b 45%, #cfa24b 100%);
   color: var(--ink-on-gold);
+}
+
+// A button that stands alone.
+.btn-large {
+  min-height: controls.$large-control;
+  padding: 10px 26px;
+  font-size: 1rem;
+}
+
+// An icon in a circle. The focus ring stays round (the site-wide one rounds
+// corners to 3px).
+.btn-round {
+  @include controls.round-button;
+}
+
+.btn-round:focus-visible {
+  border-radius: 50%;
+}
+
+// The third style: a link to one of the shop's profiles elsewhere (Discord,
+// X, the Lodestone, YouTube) or its email, as a round icon. Drawn like Back
+// to top, the emblem's night disc in a gold ring, with an aether glow under
+// the pointer. Every such link is a .social-icon, in the footer and under
+// Sigrid's picture alike, so they match wherever they are.
+.social-icon {
+  display: grid;
+  place-items: center;
+  width: controls.$control;
+  height: controls.$control;
+  border: 1px solid var(--gold-line);
+  border-radius: 50%;
+  background: radial-gradient(circle at 50% 45%, #10204a 0%, #0a1433 55%, #060c22 100%);
+  box-shadow:
+    0 6px 16px rgba(0, 0, 0, 0.45),
+    inset 0 1px 0 rgba(248, 233, 187, 0.12);
+  color: var(--gold-2);
+  transition: border-color 0.2s ease, color 0.2s ease, box-shadow 0.2s ease;
+}
+
+.social-icon:hover {
+  border-color: var(--gold-hi);
+  color: var(--gold-1);
+  box-shadow:
+    0 6px 16px rgba(0, 0, 0, 0.45),
+    0 0 18px rgba(127, 216, 255, 0.3),
+    inset 0 1px 0 rgba(248, 233, 187, 0.12);
+}
+
+// Keep the focus ring round (the site-wide one rounds corners to 3px).
+.social-icon:focus-visible {
+  border-radius: 50%;
+}
+
+.social-icon .brand-icon {
+  width: 18px;
+  height: 18px;
+}
+
+.social-icon .glyph-icon {
+  width: 22px;
+  height: 22px;
 }
 
 .linkish {
