@@ -106,7 +106,8 @@
 }
 
 // A kind of ware: its glyph, its name and how many wares it has. The whole
-// card opens the shop at that kind.
+// card opens the shop at that kind: the card is the link, so the name has
+// no underline, and the card's border brightens under the pointer or focus.
 .home-kinds {
   grid-template-columns: repeat(auto-fit, minmax(min(100%, 300px), 1fr));
 }
@@ -116,11 +117,17 @@
   align-items: center;
   gap: 14px;
   padding: 14px 16px;
+}
+
+.home-kind,
+.home-ware {
   transition: border-color 0.2s ease;
 }
 
 .home-kind:hover,
-.home-kind:focus-within {
+.home-kind:focus-within,
+.home-ware:hover,
+.home-ware:focus-within {
   border-color: var(--gold-hi);
 }
 
@@ -141,7 +148,8 @@
 }
 
 // The link covers its card, so the whole card can be pressed.
-.home-kind-name::after {
+.home-kind-name::after,
+.home-ware-name a::after {
   content: "";
   position: absolute;
   inset: 0;
@@ -154,7 +162,8 @@
   font-variant-numeric: tabular-nums lining-nums;
 }
 
-// A featured ware: its icon, name, kind and price, in the middle.
+// A featured ware: its icon, name, kind and price, in the middle. The whole
+// card opens the shop at that ware's kind, as a kind's card does.
 .home-wares {
   grid-template-columns: repeat(auto-fit, minmax(min(100%, 200px), 1fr));
 }
@@ -178,8 +187,14 @@
   overflow-wrap: anywhere;
 }
 
+.home-ware-name a {
+  color: var(--gold-1);
+  text-decoration: none;
+}
+
 .home-ware-kind {
   margin: 0;
+  color: var(--muted);
   font-size: var(--step--1);
 }
 
@@ -254,7 +269,7 @@
   gap: 10px;
 }
 
-.home-live .btn {
+.home-live .btn.home-cta {
   margin-top: 6px;
 }
 
