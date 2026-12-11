@@ -1,0 +1,29 @@
+// The sizes and shapes the site's buttons and form fields share, each written
+// once and used by name: @use '../abstracts/controls'; then
+// @include controls.round-button; (components/_buttons.scss has the buttons'
+// own rules, base/_forms.scss the fields').
+
+// How tall a field is, and a round button: the footer's icons, the email
+// box and the round Subscribe button beside it are all this tall.
+$control: 42px;
+// How tall a large button is, such as Member Login.
+$large-control: 47px;
+
+// A button's usual size, such as Add. For a button that's large at some
+// widths and this size at others, where its class can't change.
+@mixin usual-button {
+  min-height: 34px;
+  padding: 6px 16px;
+  font-size: var(--step--1);
+}
+
+// A round button: an icon alone, in a circle. For a button that's only round
+// at some widths, where the .btn-round class can't be used.
+@mixin round-button($size: $control) {
+  width: $size;
+  min-width: 0;
+  height: $size;
+  min-height: 0;
+  padding: 0;
+  border-radius: 50%;
+}
