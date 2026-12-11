@@ -49,7 +49,7 @@ pub(super) fn divider_art(prefix: &str) -> String {
 /// ampersand in italic Cormorant. Each word is its own span; intro.js and the
 /// phone layout (a word per line) both rely on that. The navigation and its
 /// menu set the name the same way.
-pub(super) fn name_words(name: &str) -> impl IntoView + use<> {
+pub fn name_words(name: &str) -> impl IntoView + use<> {
     name.split_whitespace()
         .enumerate()
         .map(|(i, word)| {
