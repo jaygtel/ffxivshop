@@ -42,7 +42,8 @@ pub struct Live {
     /// channel has never streamed.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub feature: Option<Stream>,
-    /// Every public playlist that has something in it, newest first.
+    /// Every public playlist of the channel's own videos, newest first. A
+    /// playlist with anyone else's video in it is left out.
     #[serde(default)]
     pub playlists: Vec<Playlist>,
     /// The newest Shorts, newest first.
