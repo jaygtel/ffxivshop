@@ -1,0 +1,70 @@
+@use '../abstracts/media';
+
+// The homepage (src/pages/home.rs), under the navigation bar: the welcome,
+// a window with the shop's title, name and tagline in the middle and the way
+// into the shop under them. The name is set like the welcome overlay's
+// (shared rules in components/_hero.scss).
+.home {
+  display: grid;
+  gap: clamp(22px, 3vw, 34px);
+}
+
+.home-welcome .window-body {
+  justify-items: center;
+  gap: 6px;
+  padding: clamp(28px, 5vw, 54px) clamp(18px, 5vw, 56px) clamp(30px, 5vw, 50px);
+  text-align: center;
+}
+
+// «title», set like the welcome overlay's overline.
+.home-overline {
+  margin: 0;
+  color: var(--gold-1);
+  font-family: var(--font-display);
+  font-size: clamp(0.66rem, 1.7vw, 0.8rem);
+  font-weight: 500;
+  letter-spacing: 0.44em;
+  text-indent: 0.44em;
+  text-transform: uppercase;
+  opacity: 0.78;
+}
+
+// A little smaller than in the overlay, as it shares the page here.
+.home-name {
+  margin: 10px 0 4px;
+  font-size: clamp(2rem, 4.6vw, 3.1rem);
+}
+
+// The tagline, set like the welcome overlay's.
+.home-lore {
+  max-width: 58ch;
+  margin: 8px 0 0;
+  color: var(--muted);
+  font-family: var(--font-lore);
+  font-size: clamp(1.12rem, 2.8vw, 1.42rem);
+  font-style: italic;
+  font-weight: 500;
+  line-height: 1.55;
+  text-wrap: balance;
+}
+
+.home-welcome .btn.home-cta {
+  margin-top: clamp(16px, 2.6vh, 24px);
+}
+
+// Phones: the name a word per line, as in the overlay.
+@include media.phone {
+  .home-name {
+    font-size: clamp(2.1rem, 10.5vw, 3rem);
+    line-height: 1.04;
+  }
+
+  .home-name .w,
+  .home-name .amp {
+    display: block;
+  }
+
+  .home-name .amp {
+    font-size: 0.72em;
+  }
+}
