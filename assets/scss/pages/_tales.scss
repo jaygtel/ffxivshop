@@ -571,6 +571,13 @@
   flex: none;
   width: 72px;
   height: 72px;
+}
+
+// Sigrid's picture has the same border wherever it is: here, and larger in
+// the homepage's Meet Sigrid (pages/_home.scss). A gold line, a dark gap
+// and a faint gold ring, around a round crop.
+.tale-author-picture,
+.home-portrait img {
   border: 1px solid var(--gold-line);
   border-radius: 50%;
   object-fit: cover;
