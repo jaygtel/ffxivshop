@@ -124,8 +124,10 @@ fn crafts_view(shop: &'static Shop) -> impl IntoView {
 }
 
 /// A few wares shown off (display::featured says which): each with its icon,
-/// name, kind and price. The whole card is one link, which opens the shop at
-/// that ware's kind; the shop's list has the ware's Eorzea Database link.
+/// name, kind and price. The whole card is one link, which opens the shop
+/// with a search for that ware, so the list shows it alone (or with any
+/// other ware whose name holds its name). The ware has its Eorzea Database
+/// link there.
 fn featured_view(shop: &'static Shop) -> Option<impl IntoView> {
     let featured = display::featured(shop);
     if featured.is_empty() {
@@ -161,7 +163,7 @@ fn featured_view(shop: &'static Shop) -> Option<impl IntoView> {
                             })}
                     </span>
                     <h3 class="home-ware-name">
-                        <a href=format!("{}#{}", pages::SHOP, item.category)>{item.name.clone()}</a>
+                        <a href=pages::shop_search(&item.name)>{item.name.clone()}</a>
                     </h3>
                     <p class="home-ware-kind">{kind}</p>
                     {item
@@ -183,7 +185,7 @@ fn featured_view(shop: &'static Shop) -> Option<impl IntoView> {
         <section class="home-shelf" aria-labelledby="home-featured-title">
             <header class="home-shelf-title">
                 <h2 id="home-featured-title">"Featured wares"</h2>
-                <a class="home-shelf-more" href=pages::SHOP>
+                <a class="btn home-shelf-more" href=pages::SHOP>
                     "See all the wares"
                 </a>
             </header>
@@ -251,7 +253,10 @@ fn sigrid_view(author: RwSignal<Option<Author>>) -> impl IntoView {
                 <div class="home-sigrid-words">
                     {MEET_SIGRID.into_iter().map(|words| view! { <p>{words}</p> }).collect_view()}
                     <p>
-                        <a href=pages::TALES>"Read " {tales::NAME}</a>
+                        <a class="btn home-cta" href=pages::TALES>
+                            "Read "
+                            {tales::NAME}
+                        </a>
                     </p>
                 </div>
             </div>
