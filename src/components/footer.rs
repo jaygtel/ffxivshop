@@ -25,8 +25,9 @@
 //! The lower band, deeper night, holds who owns what: the site design, the
 //! shop in game, and the game itself.
 //!
-//! The pages here are the one way to Tales and Contact from the homepage,
-//! which has no navigation bar.
+//! The pages here are the one way to Tales and Live from the homepage, which
+//! has no navigation bar. They're the navigation's pages (`MENU` in
+//! src/pages/mod.rs), so the contact page isn't among them.
 
 use super::glyphs::{DiscordIcon, LodestoneIcon, MailIcon, XIcon};
 use super::hero::{divider_art, emblem_art, name_words};
@@ -475,7 +476,7 @@ fn FooterLinks(shop: &'static Shop) -> impl IntoView {
             </h2>
             <nav aria-label="Footer">
                 <ul class="footer-pages">
-                    {pages::PAGES
+                    {pages::MENU
                         .into_iter()
                         .map(|(page, address)| {
                             view! {
