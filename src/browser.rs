@@ -438,6 +438,46 @@ pub fn media_matches(query: &str) -> bool {
         .is_some_and(|list| list.matches())
 }
 
+/// Whether the page is out of sight: in a tab behind another, or in a
+/// minimised window.
+pub fn page_hidden() -> bool {
+    web_sys::window()
+        .and_then(|w| w.document())
+        .is_some_and(|document| document.hidden())
+}
+
+/// A time such as "2026-12-12T19:00:00Z", in milliseconds since 1970. None
+/// if it isn't a time.
+pub fn milliseconds(time: &str) -> Option<f64> {
+    let milliseconds = js_sys::Date::new(&JsValue::from_str(time)).get_time();
+    milliseconds.is_finite().then_some(milliseconds)
+}
+
+/// A time such as "2026-12-12T19:00:00Z", written out in the visitor's own
+/// time zone, in British English like the rest of the site: "Saturday 12
+/// December at 19:00 GMT", or just the day with `day_only`.
+pub fn local_time(time: &str, day_only: bool) -> Option<String> {
+    milliseconds(time)?;
+    let date = js_sys::Date::new(&JsValue::from_str(time));
+    let options = js_sys::Object::new();
+    let set = |name: &str, value: &str| {
+        let _ = js_sys::Reflect::set(
+            &options,
+            &JsValue::from_str(name),
+            &JsValue::from_str(value),
+        );
+    };
+    set("weekday", "long");
+    set("day", "numeric");
+    set("month", "long");
+    if !day_only {
+        set("hour", "2-digit");
+        set("minute", "2-digit");
+        set("timeZoneName", "short");
+    }
+    date.to_locale_string("en-GB", &options).as_string()
+}
+
 pub fn prefers_reduced_motion() -> bool {
     media_matches("(prefers-reduced-motion: reduce)")
 }
