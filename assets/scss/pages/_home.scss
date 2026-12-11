@@ -77,10 +77,9 @@
   flex-wrap: wrap;
 }
 
-// "See all the wares", at the end of the heading.
+// "See all the wares", a small button at the end of the heading.
 .home-shelf-more {
   margin-left: auto;
-  font-size: var(--step--1);
 }
 
 // The crafting jobs, in the middle here; in the footer they sit in its grid.
@@ -261,6 +260,11 @@
 
 .home-sigrid-words p {
   margin: 0;
+}
+
+// "Read Tales From Eorzea", under her words.
+.home-sigrid-words .btn.home-cta {
+  margin-top: 8px;
 }
 
 // The livestreams: the stream's title, when it is, and the way to the page.
