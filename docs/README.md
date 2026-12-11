@@ -1,4 +1,4 @@
-![Aether & Allure, Master Artisan: crafted gear, meals and furnishings, made to order in FINAL FANTASY XIV.](../assets/img/og-card.png)
+![Aether & Allure, Master Artisan: wares made to order, tales told and adventures streamed, in FINAL FANTASY XIV.](../assets/img/og-card.png)
 
 # Aether & Allure
 
@@ -51,7 +51,7 @@ is in the [wiki][wiki].
 
 ### Reference
 
-- [Site design][]: the look, fonts, logo, icons, hero and intro, the pages, the navigation and the footer
+- [Site design][]: the look, fonts, logo, icons, buttons and fields, the welcome overlay and its intro, the pages, the navigation and the footer
 - [Assets][]: where the site's files live, and where the build puts them
 - [Project layout][]: what each file and folder is for
 - [License and credits][]: which licence covers the code, the art and branding, the tales, the livestreams, the fonts, the Discord and X marks, and the game material
