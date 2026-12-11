@@ -65,7 +65,7 @@ members = ["core", "tools", "orders", "tales"]
 # before making a release (see Releases in the wiki), and run `cargo update
 # --workspace` so Cargo.lock matches.
 [workspace.package]
-version = "0.7.0"
+version = "0.8.0"
 
 # Builds for trunk serve, cargo test, clippy and the services' Zed tasks.
 # Full debug info made the build folder several times bigger, and with Docker's
