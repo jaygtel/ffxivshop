@@ -1,4 +1,6 @@
-// What belongs to one page: the shop, contact, Tales and Live pages.
+// What belongs to one page: the homepage, and the shop, contact, Tales and
+// Live pages.
+@use 'home';
 @use 'shop';
 @use 'contact';
 @use 'tales';
