@@ -46,7 +46,7 @@ struct Playing(RwSignal<Option<String>>);
 /// How long until a stream starts, in words: "in 2 days and 3 hours".
 /// `seconds` is how long is left, and is below zero once the start has
 /// passed.
-fn time_left(seconds: f64) -> String {
+pub(super) fn time_left(seconds: f64) -> String {
     if seconds <= 0.0 {
         return "any moment now".to_string();
     }
@@ -70,7 +70,7 @@ fn time_left(seconds: f64) -> String {
 }
 
 /// The feature's heading, by where the stream is in its life.
-fn heading(state: State) -> &'static str {
+pub(super) fn heading(state: State) -> &'static str {
     match state {
         State::Live => "Live now",
         State::Upcoming => "Next stream",

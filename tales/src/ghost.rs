@@ -128,6 +128,16 @@ pub struct Person {
     pub profile_image: Option<String>,
     #[serde(default)]
     pub bio: Option<String>,
+    /// Their page on Ghost's own site, which says where Ghost is:
+    /// https://cms.aetherandallure.com/author/<slug>/.
+    #[serde(default)]
+    pub url: Option<String>,
+}
+
+#[derive(Debug, Deserialize)]
+struct Authors {
+    #[serde(default)]
+    authors: Vec<Person>,
 }
 
 /// A tale in the list of every tale.
@@ -290,6 +300,36 @@ impl Ghost {
             )?
             .ok_or("Ghost has no list of posts there: check GHOST_URL")?;
         Ok(answer.posts)
+    }
+
+    /// Who writes the tales, from their Ghost profile: the first author
+    /// Ghost lists, as the journal has one. None while Ghost has no author
+    /// to give (it only lists authors with a published tale).
+    pub fn author(&self) -> Result<Option<Author>, String> {
+        let answer: Option<Authors> = self.read("authors/", &[("limit", "1")])?;
+        Ok(answer
+            .and_then(|answer| answer.authors.into_iter().next())
+            .map(|person| {
+                let origin = person
+                    .url
+                    .as_deref()
+                    .and_then(clean::origin)
+                    .unwrap_or_default();
+                // Their picture, with its address on the site, as a tale's
+                // pictures have.
+                let picture = set(&person.profile_image)
+                    .and_then(|src| clean::picture(src, origin))
+                    .map(|src| Picture {
+                        srcset: clean::widths(&src),
+                        src,
+                        alt: String::new(),
+                    });
+                Author {
+                    name: person.name.trim().to_string(),
+                    picture,
+                    bio: set(&person.bio).map(str::to_string),
+                }
+            }))
     }
 
     /// The post with this slug, with its tags and authors. None if there's no

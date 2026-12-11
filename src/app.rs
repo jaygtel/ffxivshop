@@ -67,9 +67,12 @@ fn CannotLoad() -> impl IntoView {
     }
 }
 
-/// Every page, with the sky behind, and the navigation bar above all but the
-/// homepage. Moving between pages doesn't reload the site: the router swaps
-/// the page and updates the address, and Back and Forward work as usual.
+/// Every page, with the sky behind and the navigation bar above. Moving
+/// between pages doesn't reload the site: the router swaps the page and
+/// updates the address, and Back and Forward work as usual.
+///
+/// When someone opens the homepage's own address, the welcome overlay in
+/// index.html covers all of this until they press Enter.
 #[component]
 fn Site(shop: &'static Shop) -> impl IntoView {
     // The order lasts the whole visit, whichever page is showing, and so do
@@ -88,7 +91,7 @@ fn Site(shop: &'static Shop) -> impl IntoView {
     view! {
         <Router>
             <AetherSky />
-            <NavBar shop />
+            <SiteNav shop />
             <PageChanges shop />
             // While the menu is open, nothing behind it can be reached.
             <div class="site-content" inert=move || menu_open.get()>
@@ -131,24 +134,11 @@ fn Site(shop: &'static Shop) -> impl IntoView {
     }
 }
 
-/// The navigation bar, on every page but the homepage.
-#[component]
-fn NavBar(shop: &'static Shop) -> impl IntoView {
-    let location = use_location();
-    let on_home = move || location.pathname.with(|path| path == pages::HOME);
-    view! {
-        <Show when=move || !on_home()>
-            <SiteNav shop />
-        </Show>
-    }
-}
-
 /// Keeps the browser tab's title and the page's canonical address in step
 /// with the page showing. (Each tale's page sets its own, once the tale has
 /// come: see src/pages/tales.rs.) After a move to another page, it also
-/// closes the menu and moves keyboard focus: back on the homepage to Order
-/// Now (the hero shows finished, as its opening only plays when the site is
-/// opened there), and elsewhere to the top, as opening a page does.
+/// closes the menu and moves keyboard focus to the top, as opening a page
+/// does.
 #[component]
 fn PageChanges(shop: &'static Shop) -> impl IntoView {
     let location = use_location();
@@ -165,15 +155,8 @@ fn PageChanges(shop: &'static Shop) -> impl IntoView {
             browser::set_canonical(canonical.as_deref());
         }
         if before.is_some_and(|before| before != path) {
-            let home = path == pages::HOME;
             // Once the new page is on screen.
-            request_animation_frame(move || {
-                if home {
-                    browser::focus_first(".hero-cta");
-                } else {
-                    browser::focus_quietly("top");
-                }
-            });
+            request_animation_frame(|| browser::focus_quietly("top"));
         }
         path
     });

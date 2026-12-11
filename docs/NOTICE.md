@@ -11,7 +11,7 @@ and the [BSD 3-Clause License](../LICENSE) covers only the software:
 | Original logos and artwork | [All rights reserved](#logos-artwork-and-branding-all-rights-reserved) |
 | Original branding and visual identity | [All rights reserved](#logos-artwork-and-branding-all-rights-reserved) |
 | Third-party fonts | [Their own SIL Open Font License 1.1](#fonts-sil-open-font-license) |
-| Third-party marks | [Their owners' trademarks](#discords-and-xs-marks-their-owners-trademarks) |
+| Third-party marks | [Their owners' trademarks](#discords-xs-and-youtubes-marks-their-owners-trademarks) |
 | Third-party game data and assets | [Their respective terms](#final-fantasy-xiv-game-data-and-assets-their-respective-terms) |
 
 ## Software: BSD 3-Clause License
@@ -54,6 +54,11 @@ Jason Telford's written permission:
 - the emails' pictures in [`assets/img/email/`](../assets/img/email), used in
   the order receipt and the contact page's messages: the emblem, the divider,
   the diamond and the frame's corner pieces, drawn from the pieces above;
+- Sigrid's picture on the homepage,
+  [`assets/img/sigrid.webp`](../assets/img/sigrid.webp), as Aether & Allure's
+  picture of her. It is made from a screenshot of the game, which is Square
+  Enix's: see
+  [below](#final-fantasy-xiv-game-data-and-assets-their-respective-terms);
 - the screenshots of the site in [`docs/images/`](images), which show its
   design, such as the footer in [`docs/images/footer/`](images/footer). The
   picture of the newest tale in them is a screenshot of the game, which is
@@ -78,6 +83,11 @@ in this repository. The BSD 3-Clause License does not cover them, and they may
 not be copied, changed or reused without Jason Telford's written permission.
 Screenshots of the game in them are Square Enix's: see
 [below](#final-fantasy-xiv-game-data-and-assets-their-respective-terms).
+
+The same goes for Sigrid's introduction on the homepage, which is written in
+her voice as the tales are. Its words are in this repository, in
+[`src/pages/home.rs`](../src/pages/home.rs) (`MEET_SIGRID`). If you reuse that
+file, write your own in their place.
 
 The tales service in [`tales/`](../tales) only reads the published tales from
 Ghost and passes them on. Its code stays under the BSD licence.
@@ -119,22 +129,26 @@ Each keeps its own SIL Open Font License 1.1, in the file beside it:
 | Cormorant Garamond | `cormorant-garamond-italic.woff2` | Copyright 2015 the Cormorant Project Authors (github.com/CatharsisFonts/Cormorant) | [`OFL-Cormorant-Garamond.txt`](../assets/fonts/OFL-Cormorant-Garamond.txt) |
 | Alegreya Sans | `alegreya-sans-latin-*.woff2` | Copyright 2013 The Alegreya Sans Project Authors (https://github.com/huertatipografica/Alegreya-Sans) | [`OFL-Alegreya-Sans.txt`](../assets/fonts/OFL-Alegreya-Sans.txt) |
 
-## Discord's and X's marks: their owners' trademarks
+## Discord's, X's and YouTube's marks: their owners' trademarks
 
-The footer links to the shop's profiles on Discord and X with each site's mark,
-drawn inline in [`src/components/glyphs.rs`](../src/components/glyphs.rs)
-(`DiscordIcon` and `XIcon`). The drawings come from
+The footer links to the shop's profiles on Discord and X with each site's
+mark, and the homepage links to Sigrid's X profile and the YouTube channel
+with theirs. The marks are drawn inline in
+[`src/components/glyphs.rs`](../src/components/glyphs.rs) (`DiscordIcon`,
+`XIcon` and `YouTubeIcon`). The drawings come from
 [Simple Icons](https://simpleicons.org), which releases them to the public
 domain under [CC0 1.0](https://creativecommons.org/publicdomain/zero/1.0/).
 The marks themselves are trademarks of their owners: Discord's of
-Discord Inc., and X's of X Corp. Neither the BSD licence nor Jason Telford's
-copyright covers them. The site shows them only to link to the shop's own
-profiles, and the shop is not affiliated with or endorsed by either company.
+Discord Inc., X's of X Corp., and YouTube's of Google LLC. Neither the BSD
+licence nor Jason Telford's copyright covers them. The site shows them only
+to link to the shop's own profiles and channel, and the shop is not
+affiliated with or endorsed by any of these companies.
 The footer screenshots in [`docs/images/footer/`](images/footer) show both
 marks too, and the same terms apply to them there.
 
-The footer's other two icons, a profile card for the link to the Lodestone
-and an envelope for the email, are drawn for the shop in the same file. Like
+The other icons, a profile card for the link to the Lodestone, an envelope
+for the email and the arrow on the footer's Subscribe button, are drawn for
+the shop in the same file. Like
 the shop's other small icons, they are under the BSD licence.
 
 ## FINAL FANTASY XIV game data and assets: their respective terms

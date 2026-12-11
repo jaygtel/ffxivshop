@@ -1,35 +1,47 @@
-/* The hero's opening, as on the coming-soon page, about six seconds: the shop's name is written in aether fire at
-   the centre of the screen, glides up into its place while the words around it fade in, then the crystal appears
-   and the gold border draws itself. Any click, tap, key or scroll, or turning the phone, skips to the finished hero.
-   It plays only with JavaScript and when the visitor has not asked for reduced motion, and only when the site opens
-   at the homepage, at the top (not at another page, or at a link with a #); otherwise the hero shows finished,
-   as it does when someone comes back to the homepage from another page.
-   The site draws its hero once its WebAssembly has loaded, so this waits for it. The letter outlines are the name's
-   own: Cinzel (SemiBold) and Cormorant Garamond Italic, SIL Open Font License 1.1. */
+/* The welcome overlay's Enter button, and its opening.
+
+   index.html holds the overlay, and puts `welcome-open` on the page when it is to show: when someone opens the homepage's
+   own address, and hasn't pressed Enter in this tab before. Enter takes it away for the rest of the visit, on every
+   page and after a reload (the tab remembers). Enter has keyboard focus from the start.
+
+   The opening, as on the coming-soon page, about six seconds: the shop's name is written in aether fire at the centre
+   of the screen, glides up into its place while the words around it fade in, then the crystal appears and the gold
+   border draws itself. Any click, tap or key, or turning the phone, skips to the finished overlay, and that press
+   doesn't press Enter as well. It plays only when the visitor has not asked for reduced motion and the browser can
+   play it; otherwise the overlay shows finished straight away. The letter outlines are the name's own: Cinzel
+   (SemiBold) and Cormorant Garamond Italic, SIL Open Font License 1.1. */
 (function () {
-  var root = document.documentElement;
+  var root = document.documentElement, overlay = document.getElementById('welcome');
+  if (!overlay || !root.classList.contains('welcome-open')) return;
+  var enter = overlay.querySelector('.welcome-enter'), skippedAt = 0;
+
+  // Enter: the overlay goes, the tab remembers, and the keyboard carries on from the top of the homepage.
+  function leave() {
+    if (Date.now() - skippedAt < 400) return;   // the press that skipped the opening
+    try { sessionStorage.setItem('aa-entered', '1'); } catch (e) {}   // storage blocked: it shows again next time
+    if (window.aaIntroFinish) window.aaIntroFinish(true);
+    root.classList.remove('welcome-open');
+    overlay.parentNode.removeChild(overlay);
+    window.scrollTo(0, 0);
+    var top = document.getElementById('top');
+    if (top) top.focus({ preventScroll: true });
+  }
+  enter.addEventListener('click', leave);
+  enter.focus({ preventScroll: true });
+
   try {
     if ((window.matchMedia && matchMedia('(prefers-reduced-motion: reduce)').matches) || !('animate' in root) ||
-        !window.requestAnimationFrame || !window.MutationObserver) return;
+        !window.requestAnimationFrame) return;
   } catch (e) { return; }
-  if (document.getElementById('title') || location.hash || !/^\/(index\.html)?$/.test(location.pathname)) return;
   root.classList.add('intro');
-
-  var watch = new MutationObserver(function () { if (document.getElementById('title')) { watch.disconnect(); start(); } });
-  watch.observe(document.body, { childList: true, subtree: true });
-  setTimeout(function () {   // no hero after 30 seconds: stop waiting, so a late one shows as it is
-    watch.disconnect();
-    if (!document.getElementById('title')) root.classList.remove('intro');
-  }, 30000);
+  start();
 
   function start() {
-  var hero = document.querySelector('.hero');
-  if (!hero || window.scrollY > 2 || location.hash) { root.classList.remove('intro'); return; }
   var G = {"cinzel":{"upm":1000,"g":{"A":["M356 718 644 68Q660 38 682 25Q707 10 730 10H738V0H451V10H460Q479 10 494 26Q509 43 498 73L444 212H197L139 69Q134 51 138 39Q143 25 155 18Q167 10 179 10H188V0H-22V10H-13Q10 10 34 25Q55 37 69 62L302 596Q304 600 310 616Q317 631 326 651Q334 671 340 690Q347 708 347 718Z","M213 250H429L323 520Z"],"e":["M534 170 490 0H41V10H54Q77 10 93 26Q109 41 110 63V537Q109 560 93 575Q77 590 54 590H41V600H372Q401 600 434 606Q467 611 480 615V472H469V483Q469 519 449 540Q429 562 392 563H227V316H360Q390 317 407 336Q424 355 424 383V392H434V204H424V214Q424 241 407 260Q390 280 360 280H227V37H356Q402 37 434 54Q467 70 489 100Q511 130 525 170Z"],"t":["M581 616V473H570V485Q571 520 550 542Q531 562 497 564H355V63Q356 41 372 26Q388 10 412 10H423V0H170V10H181Q204 10 220 26Q235 41 237 61V564H96Q62 562 43 542Q23 520 23 485V473H12V616Q21 614 38 610Q56 606 78 604Q100 601 119 601H473Q493 601 515 604Q537 606 556 610Q574 613 581 616Z"],"h":["M108 63V537Q108 560 92 575Q76 590 53 590H41V600H293V590H282Q259 590 242 575Q226 560 226 537V316H525V537H524Q524 560 508 575Q491 590 469 590H457V600H709V590H697Q674 590 658 575Q642 560 642 537H641V63Q642 41 658 26Q674 10 697 10H709V0H457V10H469Q491 10 508 26Q524 41 524 63H525V280H226V63Q226 41 242 26Q259 10 282 10H293V0H41V10H53Q76 10 92 26Q108 41 108 63Z"],"r":["M112 0H46V10H58Q81 10 97 26Q109 38 112 55V547Q109 564 97 575Q81 590 59 590H46V600H334Q378 600 416 590Q455 581 484 562Q514 543 531 512Q548 481 548 437Q548 399 532 364Q515 329 483 305Q451 281 403 274Q428 265 453 240Q478 215 493 192Q496 186 507 168Q518 151 536 128Q553 104 571 81Q591 55 607 40Q623 24 640 17Q658 10 681 10V0H614Q560 0 523 10Q486 20 461 41Q436 62 414 93Q407 104 396 123Q384 142 372 162Q359 183 350 202Q340 220 337 230Q322 260 302 276Q282 293 263 293V302H273Q283 302 299 302Q322 302 345 308Q368 315 388 335Q407 355 417 397Q420 405 422 418Q423 430 422 444Q421 478 410 500Q399 522 382 536Q365 549 345 555Q325 561 307 561Q278 563 256 562Q237 561 230 562V63Q231 39 248 24Q265 10 285 10H297V0Z"],"l":["M535 170 490 0H41V10H54Q77 10 93 26Q109 41 110 63V537Q109 560 92 575Q76 590 53 590H41V600H295V590H283Q261 590 244 575Q228 560 227 537V37H356Q402 37 434 54Q467 70 489 100Q511 130 525 170Z"],"u":["M270 600V591H256Q237 591 224 578Q210 566 210 548V223Q210 129 254 76Q299 22 379 22Q463 22 510 72Q557 123 558 212V548Q557 566 544 578Q531 590 512 590H498V600H678V591H664Q645 591 632 578Q618 566 617 548V216Q617 110 552 48Q486 -13 367 -13Q233 -13 162 48Q92 109 92 215V548Q91 566 78 578Q65 591 46 591H31V600Z"]}},"amp":{"upm":1000,"g":{"&":["M311 -12Q249 -12 201 12Q153 36 121 78Q89 119 78 171Q66 223 77 278Q89 333 123 375Q157 417 204 441Q251 465 300 465Q325 465 349 458Q368 452 383 440Q402 462 416 484Q439 519 439 551Q439 571 432 582Q426 592 417 598Q408 604 401 612Q394 619 394 635Q394 652 404 662Q415 673 432 673Q457 673 471 652Q485 631 485 597Q485 553 461 510Q437 466 398 424Q359 383 311 344Q263 304 213 267Q176 239 144 213Q145 205 147 197Q160 146 190 110Q219 73 260 53Q300 33 345 33Q406 33 455 64Q504 96 535 158Q559 206 566 272Q555 277 543 284Q513 300 484 312Q456 325 431 325Q415 325 407 318Q399 312 399 304Q399 294 404 286L414 269Q419 260 419 250Q419 241 413 232Q407 224 391 224Q380 224 371 231Q362 238 362 258Q362 285 380 310Q397 335 426 351Q454 367 483 367Q510 367 538 356Q567 344 596 328Q624 313 650 302Q677 290 699 290Q712 290 720 296Q728 301 728 309Q728 318 722 326Q716 333 710 341Q703 349 703 361Q703 373 710 380Q718 386 732 386Q744 386 752 380Q761 373 761 352Q761 327 746 302Q731 276 707 260Q683 243 654 243Q629 243 601 256Q592 259 584 263Q574 184 543 128Q505 58 445 23Q385 -12 311 -12Z","M325 382Q310 414 290 425Q267 437 248 437Q222 437 201 420Q180 402 166 374Q152 345 144 310Q137 269 141 232Q162 249 186 268Q229 301 274 338Q300 359 325 382Z"]}}};
   var NS = 'http://www.w3.org/2000/svg';
-  var h1 = document.getElementById('title'), panel = hero.querySelector('.panel'), emblem = hero.querySelector('.emblem');
-  var texts = ['.overline', '.divider', '.soon', '.lore', '.hero-cta'].map(function (q) { return hero.querySelector(q); })
-    .filter(function (e) { return e; });   // a line the shop doesn't show is skipped
+  var h1 = document.getElementById('title'), panel = overlay.querySelector('.panel'), emblem = overlay.querySelector('.emblem');
+  var texts = ['.overline', '.divider', '.lore', '.welcome-enter'].map(function (q) { return overlay.querySelector(q); })
+    .filter(function (e) { return e; });
   var corners = [].slice.call(panel.querySelectorAll('.corner'));   // tl, tr, bl, br
   // seconds from the start: writing, the glide up, text, swap to the real title, crystal, border, end
   var T = { write: 0.3, step: 0.17, dur: 0.5, move0: 3.1, move1: 3.95, text: 3.6, swap: 3.95, crystal: 4.35, border: 4.95, bdur: 0.9, cool: 0.35 };
@@ -258,9 +270,14 @@
     raf = requestAnimationFrame(frame);
   }
 
-  // The finished page: everything in its final state, the intro's own pieces removed.
-  var EV = ['pointerdown', 'keydown', 'wheel', 'touchstart', 'scroll'];   // scroll: the shop's page scrolls, e.g. by its scrollbar
-  function skip() { finish(true); }
+  // The finished overlay: everything in its final state, the opening's own pieces removed.
+  var EV = ['pointerdown', 'keydown', 'wheel', 'touchstart'];
+  function skip(e) {
+    skippedAt = Date.now();
+    // Return or Space on Enter would press it too: this press only skips the opening.
+    if (e && e.type === 'keydown' && (e.key === 'Enter' || e.key === ' ')) e.preventDefault();
+    finish(true);
+  }
   function onHide() { if (document.hidden) finish(true); }
   function onResize() { if (Math.abs(window.innerWidth - vw) > 1) finish(true); }   // a turned phone, not the address bar settling
   function finish(skipped) {
@@ -277,10 +294,12 @@
   }
   window.aaIntroFinish = finish;
 
+  // A press skips the opening from the very start, before its fonts have come.
+  EV.forEach(function (ev) { window.addEventListener(ev, skip, { capture: true, passive: ev !== 'keydown' }); });
+
   function begin() {
-    if (started || done) return; started = true;   // not after the hero has already been shown finished
+    if (started || done) return; started = true;   // not after the overlay has already been shown finished
     try { build(); } catch (e) { return finish(true); }
-    EV.forEach(function (ev) { window.addEventListener(ev, skip, { capture: true, passive: true }); });
     window.addEventListener('resize', onResize); document.addEventListener('visibilitychange', onHide);
     if (shim) { shim.pause(); shim.currentTime = 0; }   // the title's shimmer waits at its start until the hand-over
     raf = requestAnimationFrame(frame);
@@ -288,7 +307,7 @@
   }
   var fonts = document.fonts && document.fonts.load ? Promise.all([document.fonts.load('600 48px Cinzel'), document.fonts.load('italic 500 48px "Cormorant Garamond"')]) : Promise.resolve();
   var fontsIn = false;
-  setTimeout(function () { if (!fontsIn) finish(true); }, 4000);   // fonts slow to arrive: show the hero as it is
+  setTimeout(function () { if (!fontsIn) finish(true); }, 4000);   // fonts slow to arrive: show the overlay as it is
   fonts.then(function () {
     fontsIn = true;
     if (!document.hidden) return begin();

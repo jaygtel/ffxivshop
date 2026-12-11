@@ -10,7 +10,7 @@
   gap: clamp(22px, 3vw, 34px);
 }
 
-// Set like the hero's lore.
+// Set like the welcome overlay's lore.
 .tales-about {
   margin: 0;
   color: var(--muted);
@@ -106,12 +106,6 @@
   justify-items: center;
   gap: 10px;
   text-align: center;
-}
-
-.tales-more .btn {
-  padding: 9px 22px;
-  font-family: var(--font-display);
-  letter-spacing: 0.06em;
 }
 
 // A tale: about 70 characters to a line (--measure), with wide pictures
@@ -453,7 +447,9 @@
   height: 10px;
   padding: 2px;
   border: 1px solid var(--gold-hi);
-  background: var(--aether) content-box, #0b1430 padding-box;
+  // A colour may only be a background's last layer, so the aether heart is
+  // a gradient of one colour; the night fill under it hides the line.
+  background: linear-gradient(var(--aether), var(--aether)) content-box, #0b1430 padding-box;
   transform: translate(-50%, -50%) rotate(45deg);
   box-shadow: 0 0 10px rgba(127, 216, 255, 0.45);
 }
@@ -575,6 +571,13 @@
   flex: none;
   width: 72px;
   height: 72px;
+}
+
+// Sigrid's picture has the same border wherever it is: here, and larger in
+// the homepage's Meet Sigrid (pages/_home.scss). A gold line, a dark gap
+// and a faint gold ring, around a round crop.
+.tale-author-picture,
+.home-portrait img {
   border: 1px solid var(--gold-line);
   border-radius: 50%;
   object-fit: cover;

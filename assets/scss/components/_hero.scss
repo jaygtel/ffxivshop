@@ -1,20 +1,52 @@
 @use '../abstracts/media';
 @use '../abstracts/supports';
 
-// The opening screen, built like the coming-soon page: the crystal emblem
-// floating over a panel of dark glass framed in gold, a full screen tall, with
-// everything centred. The sizes are the coming-soon page's; short screens get
-// a more compact version (see the short-screen, short-phone and phone-on-side
-// blocks below), so the whole hero still fits on one screen.
-.hero {
-  position: relative;
-  z-index: 1;
+// The welcome overlay, built like the coming-soon page: the crystal emblem
+// floating over a panel of dark glass framed in gold, with everything
+// centred, over the whole window. Its markup is in index.html, so it shows
+// while the site loads behind it, and it's there only when someone opens the
+// homepage's own address, until they press Enter (see index.html and
+// assets/js/intro.js). The sizes are the coming-soon page's; short screens
+// get a more compact version (see the short-screen, short-phone and
+// phone-on-side blocks below), so it all still fits on one screen.
+//
+// The emblem, the panel and the name are drawn the same way in the
+// navigation, its menu and the footer, so their rules are grouped with the
+// overlay's here.
+.welcome {
+  display: none;
+}
+
+// index.html puts `welcome-open` on the page while the overlay is to show. The
+// site behind it is there but out of sight and out of reach, so Enter is
+// the only thing to press, and the page doesn't scroll under it. The sky
+// stays in view.
+html.welcome-open {
+  overflow: hidden;
+}
+
+html.welcome-open .site-nav,
+html.welcome-open .nav-space,
+html.welcome-open .site-content,
+// The note that the shop can't be loaded (src/app.rs), which stands in for
+// the whole site.
+html.welcome-open body > main {
+  visibility: hidden;
+}
+
+html.welcome-open .welcome {
+  position: fixed;
+  inset: 0;
+  z-index: 20;
   display: grid;
-  place-items: center;
-  min-height: 100vh;
-  min-height: 100svh;
+  justify-items: center;
+  // In the middle, but never with its top out of reach: on a screen too
+  // short for it all, the overlay itself scrolls.
+  align-items: safe center;
+  overflow-y: auto;
+  overscroll-behavior: contain;
   padding: clamp(28px, 6vh, 72px) 18px 24px;
-  // The hero's lines keep the coming-soon page's Cormorant Garamond.
+  // The overlay's lines keep the coming-soon page's Cormorant Garamond.
   font-family: var(--font-lore);
   font-size: 1.1875rem;
   font-weight: 500;
@@ -22,7 +54,7 @@
   text-align: center;
 }
 
-.hero .stage {
+.welcome .stage {
   display: flex;
   flex-direction: column;
   align-items: center;
@@ -30,7 +62,7 @@
 }
 
 // The crystal emblem, floating inside a slowly turning ring
-.hero .emblem {
+.welcome .emblem {
   position: relative;
   z-index: 3;
   width: clamp(150px, 24vw, 214px);
@@ -38,7 +70,7 @@
   margin-bottom: -34px;
 }
 
-.hero .emblem .disc,
+.welcome .emblem .disc,
 .site-nav .emblem .disc,
 .footer .emblem .disc {
   position: absolute;
@@ -52,7 +84,7 @@
     0 14px 44px rgba(0, 0, 0, 0.55);
 }
 
-.hero .emblem::before,
+.welcome .emblem::before,
 .site-nav .emblem::before,
 .footer .emblem::before {
   content: "";
@@ -65,7 +97,7 @@
   animation: pulse 7s ease-in-out infinite;
 }
 
-.hero .emblem .ring,
+.welcome .emblem .ring,
 .site-nav .emblem .ring,
 .footer .emblem .ring {
   position: absolute;
@@ -76,7 +108,7 @@
   animation: spin 120s linear infinite;
 }
 
-.hero .emblem .ring.inner,
+.welcome .emblem .ring.inner,
 .site-nav .emblem .ring.inner,
 .footer .emblem .ring.inner {
   inset: 13%;
@@ -86,7 +118,7 @@
   animation-direction: reverse;
 }
 
-.hero .emblem .crystal,
+.welcome .emblem .crystal,
 .site-nav .emblem .crystal,
 .footer .emblem .crystal {
   position: absolute;
@@ -99,7 +131,7 @@
   animation: float 7s ease-in-out infinite;
 }
 
-.hero .emblem .glint,
+.welcome .emblem .glint,
 .site-nav .emblem .glint,
 .footer .emblem .glint {
   transform-box: fill-box;
@@ -113,7 +145,7 @@
   }
 }
 
-// --float is how far the crystal rises and falls: 7px in the hero, less in
+// --float is how far the crystal rises and falls: 7px in the overlay, less in
 // the navigation's smaller emblem.
 @keyframes float {
   0%,
@@ -151,7 +183,7 @@
 }
 
 // The panel: dark glass framed in gold
-.hero .panel,
+.welcome .panel,
 .menu-panel {
   position: relative;
   z-index: 0;
@@ -167,7 +199,7 @@
   text-align: center;
 }
 
-.hero .panel::after,
+.welcome .panel::after,
 .menu-panel::after {
   content: "";
   position: absolute;
@@ -183,7 +215,7 @@
   pointer-events: none;
 }
 
-.hero .panel::before,
+.welcome .panel::before,
 .menu-panel::before {
   content: "";
   position: absolute;
@@ -193,7 +225,7 @@
   pointer-events: none;
 }
 
-.hero .corner,
+.welcome .corner,
 .menu-panel .corner {
   position: absolute;
   width: 30px;
@@ -201,34 +233,34 @@
   color: var(--gold-2);
 }
 
-.hero .corner.tl,
+.welcome .corner.tl,
 .menu-panel .corner.tl {
   top: -6px;
   left: -6px;
 }
 
-.hero .corner.tr,
+.welcome .corner.tr,
 .menu-panel .corner.tr {
   top: -6px;
   right: -6px;
   transform: scaleX(-1);
 }
 
-.hero .corner.bl,
+.welcome .corner.bl,
 .menu-panel .corner.bl {
   bottom: -6px;
   left: -6px;
   transform: scaleY(-1);
 }
 
-.hero .corner.br,
+.welcome .corner.br,
 .menu-panel .corner.br {
   right: -6px;
   bottom: -6px;
   transform: scale(-1, -1);
 }
 
-.hero .overline {
+.welcome .overline {
   margin: 0;
   color: var(--gold-1);
   font-family: var(--font-display);
@@ -240,10 +272,11 @@
   opacity: 0.78;
 }
 
-.hero h1,
+.welcome h1,
 .site-name,
 .menu-name,
-.footer-name {
+.footer-name,
+.home-name {
   margin: 14px 0 6px;
   color: var(--gold-2);
   font-family: "Cinzel", "Trajan Pro", Georgia, serif;
@@ -257,10 +290,11 @@
 
 // The title's gold shimmer, as on the coming-soon page.
 @include supports.text-clip {
-  .hero h1,
+  .welcome h1,
   .site-name,
   .menu-name,
-  .footer-name {
+  .footer-name,
+  .home-name {
     background: var(--gold-text);
     background-size: 240% 100%;
     -webkit-background-clip: text;
@@ -271,10 +305,11 @@
   }
 }
 
-.hero h1 .amp,
+.welcome h1 .amp,
 .site-name .amp,
 .menu-name .amp,
-.footer-name .amp {
+.footer-name .amp,
+.home-name .amp {
   padding: 0 0.06em 0 0.02em;
   font-family: "Cormorant Garamond", Georgia, serif;
   font-style: italic;
@@ -292,7 +327,7 @@
   }
 }
 
-.hero .divider,
+.welcome .divider,
 .menu-panel .divider {
   display: block;
   width: min(300px, 78%);
@@ -301,41 +336,9 @@
   overflow: visible;
 }
 
-// Whether orders are open, set like the coming-soon page's "Coming soon".
-.hero .soon {
-  margin: 0;
-  color: var(--bright);
-  font-family: var(--font-display);
-  font-size: clamp(0.98rem, 2.7vw, 1.32rem);
-  font-weight: 500;
-  letter-spacing: 0.56em;
-  text-indent: 0.56em;
-  text-shadow:
-    0 0 12px rgba(127, 216, 255, 0.6),
-    0 0 22px rgba(42, 127, 212, 0.35);
-  text-transform: uppercase;
-  text-wrap: balance;
-}
-
-// The busy and closed wordings are longer, so they're tracked closer.
-.hero .soon.status-busy,
-.hero .soon.status-closed {
-  letter-spacing: 0.22em;
-  text-indent: 0.22em;
-}
-
-.hero .soon .status-dot {
-  display: inline-block;
-  width: 0.42em;
-  height: 0.42em;
-  margin-right: 0.6em;
-  vertical-align: 0.14em;
-}
-
-// The tagline and status note, set like the coming-soon page's lore.
-.hero .lore {
-  // Wider than the coming-soon page's 34ch, as the shop's lines are longer:
-  // the status note keeps to one line where there's room.
+// The tagline, set like the coming-soon page's lore.
+.welcome .lore {
+  // Wider than the coming-soon page's 34ch, as the tagline is longer.
   max-width: 58ch;
   margin: 20px auto 0;
   color: var(--muted);
@@ -346,34 +349,11 @@
   text-wrap: balance;
 }
 
-.hero .lore .call {
-  display: block;
-  margin-top: 6px;
-  color: #c8d6f3;
-}
-
-// .btn comes later (components/_buttons.scss loads after this partial), so
-// these need the extra class to win. The footer's Member Login and Subscribe
-// buttons are set the same way.
-.btn.hero-cta {
+// Enter is one of the site's large bright buttons
+// (components/_buttons.scss); only its place is set here. .btn comes later
+// than this partial, so the extra class is needed to win.
+.btn.welcome-enter {
   margin-top: clamp(22px, 3.4vh, 30px);
-}
-
-.btn.hero-cta,
-.btn.footer-login,
-.btn.footer-join {
-  padding: 12px 26px;
-  border-radius: 3px;
-  font-family: var(--font-display);
-  font-size: 1rem;
-  font-weight: 700;
-  letter-spacing: 0.06em;
-  text-decoration: none;
-  box-shadow:
-    0 0 0 4px rgba(6, 10, 26, 0.55),
-    0 0 0 5px rgba(217, 180, 90, 0.24),
-    0 0 30px rgba(217, 180, 90, 0.24),
-    inset 0 1px 0 rgba(255, 255, 255, 0.5);
 }
 
 .status-dot {
@@ -394,10 +374,10 @@
   box-shadow: 0 0 10px var(--stop);
 }
 
-// The intro: the name written in aether fire, then the hero gathers around it
-// (assets/js/intro.js). html.intro is set by that script (not with reduced
-// motion) and taken off at the end; until then the hero's parts wait,
-// unseen, for their turn.
+// The intro: the name written in aether fire, then the overlay gathers
+// around it (assets/js/intro.js). html.intro is set by that script (not with
+// reduced motion) and taken off at the end; until then the overlay's parts
+// wait, unseen, for their turn.
 .intro-title,
 .intro-sparks {
   position: fixed;
@@ -406,13 +386,14 @@
   pointer-events: none;
 }
 
+// Over the overlay.
 .intro-title {
-  z-index: 7;
+  z-index: 21;
   overflow: visible;
 }
 
 .intro-sparks {
-  z-index: 8;
+  z-index: 22;
 }
 
 .intro-frame {
@@ -436,18 +417,17 @@
   pointer-events: none;
 }
 
-html.intro .hero .emblem:not(.in),
-html.intro .hero .overline:not(.in),
-html.intro .hero h1:not(.in),
-html.intro .hero .divider:not(.in),
-html.intro .hero .soon:not(.in),
-html.intro .hero .lore:not(.in),
-html.intro .hero .corner:not(.in),
-html.intro .hero .hero-cta:not(.in) {
+html.intro .welcome .emblem:not(.in),
+html.intro .welcome .overline:not(.in),
+html.intro .welcome h1:not(.in),
+html.intro .welcome .divider:not(.in),
+html.intro .welcome .lore:not(.in),
+html.intro .welcome .corner:not(.in),
+html.intro .welcome .welcome-enter:not(.in) {
   opacity: 0;
 }
 
-html.intro .hero .panel:not(.framed) {
+html.intro .welcome .panel:not(.framed) {
   border-color: transparent;
   box-shadow:
     0 0 0 5px rgba(6, 10, 26, 0),
@@ -456,35 +436,35 @@ html.intro .hero .panel:not(.framed) {
     0 0 140px rgba(42, 127, 212, 0);
 }
 
-html.intro .hero .panel:not(.framed)::before {
+html.intro .welcome .panel:not(.framed)::before {
   border-color: transparent;
 }
 
-html.intro .hero .panel:not(.glassed)::after {
+html.intro .welcome .panel:not(.glassed)::after {
   opacity: 0;
 }
 
-html.intro .hero .panel {
+html.intro .welcome .panel {
   transition: box-shadow 0.9s ease;
 }
 
-html.intro .hero .panel::after {
+html.intro .welcome .panel::after {
   transition: opacity 0.9s ease;
 }
 
 // Phones: the name a word per line, with a smaller ampersand between.
 @include media.phone {
-  .hero h1 {
+  .welcome h1 {
     font-size: clamp(2.4rem, 12vw, 3.4rem);
     line-height: 1.02;
   }
 
-  .hero h1 .w,
-  .hero h1 .amp {
+  .welcome h1 .w,
+  .welcome h1 .amp {
     display: block;
   }
 
-  .hero h1 .amp {
+  .welcome h1 .amp {
     padding: 0;
     font-size: 0.62em;
     line-height: 1.1;
@@ -492,97 +472,84 @@ html.intro .hero .panel::after {
 }
 
 @include media.small-phone {
-  .hero .emblem {
+  .welcome .emblem {
     margin-bottom: -28px;
   }
 
-  .hero .panel::before,
+  .welcome .panel::before,
   .menu-panel::before {
     inset: 7px;
   }
 
-  .hero .corner,
+  .welcome .corner,
   .menu-panel .corner {
     width: 24px;
     height: 24px;
   }
 }
 
-// The narrowest phones: "Taking orders" tracked closer, to keep to one line.
-@include media.narrowest-phone {
-  .hero .soon {
-    letter-spacing: 0.34em;
-    text-indent: 0.34em;
-  }
-}
-
 // Shorter screens (most laptops): a smaller emblem and tighter spacing, so
-// the whole hero still fits on one screen.
+// the whole overlay still fits on one screen.
 @include media.short-screen {
-  .hero {
+  .welcome {
     padding-top: clamp(20px, 4vh, 40px);
   }
 
-  .hero .emblem {
+  .welcome .emblem {
     width: clamp(120px, 22vh, 214px);
     margin-bottom: -30px;
   }
 
-  .hero .panel {
+  .welcome .panel {
     padding-top: clamp(50px, 7.5vh, 74px);
     padding-bottom: clamp(28px, 4.5vh, 50px);
   }
 
-  .hero .divider {
+  .welcome .divider {
     margin: 12px auto 14px;
   }
 
-  .hero .lore {
+  .welcome .lore {
     margin-top: 16px;
   }
 
-  .btn.hero-cta {
+  .btn.welcome-enter {
     margin-top: clamp(16px, 2.6vh, 30px);
   }
 }
 
 // Short phones (iPhone SE and the like): smaller again, so it all fits.
 @include media.short-phone {
-  .hero {
+  .welcome {
     padding-top: 18px;
     padding-bottom: 14px;
   }
 
-  .hero .emblem {
+  .welcome .emblem {
     width: 108px;
     margin-bottom: -22px;
   }
 
-  .hero .panel {
+  .welcome .panel {
     padding: 40px 18px 24px;
   }
 
-  .hero h1 {
+  .welcome h1 {
     margin: 10px 0 4px;
     font-size: 2rem;
   }
 
-  .hero .divider {
+  .welcome .divider {
     margin: 10px auto 12px;
   }
 
-  .hero .soon {
-    letter-spacing: 0.3em;
-    text-indent: 0.3em;
-  }
-
-  .hero .lore {
+  .welcome .lore {
     margin-top: 12px;
     font-size: 1rem;
     line-height: 1.5;
   }
 
-  .btn.hero-cta {
+  .btn.welcome-enter {
     margin-top: 16px;
     padding: 10px 20px;
   }
@@ -590,59 +557,51 @@ html.intro .hero .panel::after {
 
 // Phones on their side: as compact as it goes, so it still fits.
 @include media.phone-on-side {
-  .hero {
+  .welcome {
     padding-top: 12px;
     padding-bottom: 10px;
   }
 
-  .hero .emblem {
+  .welcome .emblem {
     width: 84px;
     margin-bottom: -18px;
   }
 
-  .hero .panel {
+  .welcome .panel {
     padding: 30px 24px 18px;
   }
 
-  .hero .panel::before {
+  .welcome .panel::before {
     inset: 6px;
   }
 
-  .hero .corner {
+  .welcome .corner {
     width: 22px;
     height: 22px;
   }
 
-  .hero .overline {
+  .welcome .overline {
     font-size: 0.66rem;
   }
 
-  .hero h1 {
+  .welcome h1 {
     margin: 8px 0 2px;
     font-size: 2rem;
   }
 
-  .hero .divider {
+  .welcome .divider {
     height: 18px;
     margin: 6px auto 8px;
   }
 
-  .hero .soon {
-    font-size: 0.9rem;
-  }
-
-  .hero .lore {
+  .welcome .lore {
     max-width: none;
     margin-top: 8px;
     font-size: 1rem;
     line-height: 1.45;
   }
 
-  .hero .lore .call {
-    margin-top: 2px;
-  }
-
-  .btn.hero-cta {
+  .btn.welcome-enter {
     margin-top: 12px;
     padding: 9px 20px;
   }

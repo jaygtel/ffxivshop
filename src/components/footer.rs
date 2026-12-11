@@ -5,8 +5,8 @@
 //! gold line along its top and the emblem sitting on that line. From 961px
 //! wide it has three columns: the pages, the shop's profiles and the Member
 //! Login button on the left; «title», the shop's name and the divider, as the
-//! homepage sets them, then the tagline, whether orders are open and the note
-//! beside it, under the emblem, in the middle; and pictures of
+//! welcome overlay sets them, then the tagline, whether orders are open and
+//! the note beside it, under the emblem, in the middle; and pictures of
 //! the newest tales, with a box to subscribe to the mailing list under them,
 //! on the right. The first line of each column sits level with the others,
 //! and Member Login sits level with the subscribe box.
@@ -25,11 +25,10 @@
 //! The lower band, deeper night, holds who owns what: the site design, the
 //! shop in game, and the game itself.
 //!
-//! The pages here are the one way to Tales and Live from the homepage, which
-//! has no navigation bar. They're the navigation's pages (`MENU` in
-//! src/pages/mod.rs), so the contact page isn't among them.
+//! The pages here are the navigation's pages (`MENU` in src/pages/mod.rs),
+//! so the contact page isn't among them.
 
-use super::glyphs::{DiscordIcon, LodestoneIcon, MailIcon, XIcon};
+use super::glyphs::{ArrowRightIcon, DiscordIcon, LodestoneIcon, MailIcon, XIcon};
 use super::hero::{divider_art, emblem_art, name_words};
 use crate::api::{SQUARE_ENIX, Shop};
 use crate::browser;
@@ -272,9 +271,9 @@ pub fn Footer(shop: &'static Shop) -> impl IntoView {
                         }
                     }
                 >
-                    // «title», the name and the divider, as the homepage
-                    // sets them, then the tagline, whether orders are open
-                    // and the note.
+                    // «title», the name and the divider, as the welcome
+                    // overlay sets them, then the tagline, whether orders
+                    // are open and the note.
                     <div class="footer-brand">
                         {shop
                             .shop
@@ -288,8 +287,7 @@ pub fn Footer(shop: &'static Shop) -> impl IntoView {
                             .tagline
                             .clone()
                             .map(|tagline| view! { <p class="footer-lore">{tagline}</p> })}
-                        // Whether orders are open, and the note beside it, as
-                        // the homepage shows them.
+                        // Whether orders are open, and the note beside it.
                         <p class=format!("footer-status {}", display::status_class(status))>
                             <span class="status-dot" aria-hidden="true"></span>
                             {display::status_label(status)}
@@ -321,7 +319,7 @@ pub fn Footer(shop: &'static Shop) -> impl IntoView {
                             // There are no members yet, so this does nothing
                             // for now. It's in place for when members can log
                             // in.
-                            <button type="button" class="btn btn-primary footer-login">
+                            <button type="button" class="btn btn-primary btn-large footer-login">
                                 "Member Login"
                             </button>
                         </div>
@@ -351,8 +349,16 @@ pub fn Footer(shop: &'static Shop) -> impl IntoView {
                                         autocomplete="email"
                                     />
                                 </label>
-                                <button type="submit" class="btn btn-primary footer-join">
-                                    "Subscribe"
+                                // Round, with the arrow, where it sits
+                                // beside the email box; under the box, a
+                                // large button with its word.
+                                <button
+                                    type="submit"
+                                    class="btn btn-primary btn-large footer-join"
+                                    aria-label="Subscribe"
+                                >
+                                    <ArrowRightIcon />
+                                    <span class="footer-join-word">"Subscribe"</span>
                                 </button>
                             </form>
                         </div>
@@ -433,7 +439,7 @@ fn FooterLinks(shop: &'static Shop) -> impl IntoView {
             view! {
                 <li>
                     <a
-                        class="footer-icon"
+                        class="social-icon"
                         href=url
                         target="_blank"
                         rel="noopener"
@@ -452,7 +458,7 @@ fn FooterLinks(shop: &'static Shop) -> impl IntoView {
             view! {
                 <li>
                     <a
-                        class="footer-icon"
+                        class="social-icon"
                         href=format!("mailto:{email}")
                         aria-label="Email"
                         title="Email"

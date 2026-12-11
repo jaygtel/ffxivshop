@@ -1,6 +1,6 @@
 # Aether & Allure: the site
 
-The website for [Aether & Allure](https://aetherandallure.com), a FINAL FANTASY XIV (FFXIV) crafting shop: crafted gear, meals and furnishings, made to order by Sigrid Halvorsen on Sagittarius (Chaos). Visitors look through the wares with this week's market board prices, then send an order by email or copy it for Discord. They can also read Tales From Eorzea, Sigrid's journal.
+The website for [Aether & Allure](https://aetherandallure.com), a FINAL FANTASY XIV (FFXIV) crafting shop: wares made to order, tales told and adventures streamed, by Sigrid Halvorsen on Sagittarius (Chaos). Visitors look through the wares with this week's market board prices, then send an order by email or copy it for Discord. They can also read Tales From Eorzea, Sigrid's journal.
 
 This image is the site itself: [unprivileged nginx](https://hub.docker.com/r/nginx/nginx-unprivileged) on Alpine, serving a site written in Rust with Leptos, which runs in the browser as WebAssembly. Nothing about the shop is built into it: the page asks the orders service for the shop each time it opens. It works with three other images:
 

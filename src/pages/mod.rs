@@ -1,4 +1,4 @@
-//! The site's pages, each at its own address: the homepage (the hero) at /,
+//! The site's pages, each at its own address: the homepage at /,
 //! the shop at /shop, Tales From Eorzea at /tales (with each tale beneath
 //! it, at /tales/<slug>), its livestreams at /live, and the contact page at
 //! /contact. src/app.rs shows the page for the address. The navigation at
@@ -26,6 +26,26 @@ pub use tales::{TalePage, TalesKept, TalesPage};
 pub const HOME: &str = "/";
 /// The shop page's address.
 pub const SHOP: &str = "/shop";
+/// What the shop page's address calls a search for its wares:
+/// /shop?search=Rapier opens the shop with "Rapier" in its search box.
+pub const SEARCH: &str = "search";
+
+/// The shop page's address with a search for a ware by its name, so the
+/// list shows that ware. The homepage's featured wares link to it.
+pub fn shop_search(name: &str) -> String {
+    let mut address = format!("{SHOP}?{SEARCH}=");
+    // Anything but a letter, a digit or one of -._~ is written as its bytes
+    // in hex, as addresses need: a space is %20, an apostrophe %27.
+    for byte in name.bytes() {
+        if byte.is_ascii_alphanumeric() || b"-._~".contains(&byte) {
+            address.push(byte as char);
+        } else {
+            address.push_str(&format!("%{byte:02X}"));
+        }
+    }
+    address
+}
+
 /// The Tales page's address. Each tale has its own page beneath it.
 pub const TALES: &str = crate::tales::ADDRESS;
 /// The Live page's address.
@@ -90,7 +110,21 @@ pub fn title(path: &str, shop_name: &str) -> String {
 
 #[cfg(test)]
 mod tests {
-    use super::{CONTACT, HOME, LIVE, MENU, PAGES, SHOP, TALES, name, page_address, title};
+    use super::{
+        CONTACT, HOME, LIVE, MENU, PAGES, SHOP, TALES, name, page_address, shop_search, title,
+    };
+
+    #[test]
+    fn a_search_for_a_ware_fits_in_an_address() {
+        assert_eq!(shop_search("Rapier"), "/shop?search=Rapier");
+        // Spaces, apostrophes, ampersands and accents are written in hex, so
+        // none of them ends the search early or reads as something else.
+        assert_eq!(
+            shop_search("Archon's Ring & Chain"),
+            "/shop?search=Archon%27s%20Ring%20%26%20Chain"
+        );
+        assert_eq!(shop_search("Crème #1"), "/shop?search=Cr%C3%A8me%20%231");
+    }
 
     /// The server's settings, which must answer every page's address.
     const NGINX: &str = include_str!("../../deploy/nginx.conf");

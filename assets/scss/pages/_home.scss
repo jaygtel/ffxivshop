@@ -1,0 +1,441 @@
+@use '../abstracts/controls';
+@use '../abstracts/media';
+
+// The homepage (src/pages/home.rs), under the navigation bar: the welcome,
+// a window with the shop's title, name and tagline in the middle and the way
+// into the shop under them. The name is set like the welcome overlay's
+// (shared rules in components/_hero.scss).
+.home {
+  display: grid;
+  gap: clamp(22px, 3vw, 34px);
+}
+
+.home-welcome .window-body {
+  justify-items: center;
+  gap: 6px;
+  padding: clamp(28px, 5vw, 54px) clamp(18px, 5vw, 56px) clamp(30px, 5vw, 50px);
+  text-align: center;
+}
+
+// «title», set like the welcome overlay's overline.
+.home-overline {
+  margin: 0;
+  color: var(--gold-1);
+  font-family: var(--font-display);
+  font-size: clamp(0.66rem, 1.7vw, 0.8rem);
+  font-weight: 500;
+  letter-spacing: 0.44em;
+  text-indent: 0.44em;
+  text-transform: uppercase;
+  opacity: 0.78;
+}
+
+// A little smaller than in the overlay, as it shares the page here.
+.home-name {
+  margin: 10px 0 4px;
+  font-size: clamp(2rem, 4.6vw, 3.1rem);
+}
+
+// The tagline, set like the welcome overlay's.
+.home-lore {
+  max-width: 58ch;
+  margin: 8px 0 0;
+  color: var(--muted);
+  font-family: var(--font-lore);
+  font-size: clamp(1.12rem, 2.8vw, 1.42rem);
+  font-style: italic;
+  font-weight: 500;
+  line-height: 1.55;
+  text-wrap: balance;
+}
+
+.home-welcome .btn {
+  margin-top: clamp(16px, 2.6vh, 24px);
+}
+
+// Phones: the name a word per line, as in the overlay.
+@include media.phone {
+  .home-name {
+    font-size: clamp(2.1rem, 10.5vw, 3rem);
+    line-height: 1.04;
+  }
+
+  .home-name .w,
+  .home-name .amp {
+    display: block;
+  }
+
+  .home-name .amp {
+    font-size: 0.72em;
+  }
+}
+
+// ---------------------------------------------------------------- sections
+
+// What I craft, and Featured wares: open sections, with a heading set like
+// a window's title (shared rules in pages/_live.scss) and cards under it.
+.home-shelf-title {
+  flex-wrap: wrap;
+}
+
+// "See all the wares", a small button at the end of the heading.
+.home-shelf-more {
+  margin-left: auto;
+}
+
+// The crafting jobs, in the middle here; in the footer they sit in its grid.
+.home-shelf .crafters {
+  grid-area: auto;
+  justify-content: center;
+}
+
+.home-kinds,
+.home-wares {
+  display: grid;
+  gap: clamp(14px, 2vw, 22px);
+  margin: 0;
+  padding: 0 6px;
+  list-style: none;
+}
+
+// The slot is the shop list's (components/_wares.scss), outside its grid.
+.home-kind .slot,
+.home-ware .slot {
+  grid-area: auto;
+  flex: none;
+}
+
+// A kind of ware: its glyph, its name and how many wares it has. The whole
+// card opens the shop at that kind: the card is the link, so the name has
+// no underline, and the card's border brightens under the pointer or focus.
+.home-kinds {
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 300px), 1fr));
+}
+
+.home-kind {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  padding: 14px 16px;
+}
+
+.home-kind,
+.home-ware {
+  transition: border-color 0.2s ease;
+}
+
+.home-kind:hover,
+.home-kind:focus-within,
+.home-ware:hover,
+.home-ware:focus-within {
+  border-color: var(--gold-hi);
+}
+
+.home-kind-words {
+  display: grid;
+  gap: 1px;
+  min-width: 0;
+}
+
+.home-kind-name {
+  color: var(--gold-1);
+  font-family: var(--font-display);
+  font-size: 1.02rem;
+  font-weight: 600;
+  letter-spacing: 0.04em;
+  text-decoration: none;
+  overflow-wrap: anywhere;
+}
+
+// The link covers its card, so the whole card can be pressed.
+.home-kind-name::after,
+.home-ware-name a::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  border-radius: var(--radius);
+}
+
+.home-kind-count {
+  color: var(--muted);
+  font-size: var(--step--1);
+  font-variant-numeric: tabular-nums lining-nums;
+}
+
+// A featured ware: its icon, name, kind and price, in the middle. The whole
+// card opens the shop at that ware's kind, as a kind's card does.
+.home-wares {
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 200px), 1fr));
+}
+
+.home-ware {
+  display: grid;
+  justify-items: center;
+  align-content: start;
+  gap: 6px;
+  padding: 20px 14px 18px;
+  text-align: center;
+}
+
+.home-ware-name {
+  margin: 8px 0 0;
+  font-family: var(--font-display);
+  font-size: 1.02rem;
+  font-weight: 600;
+  letter-spacing: 0.03em;
+  line-height: 1.3;
+  overflow-wrap: anywhere;
+}
+
+.home-ware-name a {
+  color: var(--gold-1);
+  text-decoration: none;
+}
+
+.home-ware-kind {
+  margin: 0;
+  color: var(--muted);
+  font-size: var(--step--1);
+}
+
+.home-ware-price {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  margin: 6px 0 0;
+  color: var(--bright);
+  font-size: 1.12rem;
+  font-weight: 700;
+  font-variant-numeric: tabular-nums lining-nums;
+}
+
+.home-ware-gil {
+  color: var(--muted);
+  font-size: var(--step--1);
+  font-weight: 400;
+}
+
+// How to order: the steps side by side where there's room for them.
+.home-ordering .steps {
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 220px), 1fr));
+  gap: 14px clamp(18px, 3vw, 34px);
+}
+
+// Meet Sigrid: her picture with her words beside it. Under her picture, a
+// divider and the round icons to her profiles; under her words, the way to
+// her tales, level with the icons.
+.home-sigrid .window-body {
+  grid-template-columns: auto minmax(0, 1fr);
+  grid-template-areas:
+    "portrait words"
+    "profiles read";
+  gap: 18px clamp(18px, 3.4vw, 40px);
+  padding: clamp(18px, 3vw, 30px) clamp(18px, 3.4vw, 36px) clamp(22px, 3vw, 32px);
+}
+
+// Her picture at the top, and the divider at the foot, level with the last
+// line of her words beside it (half a line up from the foot of them), and
+// never closer to her picture than the icons are to it.
+.home-portrait {
+  grid-area: portrait;
+  display: grid;
+  align-content: space-between;
+  justify-items: center;
+  gap: 18px;
+  // Room at the sides and top for her picture's rings. At the foot, half
+  // a line of her words (0.75em where a browser doesn't know lh), which
+  // puts the divider level with the middle of their last line.
+  padding: 4px 4px 0.75em;
+  padding-bottom: 0.5lh;
+}
+
+// Her picture's border is the one beside her name under a tale (shared
+// rules in pages/_tales.scss), around a larger picture.
+.home-portrait img {
+  display: block;
+  width: clamp(130px, 18vw, 200px);
+  height: auto;
+  aspect-ratio: 1;
+}
+
+// The line between the footer's two panels (components/_footer.scss), lying
+// down: gold, fading out at both ends, as wide as her picture.
+.home-portrait::after {
+  content: "";
+  justify-self: stretch;
+  height: 1px;
+  background: linear-gradient(90deg, rgba(217, 180, 90, 0) 0%, rgba(217, 180, 90, 0.36) 14%,
+    rgba(217, 180, 90, 0.36) 86%, rgba(217, 180, 90, 0));
+}
+
+// No profiles, so no divider either.
+.home-sigrid:not(:has(.home-profiles li)) .home-portrait::after {
+  display: none;
+}
+
+.home-sigrid-words {
+  grid-area: words;
+  display: grid;
+  align-content: start;
+  gap: 12px;
+  max-width: 68ch;
+}
+
+.home-sigrid-words p,
+.home-sigrid-read {
+  margin: 0;
+}
+
+// The icons, in the middle under the divider, level with the button.
+.home-profiles {
+  grid-area: profiles;
+  align-self: center;
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 12px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+// "Read The Tales", under her words.
+.home-sigrid-read {
+  grid-area: read;
+  align-self: center;
+}
+
+// The button says "Read The Tales" where it has the room, from the full
+// layout up, and "Read Tales" below that.
+.home-read-the {
+  display: none;
+}
+
+@include media.wide {
+  .home-read-the {
+    display: inline;
+  }
+}
+
+// Between a phone and the full layout, her words run much taller than her
+// picture, which left a wide gap above the divider. So here everything on
+// her picture's side stacks under it: the divider, the icons, then the
+// button, with the same room between each, beside her words. The stack is
+// kept short, with her picture at one size and the button at its usual
+// size, so it ends about level with her words; and her words sit in the
+// middle of its height, so neither hangs below the other.
+@include media.panels {
+  .home-sigrid .window-body {
+    // The button's row takes whatever more height her words need.
+    grid-template-rows: auto auto 1fr;
+    grid-template-areas:
+      "portrait words"
+      "profiles words"
+      "read words";
+  }
+
+  // The divider straight under her picture, as far from it as the icons
+  // are from the divider and the button from the icons (the rows' gap).
+  .home-portrait {
+    align-content: start;
+    padding-bottom: 0;
+  }
+
+  // As wide as the row of icons under it, so the stack shares one middle.
+  .home-portrait img {
+    width: controls.$control * 3 + 16px;
+  }
+
+  .home-sigrid-words {
+    align-self: center;
+  }
+
+  // As wide as three icons and the gaps between them.
+  .home-sigrid-read {
+    align-self: start;
+    justify-self: center;
+    width: controls.$control * 3 + 24px;
+  }
+
+  .home-sigrid-read .btn {
+    @include controls.usual-button;
+    width: 100%;
+    padding-inline: 0;
+  }
+}
+
+// The livestreams: the stream's title, when it is, and the way to the page.
+.home-live .window-body {
+  justify-items: start;
+  gap: 10px;
+}
+
+.home-live .btn {
+  margin-top: 6px;
+}
+
+.home-live.on-air {
+  border-color: rgba(240, 143, 134, 0.7);
+}
+
+// The last way into the shop: no window, just the words in the middle.
+.home-closing {
+  display: grid;
+  justify-items: center;
+  gap: 4px;
+  padding: clamp(10px, 3vw, 30px) 12px clamp(6px, 2vw, 18px);
+  text-align: center;
+}
+
+.home-closing h2 {
+  margin: 0;
+  color: var(--gold-1);
+  font-family: var(--font-display);
+  font-size: clamp(1.3rem, 3vw, 1.9rem);
+  font-weight: 600;
+  letter-spacing: 0.05em;
+  line-height: 1.25;
+  text-wrap: balance;
+}
+
+.home-closing .btn {
+  margin-top: clamp(14px, 2.4vh, 22px);
+}
+
+// Phones: Sigrid's picture, the divider and her profiles' icons, then her
+// words and the way to her tales, all in the middle.
+@include media.phone {
+  .home-kinds,
+  .home-wares {
+    padding: 0;
+  }
+
+  .home-wares {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+
+  .home-sigrid .window-body {
+    grid-template-columns: minmax(0, 1fr);
+    grid-template-areas:
+      "portrait"
+      "profiles"
+      "words"
+      "read";
+    justify-items: center;
+  }
+
+  // The divider straight under her picture here.
+  .home-portrait {
+    padding-bottom: 0;
+  }
+
+  .home-portrait img {
+    width: 130px;
+  }
+}
+
+@include media.narrowest-phone {
+  .home-wares {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}

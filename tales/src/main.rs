@@ -5,6 +5,8 @@
 //! - GET /api/tales/posts?page=N: a page of cards, newest first;
 //! - GET /api/tales/posts/<slug>: a tale, cleaned (src/clean.rs), with the
 //!   tales before and after it;
+//! - GET /api/tales/author: who writes the tales, from their Ghost profile,
+//!   for the homepage's introduction;
 //! - GET /tales and /tales/<slug>: the pages themselves, the site's own
 //!   index.html with each page's link-preview tags written in (src/page.rs);
 //! - GET /tales/images/…: the tales' pictures, from Ghost;
@@ -87,6 +89,8 @@ struct Service {
     cards: Kept<Vec<Card>>,
     /// The tales, by slug: None for a tale Ghost doesn't have.
     told: Kept<Option<Told>>,
+    /// Who writes the tales: None while Ghost has no author to give.
+    author: Kept<Option<tales::Author>>,
     pictures: Semaphore,
     /// None until YOUTUBE_API_KEY and YOUTUBE_CHANNEL are both set: the
     /// Live page then gets the sample.
@@ -244,6 +248,13 @@ impl Service {
                 Ok(ghost.page(page)?.iter().map(ghost::Post::card).collect())
             })
             .await
+    }
+
+    /// Who writes the tales. A profile changes rarely, so it's kept as long
+    /// as the Live page's playlists are.
+    async fn author(&self, now: Instant) -> Result<Arc<Option<tales::Author>>, String> {
+        let ghost = self.ghost()?;
+        self.author.get("author", now, move || ghost.author()).await
     }
 
     /// A tale, and its link previews: None if Ghost doesn't have it.
@@ -406,6 +417,7 @@ impl Service {
             every: Kept::new(FRESH, "the tales"),
             cards: Kept::new(FRESH, "the tales"),
             told: Kept::new(FRESH, "the tales"),
+            author: Kept::new(FRESH_SHELVES, "the tales' author"),
             pictures: Semaphore::new(PICTURES_AT_ONCE),
             youtube,
             channel: Kept::new(FRESH_SHELVES, "the YouTube channel"),
@@ -528,6 +540,7 @@ fn router(service: Arc<Service>) -> Router {
     Router::new()
         .route(tales::API_ADDRESS, get(cards))
         .route(&format!("{}/{{slug}}", tales::API_ADDRESS), get(tale))
+        .route(tales::AUTHOR_ADDRESS, get(author))
         .route(tales::ADDRESS, get(list_page))
         .route(&format!("{}/", tales::ADDRESS), get(to_list))
         .route(&format!("{}/{{slug}}", tales::ADDRESS), get(tale_page))
@@ -641,6 +654,20 @@ async fn tale(State(service): State<Arc<Service>>, Path(slug): Path<String>) -> 
             )
         }
         Ok(None) => problem(StatusCode::NOT_FOUND, "This tale could not be found."),
+        Err(_) => unavailable(),
+    }
+}
+
+/// Who writes the tales, for the homepage's introduction.
+async fn author(State(service): State<Arc<Service>>) -> Response {
+    match service.author(Instant::now()).await {
+        Ok(author) => match author.as_ref() {
+            Some(author) => json(
+                StatusCode::OK,
+                serde_json::to_string(author).unwrap_or_default(),
+            ),
+            None => problem(StatusCode::NOT_FOUND, "The tales have no author yet."),
+        },
         Err(_) => unavailable(),
     }
 }
@@ -867,6 +894,22 @@ mod tests {
             ([(header::CONTENT_TYPE, "application/json")], body).into_response()
         }
 
+        async fn authors(
+            State(state): State<Arc<StandIn>>,
+            Query(query): Query<HashMap<String, String>>,
+            uri: axum::http::Uri,
+        ) -> Response {
+            state.asked.lock().unwrap().push(uri.to_string());
+            if query.get("key").map(String::as_str) != Some(KEY) {
+                return StatusCode::UNAUTHORIZED.into_response();
+            }
+            (
+                [(header::CONTENT_TYPE, "application/json")],
+                r#"{"authors":[{"id":"1","name":" Sigrid Halvorsen ","slug":"sigrid","profile_image":"https://cms.aetherandallure.com/content/images/2026/12/sigrid.webp","bio":"A Master Artisan of Sagittarius.","url":"https://cms.aetherandallure.com/author/sigrid/","count":{"posts":3}}]}"#,
+            )
+                .into_response()
+        }
+
         async fn pictures(State(state): State<Arc<StandIn>>, uri: axum::http::Uri) -> Response {
             state.asked.lock().unwrap().push(uri.to_string());
             match uri.path() {
@@ -899,6 +942,7 @@ mod tests {
 
         let app = Router::new()
             .route("/ghost/api/content/posts/", get(posts))
+            .route("/ghost/api/content/authors/", get(authors))
             .route("/ghost/api/content/posts/slug/{slug}/", get(posts))
             .route("/content/images/{*path}", get(pictures))
             .with_state(state);
@@ -1537,6 +1581,35 @@ mod tests {
         assert_eq!(
             service.live(Instant::now(), 0).await.unwrap_err(),
             "YouTube has no channel called @nobody: check YOUTUBE_CHANNEL"
+        );
+    }
+
+    #[tokio::test]
+    async fn the_homepage_gets_who_writes_the_tales() {
+        let (service, ghost) = service().await;
+        let (status, headers, body) = ask(&service, "/api/tales/author").await;
+        assert_eq!(status, StatusCode::OK, "{body}");
+        assert_eq!(headers["x-robots-tag"], "noindex");
+        let author: tales::Author = serde_json::from_str(&body).unwrap();
+        assert_eq!(author.name, "Sigrid Halvorsen");
+        assert_eq!(
+            author.bio.as_deref(),
+            Some("A Master Artisan of Sagittarius.")
+        );
+        // Her picture comes through the site, as a tale's pictures do.
+        let picture = author.picture.unwrap();
+        assert_eq!(picture.src, "/tales/images/2026/12/sigrid.webp");
+        assert!(picture.srcset.unwrap().contains("/tales/images/size/w600/"));
+        // Asked for again within a quarter of an hour, Ghost isn't.
+        let before = ghost.asked.lock().unwrap().len();
+        assert_eq!(ask(&service, "/api/tales/author").await.0, StatusCode::OK);
+        assert_eq!(ghost.asked.lock().unwrap().len(), before);
+
+        // Without Ghost's key there's nobody to ask.
+        let service = Arc::new(Service::new(None, None, None, site()));
+        assert_eq!(
+            ask(&service, "/api/tales/author").await.0,
+            StatusCode::SERVICE_UNAVAILABLE
         );
     }
 }

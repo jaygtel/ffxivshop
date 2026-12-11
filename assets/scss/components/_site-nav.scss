@@ -1,13 +1,13 @@
 @use '../abstracts/media';
 
-// The bar on every page but the homepage (site_nav.rs), at the very top of
-// the page, scrolling away with it: dark glass lifted very slightly by a
-// soft shadow, with a gold line along its foot that runs into the emblem's
-// gold ring on each side and fades out towards the edges, like the lines of
-// the hero's divider. The hero's emblem hangs from the centre, its middle on
+// The bar on every page (site_nav.rs), at the very top of the page, scrolling
+// away with it: dark glass lifted very slightly by a soft shadow, with a gold
+// line along its foot that runs into the emblem's gold ring on each side and
+// fades out towards the edges, like the lines of the welcome overlay's
+// divider. The welcome overlay's emblem hangs from the centre, its middle on
 // the gold line. From 961px wide the shop's name sits on the left and the
-// pages on the right; narrower, the emblem opens the menu instead.
-// --nav-bar and --nav-emblem size the bar and the emblem.
+// pages on the right; narrower, the emblem opens the menu instead. --nav-bar
+// and --nav-emblem size the bar and the emblem.
 :root {
   --nav-bar: 78px;
   --nav-emblem: 120px;
@@ -73,9 +73,9 @@ html.menu-open .nav-bar::after {
 }
 
 // The emblem's middle sits on the gold line, so only its bottom half hangs
-// below the bar. Everything else about it is the hero's (shared rules in
-// components/_hero.scss), with its crystal floating a little less, for its
-// size.
+// below the bar. Everything else about it is the welcome overlay's (shared
+// rules in components/_hero.scss), with its crystal floating a little less,
+// for its size.
 .site-nav .emblem,
 .emblem-home,
 .emblem-menu {
@@ -122,7 +122,7 @@ html.menu-open .nav-bar::after {
   padding-inline: clamp(16px, 3vw, 40px);
 }
 
-// The name, set exactly like the hero's (shared rules in
+// The name, set exactly like the welcome overlay's (shared rules in
 // components/_hero.scss), smaller.
 .nav-bar .site-name {
   margin: 0;
@@ -143,8 +143,8 @@ html.menu-open .nav-bar::after {
   gap: clamp(22px, 2.6vw, 38px);
 }
 
-// Set like the hero's overline. The space before each word matches the
-// tracking after it, so the word sits centred in its space.
+// Set like the welcome overlay's overline. The space before each word matches
+// the tracking after it, so the word sits centred in its space.
 .nav-links a,
 .menu-links a,
 .footer-pages a {
@@ -196,8 +196,8 @@ html.menu-open {
 }
 
 // Narrower than 961px: the bar holds only the emblem, which opens the menu.
-// The menu fills the screen below the bar: the hero's panel, frame and all,
-// holding the name, the divider and the pages, centred and spaced for
+// The menu fills the screen below the bar: the welcome overlay's panel, frame
+// and all, holding the name, the divider and the pages, centred and spaced for
 // fingers. The frame's top edge takes the place of the bar's gold line, and
 // the emblem sits over it as it sits on the line. The menu fades in as the
 // panel slides down into place from under the bar (instantly with reduced
@@ -246,7 +246,7 @@ html.menu-open {
     flex-direction: column;
     align-items: center;
     min-height: 100%;
-    // Clear of the emblem's lower half, then the hero's own spacing.
+    // Clear of the emblem's lower half, then the welcome overlay's own spacing.
     padding: calc(var(--nav-emblem) / 2 + 28px) 24px 36px;
     translate: 0 -16px;
     transition: translate 0.3s cubic-bezier(0.22, 1, 0.36, 1);
@@ -262,7 +262,8 @@ html.menu-open {
     font-size: clamp(1.9rem, 6vw, 2.6rem);
   }
 
-  // The divider spans the panel, as in the hero, so it's sized the same.
+  // The divider spans the panel, as in the welcome overlay, so it's sized the
+  // same.
   .menu-panel .divider-line {
     display: block;
     align-self: stretch;
@@ -300,7 +301,7 @@ html.menu-open {
   }
 }
 
-// Phones: the name a word per line, like the hero's.
+// Phones: the name a word per line, like the welcome overlay's.
 @include media.phone {
   .menu-panel .menu-name {
     font-size: clamp(2.1rem, 10vw, 2.8rem);
