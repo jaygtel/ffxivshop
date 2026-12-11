@@ -28,7 +28,7 @@
 //! The pages here are the navigation's pages (`MENU` in src/pages/mod.rs),
 //! so the contact page isn't among them.
 
-use super::glyphs::{DiscordIcon, LodestoneIcon, MailIcon, XIcon};
+use super::glyphs::{ArrowRightIcon, DiscordIcon, LodestoneIcon, MailIcon, XIcon};
 use super::hero::{divider_art, emblem_art, name_words};
 use crate::api::{SQUARE_ENIX, Shop};
 use crate::browser;
@@ -319,7 +319,7 @@ pub fn Footer(shop: &'static Shop) -> impl IntoView {
                             // There are no members yet, so this does nothing
                             // for now. It's in place for when members can log
                             // in.
-                            <button type="button" class="btn btn-primary footer-login">
+                            <button type="button" class="btn btn-primary btn-large footer-login">
                                 "Member Login"
                             </button>
                         </div>
@@ -349,8 +349,16 @@ pub fn Footer(shop: &'static Shop) -> impl IntoView {
                                         autocomplete="email"
                                     />
                                 </label>
-                                <button type="submit" class="btn btn-primary footer-join">
-                                    "Subscribe"
+                                // Round, with the arrow, where it sits
+                                // beside the email box; under the box, a
+                                // large button with its word.
+                                <button
+                                    type="submit"
+                                    class="btn btn-primary btn-large footer-join"
+                                    aria-label="Subscribe"
+                                >
+                                    <ArrowRightIcon />
+                                    <span class="footer-join-word">"Subscribe"</span>
                                 </button>
                             </form>
                         </div>
@@ -431,7 +439,7 @@ fn FooterLinks(shop: &'static Shop) -> impl IntoView {
             view! {
                 <li>
                     <a
-                        class="footer-icon"
+                        class="social-icon"
                         href=url
                         target="_blank"
                         rel="noopener"
@@ -450,7 +458,7 @@ fn FooterLinks(shop: &'static Shop) -> impl IntoView {
             view! {
                 <li>
                     <a
-                        class="footer-icon"
+                        class="social-icon"
                         href=format!("mailto:{email}")
                         aria-label="Email"
                         title="Email"
