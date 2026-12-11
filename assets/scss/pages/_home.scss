@@ -1,3 +1,4 @@
+@use '../abstracts/controls';
 @use '../abstracts/media';
 
 // The homepage (src/pages/home.rs), under the navigation bar: the welcome,
@@ -48,7 +49,7 @@
   text-wrap: balance;
 }
 
-.home-welcome .btn.home-cta {
+.home-welcome .btn {
   margin-top: clamp(16px, 2.6vh, 24px);
 }
 
@@ -220,51 +221,147 @@
   gap: 14px clamp(18px, 3vw, 34px);
 }
 
-// Meet Sigrid: her picture, then her words beside it.
+// Meet Sigrid: her picture with her words beside it. Under her picture, a
+// divider and the round icons to her profiles; under her words, the way to
+// her tales, level with the icons.
 .home-sigrid .window-body {
   grid-template-columns: auto minmax(0, 1fr);
-  align-items: start;
-  gap: clamp(18px, 3.4vw, 40px);
+  grid-template-areas:
+    "portrait words"
+    "profiles read";
+  gap: 18px clamp(18px, 3.4vw, 40px);
   padding: clamp(18px, 3vw, 30px) clamp(18px, 3.4vw, 36px) clamp(22px, 3vw, 32px);
 }
 
-// The frame: a round crop inside the emblem's gold ring, with a dark gap
-// between the two and a little aether behind.
+// Her picture at the top, and the divider at the foot, level with the last
+// line of her words beside it (half a line up from the foot of them), and
+// never closer to her picture than the icons are to it.
 .home-portrait {
-  width: clamp(130px, 18vw, 200px);
-  aspect-ratio: 1;
-  padding: 5px;
-  border: 2px solid var(--gold-2);
-  border-radius: 50%;
-  background: #060c22;
-  box-shadow:
-    0 0 0 1px rgba(6, 10, 26, 0.9),
-    0 0 0 2px rgba(217, 180, 90, 0.35),
-    0 0 34px rgba(127, 216, 255, 0.2),
-    0 14px 34px -12px rgba(0, 0, 0, 0.7);
+  grid-area: portrait;
+  display: grid;
+  align-content: space-between;
+  justify-items: center;
+  gap: 18px;
+  // Room at the sides and top for her picture's rings. At the foot, half
+  // a line of her words (0.75em where a browser doesn't know lh), which
+  // puts the divider level with the middle of their last line.
+  padding: 4px 4px 0.75em;
+  padding-bottom: 0.5lh;
 }
 
+// Her picture's border is the one beside her name under a tale (shared
+// rules in pages/_tales.scss), around a larger picture.
 .home-portrait img {
   display: block;
-  width: 100%;
-  height: 100%;
-  border-radius: 50%;
-  object-fit: cover;
+  width: clamp(130px, 18vw, 200px);
+  height: auto;
+  aspect-ratio: 1;
+}
+
+// The line between the footer's two panels (components/_footer.scss), lying
+// down: gold, fading out at both ends, as wide as her picture.
+.home-portrait::after {
+  content: "";
+  justify-self: stretch;
+  height: 1px;
+  background: linear-gradient(90deg, rgba(217, 180, 90, 0) 0%, rgba(217, 180, 90, 0.36) 14%,
+    rgba(217, 180, 90, 0.36) 86%, rgba(217, 180, 90, 0));
+}
+
+// No profiles, so no divider either.
+.home-sigrid:not(:has(.home-profiles li)) .home-portrait::after {
+  display: none;
 }
 
 .home-sigrid-words {
+  grid-area: words;
   display: grid;
+  align-content: start;
   gap: 12px;
   max-width: 68ch;
 }
 
-.home-sigrid-words p {
+.home-sigrid-words p,
+.home-sigrid-read {
   margin: 0;
 }
 
-// "Read Tales From Eorzea", under her words.
-.home-sigrid-words .btn.home-cta {
-  margin-top: 8px;
+// The icons, in the middle under the divider, level with the button.
+.home-profiles {
+  grid-area: profiles;
+  align-self: center;
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 12px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+// "Read The Tales", under her words.
+.home-sigrid-read {
+  grid-area: read;
+  align-self: center;
+}
+
+// The button says "Read The Tales" where it has the room, from the full
+// layout up, and "Read Tales" below that.
+.home-read-the {
+  display: none;
+}
+
+@include media.wide {
+  .home-read-the {
+    display: inline;
+  }
+}
+
+// Between a phone and the full layout, her words run much taller than her
+// picture, which left a wide gap above the divider. So here everything on
+// her picture's side stacks under it: the divider, the icons, then the
+// button, with the same room between each, beside her words. The stack is
+// kept short, with her picture at one size and the button at its usual
+// size, so it ends about level with her words; and her words sit in the
+// middle of its height, so neither hangs below the other.
+@include media.panels {
+  .home-sigrid .window-body {
+    // The button's row takes whatever more height her words need.
+    grid-template-rows: auto auto 1fr;
+    grid-template-areas:
+      "portrait words"
+      "profiles words"
+      "read words";
+  }
+
+  // The divider straight under her picture, as far from it as the icons
+  // are from the divider and the button from the icons (the rows' gap).
+  .home-portrait {
+    align-content: start;
+    padding-bottom: 0;
+  }
+
+  // As wide as the row of icons under it, so the stack shares one middle.
+  .home-portrait img {
+    width: controls.$control * 3 + 16px;
+  }
+
+  .home-sigrid-words {
+    align-self: center;
+  }
+
+  // As wide as three icons and the gaps between them.
+  .home-sigrid-read {
+    align-self: start;
+    justify-self: center;
+    width: controls.$control * 3 + 24px;
+  }
+
+  .home-sigrid-read .btn {
+    @include controls.usual-button;
+    width: 100%;
+    padding-inline: 0;
+  }
 }
 
 // The livestreams: the stream's title, when it is, and the way to the page.
@@ -273,7 +370,7 @@
   gap: 10px;
 }
 
-.home-live .btn.home-cta {
+.home-live .btn {
   margin-top: 6px;
 }
 
@@ -301,11 +398,12 @@
   text-wrap: balance;
 }
 
-.home-closing .btn.home-cta {
+.home-closing .btn {
   margin-top: clamp(14px, 2.4vh, 22px);
 }
 
-// Phones: Sigrid's picture above her words, in the middle.
+// Phones: Sigrid's picture, the divider and her profiles' icons, then her
+// words and the way to her tales, all in the middle.
 @include media.phone {
   .home-kinds,
   .home-wares {
@@ -318,10 +416,20 @@
 
   .home-sigrid .window-body {
     grid-template-columns: minmax(0, 1fr);
+    grid-template-areas:
+      "portrait"
+      "profiles"
+      "words"
+      "read";
     justify-items: center;
   }
 
+  // The divider straight under her picture here.
   .home-portrait {
+    padding-bottom: 0;
+  }
+
+  .home-portrait img {
     width: 130px;
   }
 }
