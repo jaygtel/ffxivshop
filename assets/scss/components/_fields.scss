@@ -1,11 +1,9 @@
+// A box with what goes with it, such as how many characters are left. What
+// a box is for shows inside it (its hint); its label is kept for screen
+// readers only (.sr-only, in base/_accessibility.scss).
 .field {
   display: grid;
   gap: 4px;
-}
-
-.field label {
-  color: var(--muted);
-  font-size: var(--step--1);
 }
 
 // The character's name and world side by side, the name wider; one above the
