@@ -1,22 +1,22 @@
-//! The opening screen, built like the Aether & Allure coming-soon page: the
-//! crystal emblem floating over a panel of dark glass framed in gold, holding
-//! «title», the shop's name, the divider, whether orders are open, the
-//! tagline and status note, and an Order Now link to the shop page (Browse
-//! the Shop while it's closed: see SHOP_STATUS in .env.example). Centred
-//! and a full screen tall: the homepage is this hero. When the homepage
-//! opens, assets/js/intro.js writes the name in aether fire and the rest
-//! gathers around it, as on the coming-soon page (not with reduced motion).
-//! The crafting jobs sit just above the wares: see crafters.rs.
+//! The artwork the welcome overlay, the navigation, its menu and the footer
+//! share: the crystal emblem, the gold corner pieces and the divider, and the
+//! shop's name set as the overlay sets it.
+//!
+//! The welcome overlay itself is in index.html, not here, so it shows while
+//! the site loads: the emblem floating over a panel of dark glass framed in
+//! gold, holding «Master Artisan», the name, the divider, the tagline and
+//! Enter. When someone opens the homepage's own address, assets/js/intro.js
+//! writes the name in aether fire and the rest gathers around it (not with
+//! reduced motion). index.html carries its own copy of the emblem, the
+//! corners and the divider, which a test below keeps the same as these.
 
-use crate::api::Shop;
-use crate::display;
-use crate::pages;
 use leptos::prelude::*;
 
 // EMBLEM, CORNERS and DIVIDER are Aether & Allure artwork, not code: all
 // rights reserved, and not covered by the BSD licence (see docs/NOTICE.md).
-// If you reuse this file, draw your own in their place. The navigation and
-// its menu (site_nav.rs) show them too, through the functions below.
+// If you reuse this file, draw your own in their place. The navigation, its
+// menu (site_nav.rs) and the footer (footer.rs) show them through the
+// functions below, and index.html has the welcome overlay's copy.
 
 /// The emblem, as on the coming-soon page: the night disc, the turning gold
 /// and aether rings, and the floating crystal with its glint.
@@ -28,9 +28,9 @@ pub(super) const CORNERS: &str = r##"<svg class="corner tl" viewBox="0 0 30 30" 
 /// The divider under the name.
 const DIVIDER: &str = r##"<svg class="divider" viewBox="0 0 300 22"><defs><linearGradient id="dl" gradientUnits="userSpaceOnUse" x1="0" y1="11" x2="124" y2="11"><stop offset="0" stop-color="#d9b45a" stop-opacity="0"/><stop offset="1" stop-color="#d9b45a"/></linearGradient><linearGradient id="dr" gradientUnits="userSpaceOnUse" x1="300" y1="11" x2="176" y2="11"><stop offset="0" stop-color="#d9b45a" stop-opacity="0"/><stop offset="1" stop-color="#d9b45a"/></linearGradient></defs><path d="M0 11 H124" stroke="url(#dl)" stroke-width="1"/><path d="M176 11 H300" stroke="url(#dr)" stroke-width="1"/><circle cx="130" cy="11" r="1.6" fill="#d9b45a"/><circle cx="170" cy="11" r="1.6" fill="#d9b45a"/><path d="M150 1 L158 11 L150 21 L142 11 Z" fill="none" stroke="#f0d68c" stroke-width="1.1"/><path d="M150 6 L154 11 L150 16 L146 11 Z" fill="#7fd8ff"/><path d="M139 11 L143 9 L143 13 Z" fill="#d9b45a"/><path d="M161 11 L157 9 L157 13 Z" fill="#d9b45a"/></svg>"##;
 
-/// The emblem, for another copy on the same page (the navigation's), with
-/// `prefix` put before each of its gradients' ids, so the copies don't share
-/// ids.
+/// The emblem, for a copy on the page (the navigation's, or the footer's),
+/// with `prefix` put before each of its gradients' ids, so the copies don't
+/// share ids with each other or with the welcome overlay's.
 pub(super) fn emblem_art(prefix: &str) -> String {
     EMBLEM
         .replace("id=\"f", &format!("id=\"{prefix}f"))
@@ -46,9 +46,10 @@ pub(super) fn divider_art(prefix: &str) -> String {
 }
 
 /// The shop's name, set like the coming-soon title: the words in Cinzel, an
-/// ampersand in italic Cormorant. Each word is its own span; intro.js and the
-/// phone layout (a word per line) both rely on that. The navigation and its
-/// menu set the name the same way.
+/// ampersand in italic Cormorant. Each word is its own span, as the welcome
+/// overlay's are in index.html, where intro.js and the phone layout (a word
+/// per line) both rely on that. The navigation, its menu, the footer and the
+/// homepage set the name this way.
 pub fn name_words(name: &str) -> impl IntoView + use<> {
     name.split_whitespace()
         .enumerate()
@@ -62,54 +63,9 @@ pub fn name_words(name: &str) -> impl IntoView + use<> {
         .collect_view()
 }
 
-#[component]
-pub fn Hero(shop: &'static Shop) -> impl IntoView {
-    let info = &shop.shop;
-    let name = name_words(&info.name);
-    let has_lore = info.tagline.is_some() || info.status_note.is_some();
-
-    view! {
-        <header class="hero">
-            <div class="stage">
-                <div class="emblem" aria-hidden="true" inner_html=EMBLEM></div>
-                <div class="panel">
-                    <span class="corners" aria-hidden="true" inner_html=CORNERS></span>
-                    {info.title.clone().map(|title| view! { <p class="overline">{title}</p> })}
-                    <h1 id="title">{name}</h1>
-                    <span class="divider-line" aria-hidden="true" inner_html=DIVIDER></span>
-                    // Whether orders are open, where the coming-soon page says
-                    // "Coming soon".
-                    <p class=format!("soon {}", display::status_class(info.status))>
-                        <span class="status-dot" aria-hidden="true"></span>
-                        {display::status_label(info.status)}
-                    </p>
-                    {has_lore
-                        .then(|| {
-                            view! {
-                                <p class="lore">
-                                    {info.tagline.clone()}
-                                    {info
-                                        .status_note
-                                        .clone()
-                                        .map(|note| view! { <span class="call">{note}</span> })}
-                                </p>
-                            }
-                        })}
-                    // A plain link to the shop page. The router opens it
-                    // without reloading the site, so the hero's opening
-                    // doesn't play again on the way back.
-                    <a class="btn btn-primary hero-cta" href=pages::SHOP>
-                        {if info.status.takes_orders() { "Order Now" } else { "Browse the Shop" }}
-                    </a>
-                </div>
-            </div>
-        </header>
-    }
-}
-
 #[cfg(test)]
 mod tests {
-    use super::{DIVIDER, EMBLEM, divider_art, emblem_art};
+    use super::{CORNERS, DIVIDER, EMBLEM, divider_art, emblem_art};
 
     #[test]
     fn the_copies_have_their_own_ids() {
@@ -130,5 +86,30 @@ mod tests {
         // Nothing else changes.
         assert_eq!(emblem.replace("nav-", ""), EMBLEM);
         assert_eq!(divider.replace("menu-", ""), DIVIDER);
+    }
+
+    /// The welcome overlay is in index.html, so it shows while the site
+    /// loads. Its artwork is a copy of the artwork here.
+    #[test]
+    fn the_welcome_overlay_has_the_same_artwork() {
+        let page = include_str!("../../index.html");
+        for (name, art) in [
+            ("EMBLEM", EMBLEM),
+            ("CORNERS", CORNERS),
+            ("DIVIDER", DIVIDER),
+        ] {
+            assert!(
+                page.contains(art),
+                "index.html's welcome overlay doesn't have {name} as it is here"
+            );
+        }
+        // The name, a word to a span, as `name_words` sets it and as
+        // assets/js/intro.js needs it.
+        assert!(page.contains(
+            r#"<h1 id="title"><span class="w">Aether</span> <span class="amp">&amp;</span> <span class="w">Allure</span></h1>"#
+        ));
+        // Enter is its only way on.
+        assert_eq!(page.matches("<button").count(), 1);
+        assert_eq!(page.matches("<a ").count(), 0);
     }
 }
