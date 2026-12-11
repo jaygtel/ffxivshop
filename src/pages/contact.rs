@@ -188,15 +188,21 @@ pub fn ContactPage(shop: &'static Shop, draft: MessageDraft) -> impl IntoView {
     let form = move || {
         view! {
             <form class="message-fields" novalidate on:submit=send>
+                // Each box says what it's for inside itself, until
+                // something is typed in it, as the order's boxes do. Its
+                // label stays for screen readers, which don't all read a
+                // box's hint.
                 <div class="field-pair">
                     <div class="field">
-                        <label for="contact-name">"Your name"</label>
+                        <label class="sr-only" for="contact-name">
+                            "Your name"
+                        </label>
                         <input
                             id="contact-name"
                             name="name"
                             type="text"
                             maxlength=NAME_LIMIT
-                            placeholder="Your name or your character's name"
+                            placeholder="Your name"
                             autocomplete="name"
                             aria-invalid=move || invalid_attr(Part::Name)
                             aria-describedby=move || described_by(Part::Name)
@@ -208,13 +214,15 @@ pub fn ContactPage(shop: &'static Shop, draft: MessageDraft) -> impl IntoView {
                         />
                     </div>
                     <div class="field">
-                        <label for="contact-email">"Your email"</label>
+                        <label class="sr-only" for="contact-email">
+                            "Your email"
+                        </label>
                         <input
                             id="contact-email"
                             name="email"
                             type="email"
                             maxlength="254"
-                            placeholder="name@example.com"
+                            placeholder="Your email"
                             autocomplete="email"
                             aria-invalid=move || invalid_attr(Part::Email)
                             aria-describedby=move || described_by(Part::Email)
@@ -227,13 +235,15 @@ pub fn ContactPage(shop: &'static Shop, draft: MessageDraft) -> impl IntoView {
                     </div>
                 </div>
                 <div class="field">
-                    <label for="contact-subject">"Subject"</label>
+                    <label class="sr-only" for="contact-subject">
+                        "Subject"
+                    </label>
                     <input
                         id="contact-subject"
                         name="subject"
                         type="text"
                         maxlength=SUBJECT_LIMIT
-                        placeholder="Question about my order"
+                        placeholder="Subject"
                         autocomplete="off"
                         aria-invalid=move || invalid_attr(Part::Subject)
                         aria-describedby=move || described_by(Part::Subject)
@@ -245,12 +255,15 @@ pub fn ContactPage(shop: &'static Shop, draft: MessageDraft) -> impl IntoView {
                     />
                 </div>
                 <div class="field">
-                    <label for="contact-message">"Your message"</label>
+                    <label class="sr-only" for="contact-message">
+                        "Your message"
+                    </label>
                     <textarea
                         id="contact-message"
                         name="message"
                         rows="8"
                         maxlength=MESSAGE_LIMIT
+                        placeholder="Your message"
                         aria-invalid=move || invalid_attr(Part::Message)
                         aria-describedby=move || described_by(Part::Message)
                         prop:value=move || draft.message.get()
