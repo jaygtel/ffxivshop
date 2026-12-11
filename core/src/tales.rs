@@ -23,6 +23,11 @@ pub const ADDRESS: &str = "/tales";
 /// the site's own web server (see deploy/nginx.conf).
 pub const API_ADDRESS: &str = "/api/tales/posts";
 
+/// Where the site reads who writes the tales, for the homepage's
+/// introduction: their name, picture and line about themselves, from their
+/// Ghost profile.
+pub const AUTHOR_ADDRESS: &str = "/api/tales/author";
+
 /// A tale's own page: `/tales/<slug>`.
 pub fn address(slug: &str) -> String {
     format!("{ADDRESS}/{slug}")
