@@ -157,7 +157,7 @@ fn Player(
 fn on_youtube(address: Option<String>, words: &'static str) -> impl IntoView {
     address.map(|address| {
         view! {
-            <a class="live-elsewhere" href=address target="_blank" rel="noopener noreferrer">
+            <a class="btn live-elsewhere" href=address target="_blank" rel="noopener noreferrer">
                 {words}
             </a>
         }
@@ -287,21 +287,26 @@ fn playlists_view(playlists: Vec<Playlist>) -> impl IntoView {
                     });
                 }
             };
+            // The name is cut short after two lines (the styles), inside the
+            // button, as a button's own words can't be.
+            let name = view! { <span class="live-card-name">{playlist.title.clone()}</span> };
             let title = if playable {
                 view! {
                     <button type="button" class="live-card-open" on:click=open>
-                        {playlist.title.clone()}
+                        {name}
                     </button>
                 }
                 .into_any()
             } else {
-                view! { <span>{playlist.title.clone()}</span> }.into_any()
+                name.into_any()
             };
             view! {
                 <li class="window live-card">
                     <div class="tale-picture">{picture_view(playlist.picture.clone())}</div>
                     <div class="tale-card-body">
-                        <h3 class="tale-card-title">{title}</h3>
+                        <h3 class="tale-card-title" title=playlist.title.clone()>
+                            {title}
+                        </h3>
                         <p class="tale-meta">{videos(playlist.videos)}</p>
                     </div>
                 </li>
