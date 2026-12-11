@@ -1,3 +1,4 @@
+@use '../abstracts/controls';
 @use '../abstracts/media';
 @use '../abstracts/supports';
 
@@ -8,7 +9,8 @@
 // left; under the emblem, «title», the name and the divider (as the welcome
 // overlay sets them), the tagline, whether orders are open and the note in the
 // middle; and the newest tales' pictures on the right. Member Login and the
-// subscribe box share a row under the left and right columns. From 641px to
+// subscribe box share a row under the left and right columns: there the
+// email box has a round Subscribe button beside it. From 641px to
 // 960px wide the columns become two panels in one place that swipe, the
 // pages and the tales first, and on phones three, the pages, then the
 // tales, then the middle column (the blocks below). The lower band, deeper
@@ -49,8 +51,6 @@
 
 .footer-columns {
   --footer-pad: 44px;
-  // How tall Member Login, the email box and Subscribe are.
-  --footer-control: 47px;
   display: grid;
   grid-template-columns: minmax(0, 1fr) minmax(0, 1.4fr) minmax(0, 1fr);
   // Member Login and the subscribe box share the second row, level with
@@ -226,55 +226,16 @@
   gap: 12px;
 }
 
-// Drawn like Back to top: the emblem's night disc in a gold ring.
-.footer-icon {
-  display: grid;
-  place-items: center;
-  width: 42px;
-  height: 42px;
-  border: 1px solid var(--gold-line);
-  border-radius: 50%;
-  background: radial-gradient(circle at 50% 45%, #10204a 0%, #0a1433 55%, #060c22 100%);
-  box-shadow:
-    0 6px 16px rgba(0, 0, 0, 0.45),
-    inset 0 1px 0 rgba(248, 233, 187, 0.12);
-  color: var(--gold-2);
-  transition: border-color 0.2s ease, color 0.2s ease, box-shadow 0.2s ease;
-}
+// Each profile is one of the site's round icons (.social-icon in
+// components/_buttons.scss).
 
-.footer-icon:hover {
-  border-color: var(--gold-hi);
-  color: var(--gold-1);
-  box-shadow:
-    0 6px 16px rgba(0, 0, 0, 0.45),
-    0 0 18px rgba(127, 216, 255, 0.3),
-    inset 0 1px 0 rgba(248, 233, 187, 0.12);
-}
-
-// Keep the focus ring round (the site-wide one rounds corners to 3px).
-.footer-icon:focus-visible {
-  border-radius: 50%;
-}
-
-.footer-icon .brand-icon {
-  width: 18px;
-  height: 18px;
-}
-
-.footer-icon .glyph-icon {
-  width: 22px;
-  height: 22px;
-}
-
-// Set like the welcome overlay's button (shared rules in
-// components/_hero.scss), on the row it shares with the subscribe box.
+// One of the site's large bright buttons, on the row it shares with the
+// subscribe box.
 .btn.footer-login {
   grid-area: login;
   justify-self: center;
   align-self: start;
   min-width: 200px;
-  min-height: var(--footer-control);
-  padding-block: 0;
 }
 
 // Set like a window's title.
@@ -389,15 +350,20 @@
   left: 6px;
 }
 
-// The mailing list's box, as wide as the pictures above it, level with
-// Member Login and as tall: the email box and Subscribe side by side.
+// The mailing list's box, as wide as the pictures above it, on Member
+// Login's row and as tall: the email box, with a round Subscribe button
+// beside it, both in the middle of the row's height. The email box is one
+// of the site's fields (base/_forms.scss) and Subscribe one of its bright
+// buttons, so neither has a look of its own here.
 .footer-subscribe {
   grid-area: subscribe;
   justify-self: center;
   align-self: start;
   display: flex;
+  align-items: center;
   gap: 12px;
   width: min(100%, 260px);
+  min-height: controls.$large-control;
   margin: 0;
 }
 
@@ -406,34 +372,35 @@
   min-width: 0;
 }
 
-// Framed exactly like Member Login and Subscribe beside it (a gold border,
-// a dark gap and a faint gold ring), around the bar's glass navy, a step
-// lighter than the footer behind it, so it reads clearly as a box to type
-// in.
-.footer-email input {
-  height: var(--footer-control);
-  padding: 0 12px;
-  border-color: var(--gold-hi);
-  background: var(--glass-solid-top);
-  box-shadow:
-    0 0 0 4px rgba(6, 10, 26, 0.55),
-    0 0 0 5px rgba(217, 180, 90, 0.24),
-    inset 0 1px 2px rgba(0, 0, 0, 0.35);
-}
-
-.footer-email input::placeholder {
-  color: #93a1c6;
-}
-
-.footer-email input:hover {
-  border-color: #fff3cf;
-}
-
-// Set like Member Login (shared rules in components/_hero.scss), narrower.
 .btn.footer-join {
   flex: none;
-  min-height: var(--footer-control);
-  padding: 0 14px;
+}
+
+// Beside the email box, Subscribe is round, with an arrow for its word (it
+// keeps its name for screen readers). Under the email box, in the panels
+// that swipe, it's a large button with its word.
+.footer-join .arrow-right {
+  display: none;
+  width: 20px;
+  height: 20px;
+}
+
+@include media.wide {
+  .btn.footer-join {
+    @include controls.round-button;
+  }
+
+  .btn.footer-join:focus-visible {
+    border-radius: 50%;
+  }
+
+  .footer-join .arrow-right {
+    display: block;
+  }
+
+  .footer-join-word {
+    display: none;
+  }
 }
 
 // Where the columns swipe, a diamond for each panel, drawn like the one on
@@ -667,21 +634,6 @@
     grid-area: join;
     justify-self: center;
     width: min(100%, 260px);
-  }
-
-  // As tall as the icons, as round, with their border and no frame or
-  // shadow: its lighter inside shows it's a box to type in.
-  .footer-email input {
-    display: block;
-    height: 42px;
-    padding: 0 18px;
-    border-color: var(--gold-line);
-    border-radius: 21px;
-    box-shadow: none;
-  }
-
-  .footer-email input:hover {
-    border-color: var(--gold-hi);
   }
 
   .footer-dots {
