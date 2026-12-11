@@ -571,11 +571,12 @@
 
   // --pictures-rise draws the pictures up under their heading, as close as
   // beside the other columns; --pages-drop sets the pages a little lower, so
-  // where the pages and the tales sit side by side, the foot of Contact's
-  // letters lines up with the foot of the pictures' bottom row (two rows of
-  // 260px-wide pictures end 170.67px down the row; the foot of Contact's
-  // letters, 14px Cinzel 25.59px down its 44px row, 157.59px). On phones the
-  // pages keep the same room above them.
+  // where the pages and the tales sit side by side, the foot of the last
+  // page's letters lines up with the foot of the pictures' bottom row (two
+  // rows of 260px-wide pictures end 170.67px down the row; the foot of the
+  // fourth page's letters, 14px Cinzel 25.59px down its 44px row, 157.59px).
+  // It's worked out for four pages (`MENU` in src/pages/mod.rs). On phones
+  // the pages keep the same room above them.
   .footer-more {
     --pictures-rise: 6px;
     --pages-drop: 13.08px;
@@ -748,8 +749,8 @@
     gap: 22px 24px;
   }
 
-  // Contact ends up as far above the icons as the pictures are above the
-  // email box.
+  // The last page ends up as far above the icons as the pictures are above
+  // the email box.
   .footer-links > nav {
     top: var(--pages-drop);
   }
