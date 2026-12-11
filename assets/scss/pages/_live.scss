@@ -1,0 +1,390 @@
+@use '../abstracts/media';
+@use '../abstracts/supports';
+
+// Tales From Eorzea: Live (src/pages/live.rs): the page's name in a window
+// of its own; the stream that's live, coming next or newest in a window
+// below it; then the channel's playlists and its Shorts, each a row of
+// cards under a heading. Everything that plays is YouTube's player, which
+// only loads once the visitor presses play: until then each is its picture
+// with a play button over it.
+//
+// The playlists' cards are set like the tales' (their picture, title and
+// line come from assets/scss/components/_tale-picture.scss and
+// pages/_tales.scss), so the two pages match.
+.live {
+  display: grid;
+  gap: clamp(22px, 3vw, 34px);
+}
+
+.live-elsewhere {
+  justify-self: start;
+  font-size: var(--step--1);
+  text-underline-offset: 3px;
+}
+
+// ------------------------------------------------------------------ player
+
+// The frame a video plays in: gold-edged, 16 by 9, with a little of the
+// night sky behind until its picture arrives.
+.live-player {
+  position: relative;
+  aspect-ratio: 16 / 9;
+  overflow: hidden;
+  border: 1px solid var(--gold-line);
+  border-radius: var(--radius);
+  background:
+    radial-gradient(120% 140% at 50% 120%, rgba(42, 127, 212, 0.3), transparent 60%),
+    radial-gradient(90% 120% at 85% 0%, rgba(107, 75, 196, 0.3), transparent 60%),
+    var(--night-1);
+  box-shadow: 0 0 0 4px rgba(6, 10, 26, 0.55), 0 0 0 5px rgba(217, 180, 90, 0.16);
+}
+
+.live-picture,
+.live-player iframe {
+  position: absolute;
+  inset: 0;
+  display: block;
+  width: 100%;
+  height: 100%;
+  border: 0;
+}
+
+.live-picture {
+  object-fit: cover;
+}
+
+// The play button covers the whole frame, so anywhere on the picture plays
+// it. Its mark is a gold-ringed disc of dark glass with an aether arrow.
+.live-play {
+  appearance: none;
+  position: absolute;
+  inset: 0;
+  display: grid;
+  place-items: center;
+  width: 100%;
+  padding: 0;
+  border: 0;
+  border-radius: inherit;
+  background: linear-gradient(180deg, rgba(4, 6, 15, 0) 55%, rgba(4, 6, 15, 0.45));
+  cursor: pointer;
+}
+
+.live-play:focus-visible {
+  outline-offset: -4px;
+}
+
+.live-play-mark {
+  display: grid;
+  place-items: center;
+  width: clamp(48px, 16%, 76px);
+  aspect-ratio: 1;
+  border: 1px solid var(--gold-hi);
+  border-radius: 50%;
+  background: rgba(6, 10, 26, 0.78);
+  box-shadow:
+    0 0 0 4px rgba(6, 10, 26, 0.45),
+    0 0 26px rgba(127, 216, 255, 0.35);
+  transition: scale 0.2s ease, box-shadow 0.2s ease;
+}
+
+.live-play-mark::before {
+  content: "";
+  width: 34%;
+  aspect-ratio: 5 / 6;
+  // Nudged right, so the arrow looks centred in the disc.
+  margin-left: 9%;
+  background: var(--aether);
+  clip-path: polygon(0 0, 100% 50%, 0 100%);
+}
+
+.live-play:hover .live-play-mark,
+.live-play:focus-visible .live-play-mark {
+  scale: 1.08;
+  box-shadow:
+    0 0 0 4px rgba(6, 10, 26, 0.45),
+    0 0 34px rgba(127, 216, 255, 0.6);
+}
+
+// ----------------------------------------------------------------- feature
+
+// The stream that leads the page, and the playlist that's playing: the
+// player with its title, time and link beside it where there's room.
+.live-feature .window-body,
+.live-stage {
+  display: grid;
+  grid-template-columns: minmax(0, 1.9fr) minmax(0, 1fr);
+  align-items: center;
+  gap: clamp(16px, 2.6vw, 30px);
+}
+
+.live-details {
+  display: grid;
+  align-content: center;
+  gap: 10px;
+  min-width: 0;
+}
+
+.live-title {
+  margin: 0;
+  color: var(--gold-1);
+  font-family: var(--font-display);
+  font-size: clamp(1.2rem, 2.2vw, 1.6rem);
+  font-weight: 600;
+  letter-spacing: 0.03em;
+  line-height: 1.3;
+  overflow-wrap: anywhere;
+}
+
+.live-when {
+  margin: 0;
+  color: var(--muted);
+}
+
+.live-left {
+  color: var(--bright);
+  font-weight: 500;
+  white-space: nowrap;
+}
+
+// "Live", at the end of the window's title while a stream is on air.
+.live-mark {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  margin-left: auto;
+  padding: 3px 9px;
+  border: 1px solid var(--stop);
+  border-radius: 3px;
+  background: rgba(6, 10, 26, 0.6);
+  color: var(--gold-1);
+  font-family: var(--font-display);
+  font-size: 0.6875rem;
+  font-weight: 700;
+  letter-spacing: 0.16em;
+  line-height: 1.3;
+  text-transform: uppercase;
+}
+
+.live-dot {
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background: var(--stop);
+  box-shadow: 0 0 10px var(--stop);
+  animation: on-air 1.8s ease-in-out infinite;
+}
+
+@keyframes on-air {
+  50% {
+    opacity: 0.35;
+  }
+}
+
+.live-feature.on-air .live-player {
+  border-color: rgba(240, 143, 134, 0.7);
+}
+
+// ----------------------------------------------------------------- shelves
+
+// The playlists, and the Shorts: a heading set like a window's title, with
+// its diamond and fading rule, then the cards.
+.live-shelf {
+  display: grid;
+  gap: clamp(14px, 2vw, 20px);
+  min-width: 0;
+}
+
+.live-shelf-title {
+  display: flex;
+  align-items: center;
+  gap: 11px;
+  padding: 0 4px 10px;
+  border-bottom: 1px solid var(--gold-faint);
+  border-image: linear-gradient(90deg, rgba(217, 180, 90, 0) 0%, rgba(217, 180, 90, 0.36) 14%,
+    rgba(217, 180, 90, 0.36) 86%, rgba(217, 180, 90, 0)) 1;
+}
+
+.live-shelf-title::before {
+  content: "";
+  flex: none;
+  width: 10px;
+  height: 10px;
+  margin-inline: 1px;
+  padding: 2px;
+  border: 1px solid var(--gold-hi);
+  background: var(--aether) content-box;
+  transform: rotate(45deg);
+  box-shadow: 0 0 10px rgba(127, 216, 255, 0.45);
+}
+
+.live-shelf-title h2 {
+  margin: 0;
+  color: var(--gold-2);
+  font-family: var(--font-display);
+  font-size: 1.25rem;
+  font-weight: 600;
+  letter-spacing: 0.05em;
+  line-height: 1.3;
+}
+
+@include supports.text-clip {
+  .live-shelf-title h2 {
+    background: var(--gold-text) 50% 50% / 240% 100%;
+    -webkit-background-clip: text;
+    background-clip: text;
+    -webkit-text-fill-color: transparent;
+    color: transparent;
+  }
+}
+
+.live-shelf-title .count {
+  margin-left: auto;
+  color: var(--muted);
+  font-size: var(--step--1);
+  font-variant-numeric: tabular-nums lining-nums;
+}
+
+// The playlist that's playing sits above the cards. Choosing a playlist
+// moves keyboard focus here, which needs no ring of its own.
+.live-stage {
+  scroll-margin-top: 16px;
+}
+
+.live-stage:focus {
+  outline: none;
+}
+
+.live-cards,
+.live-shorts {
+  display: grid;
+  gap: clamp(18px, 2.4vw, 28px);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+// As many playlists to a row as fit at 260px or more.
+.live-cards {
+  grid-template-columns: repeat(auto-fill, minmax(min(100%, 260px), 1fr));
+}
+
+.live-card {
+  display: flex;
+  flex-direction: column;
+  transition: border-color 0.2s ease, translate 0.2s ease;
+}
+
+.live-card:has(.live-card-open):hover,
+.live-card:focus-within {
+  border-color: rgba(240, 214, 140, 0.72);
+  translate: 0 -2px;
+}
+
+.live-card .tale-card-title {
+  color: var(--gold-1);
+  overflow-wrap: anywhere;
+}
+
+// The whole card opens the playlist: the title's button reaches over all
+// of it, and its focus ring goes round the card.
+.live-card-open {
+  appearance: none;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: inherit;
+  font: inherit;
+  letter-spacing: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+
+.live-card-open::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  z-index: 2;
+  border-radius: var(--radius);
+}
+
+.live-card-open:focus-visible {
+  outline: none;
+}
+
+.live-card-open:focus-visible::after {
+  outline: 2px solid var(--aether);
+  outline-offset: 8px;
+}
+
+// Shorts are upright, 9 by 16, and play where they are, so each is at least
+// 200px wide: narrower than that and YouTube's player has no room for its
+// buttons.
+.live-shorts {
+  grid-template-columns: repeat(auto-fill, minmax(min(100%, 200px), 1fr));
+}
+
+.live-short {
+  display: grid;
+  align-content: start;
+  gap: 8px;
+  min-width: 0;
+}
+
+.live-short .live-player {
+  aspect-ratio: 9 / 16;
+}
+
+// A Short's title is set as words to read, not as a heading in capitals.
+.live-short-title {
+  margin: 0;
+  color: var(--ink);
+  font-family: var(--font-body);
+  font-size: var(--step-0);
+  font-weight: 500;
+  letter-spacing: 0;
+  line-height: 1.35;
+  text-transform: none;
+  overflow-wrap: anywhere;
+}
+
+// One above the other once the windows stack: the player, then its words.
+@include media.stacked {
+  .live-feature .window-body,
+  .live-stage {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+
+// On a phone the Shorts would stack a screen tall each, so they sit in one
+// row that swipes sideways instead, each stopping in place, with the next
+// one showing at the edge.
+@include media.phone {
+  .live-shorts {
+    grid-template-columns: none;
+    grid-auto-flow: column;
+    grid-auto-columns: min(68vw, 240px);
+    gap: 14px;
+    // Room for the frames' outer rings, which the scrolling would cut off.
+    margin-inline: -6px;
+    padding: 6px 6px 12px;
+    overflow-x: auto;
+    overscroll-behavior-x: contain;
+    scroll-snap-type: x mandatory;
+    scroll-padding-inline: 6px;
+  }
+
+  .live-short {
+    scroll-snap-align: start;
+  }
+}
+
+@include media.reduced-motion {
+  .live-dot {
+    animation: none;
+  }
+
+  .live-play-mark,
+  .live-card {
+    transition: none;
+  }
+}
