@@ -3,7 +3,7 @@ name = "shop-tales"
 version.workspace = true
 edition = "2024"
 rust-version = "1.88"
-description = "Reads Tales From Eorzea from Ghost for the site: the cards, the tales and their pictures, and each Tales page's link-preview tags."
+description = "Reads Tales From Eorzea from Ghost for the site: the cards, the tales and their pictures, and each Tales page's link-preview tags. Reads the Live page's livestreams from YouTube."
 # The code only. The tales it serves, their pictures and the Tales card are
 # all rights reserved: see docs/NOTICE.md.
 license = "BSD-3-Clause"
@@ -21,11 +21,11 @@ lol_html = "3"
 serde = { version = "1", features = ["derive"] }
 serde_json = "1"
 # The code the service shares with the site and the orders service (core/):
-# opening shop.toml, and the Tales pages' addresses and the cards and tales
-# it sends them.
+# opening shop.toml, the Tales pages' addresses and the cards and tales it
+# sends them, and what it sends the Live page.
 shop-core = { path = "../core" }
 tokio = { version = "1", features = ["macros", "net", "rt", "signal", "sync", "time"] }
-# Reads Ghost's Content API and pictures.
+# Reads Ghost's Content API and pictures, and YouTube's Data API.
 ureq = "3"
 
 [dev-dependencies]
