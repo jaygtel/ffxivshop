@@ -11,8 +11,11 @@
 use super::live::{heading, time_left};
 use crate::api::{Shop, gil};
 use crate::browser;
-use crate::components::{Crafters, Footer, GilIcon, GlyphIcon, how_to_order, name_words};
-use crate::display::{self, icon_url};
+use crate::components::{
+    Crafters, Footer, GilIcon, GlyphIcon, LodestoneIcon, XIcon, YouTubeIcon, how_to_order,
+    name_words,
+};
+use crate::display::{self, SocialSite, icon_url};
 use crate::live::{self, Live, State};
 use crate::pages;
 use crate::tales::{self, Author};
@@ -65,7 +68,7 @@ fn welcome_view(shop: &'static Shop) -> impl IntoView {
                 </h1>
                 {info.tagline.clone().map(|tagline| view! { <p class="home-lore">{tagline}</p> })}
                 <p>
-                    <a class="btn btn-primary home-cta" href=pages::SHOP>
+                    <a class="btn btn-primary btn-large" href=pages::SHOP>
                         {way_in(shop)}
                     </a>
                 </p>
@@ -214,9 +217,71 @@ fn ordering_view(shop: &'static Shop) -> impl IntoView {
     }
 }
 
+/// A round icon under Sigrid's picture, to one of her profiles elsewhere.
+fn profile_view(address: String, label: String, icon: AnyView) -> impl IntoView {
+    view! {
+        <li>
+            <a
+                class="social-icon"
+                href=address
+                target="_blank"
+                rel="noopener"
+                aria-label=label.clone()
+                title=label
+            >
+                {icon}
+            </a>
+        </li>
+    }
+}
+
 /// Sigrid's introduction, with her picture beside it: the one on her Ghost
-/// profile, which the tales service sends, or else the site's own.
-fn sigrid_view(author: RwSignal<Option<Author>>) -> impl IntoView {
+/// profile, which the tales service sends, or else the site's own. Under her
+/// picture, round icons to her Lodestone profile, the YouTube channel and her
+/// X profile, each where the shop has one, on a row with the way to her
+/// tales.
+///
+/// The Lodestone and X addresses are the footer's (SHOP_LODESTONE_PROFILE
+/// and SHOP_X_PROFILE in .env.example). The channel's is made from the
+/// handle the tales service sends with the livestreams (YOUTUBE_CHANNEL), so
+/// the handle is set in one place; its button comes with that answer, and
+/// is left out for the sample.
+fn sigrid_view(
+    shop: &'static Shop,
+    author: RwSignal<Option<Author>>,
+    streams: RwSignal<Option<Live>>,
+) -> impl IntoView {
+    // Only the addresses the footer would link to (display::profiles).
+    let profiles = display::profiles(&shop.social);
+    let profile = |wanted: SocialSite| {
+        profiles
+            .iter()
+            .find(|(site, _)| *site == wanted)
+            .map(|(_, address)| address.clone())
+    };
+    let lodestone = profile(SocialSite::Lodestone).map(|address| {
+        profile_view(
+            address,
+            format!("{} on the Lodestone", shop.shop.owner),
+            view! { <LodestoneIcon /> }.into_any(),
+        )
+    });
+    let youtube = move || {
+        let live = streams.get().filter(|live| !live.sample)?;
+        let address = live::channel_address(&live.channel)?;
+        Some(profile_view(
+            address,
+            "YouTube".to_string(),
+            view! { <YouTubeIcon /> }.into_any(),
+        ))
+    };
+    let x = profile(SocialSite::X).map(|address| {
+        profile_view(
+            address,
+            "X (formerly Twitter)".to_string(),
+            view! { <XIcon /> }.into_any(),
+        )
+    });
     // The site's own picture until hers comes, if it does, and again if
     // hers can't be loaded.
     let failed = RwSignal::new(false);
@@ -247,18 +312,22 @@ fn sigrid_view(author: RwSignal<Option<Author>>) -> impl IntoView {
                 <h2 id="home-sigrid-title">"Meet Sigrid"</h2>
             </header>
             <div class="window-body">
+                // Her picture, with a line like the one between the footer's
+                // panels, lying down, under it (the styles draw it).
                 <div class="home-portrait" aria-hidden="true">
                     {picture}
                 </div>
                 <div class="home-sigrid-words">
                     {MEET_SIGRID.into_iter().map(|words| view! { <p>{words}</p> }).collect_view()}
-                    <p>
-                        <a class="btn home-cta" href=pages::TALES>
-                            "Read "
-                            {tales::NAME}
-                        </a>
-                    </p>
                 </div>
+                <ul class="home-profiles">{lodestone} {youtube} {x}</ul>
+                <p class="home-sigrid-read">
+                    <a class="btn btn-large" href=pages::TALES>
+                        // "Read The Tales" where there's room for it (the
+                        // styles hide "The" beside her picture).
+                        <span>"Read " <span class="home-read-the">"The "</span> "Tales"</span>
+                    </a>
+                </p>
             </div>
         </section>
     }
@@ -312,7 +381,7 @@ fn live_view(live: RwSignal<Option<Live>>, now: RwSignal<f64>) -> impl IntoView 
                     <h3 class="live-title">{stream.video.title.clone()}</h3>
                     {when}
                     <p>
-                        <a class="btn home-cta" href=pages::LIVE>
+                        <a class="btn btn-large" href=pages::LIVE>
                             {if on_air { "Watch it live" } else { "See the livestreams" }}
                         </a>
                     </p>
@@ -329,7 +398,7 @@ fn closing_view(shop: &'static Shop) -> impl IntoView {
             <h2 id="home-closing-title">"Something made just for you"</h2>
             <p class="home-lore">"Browse the wares, or ask for a craft of your own."</p>
             <p>
-                <a class="btn btn-primary home-cta" href=pages::SHOP>
+                <a class="btn btn-primary btn-large" href=pages::SHOP>
                     {way_in(shop)}
                 </a>
             </p>
@@ -366,7 +435,7 @@ pub fn HomePage(shop: &'static Shop) -> impl IntoView {
         <div class="page home-page">
             <main class="home">
                 {welcome_view(shop)} {crafts_view(shop)} {featured_view(shop)} {ordering_view(shop)}
-                {sigrid_view(author)} {live_view(streams, now)} {closing_view(shop)}
+                {sigrid_view(shop, author, streams)} {live_view(streams, now)} {closing_view(shop)}
             </main>
         </div>
         <Footer shop />
