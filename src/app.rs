@@ -3,7 +3,7 @@ use crate::browser;
 use crate::components::{AetherSky, MenuOpen, SiteNav};
 use crate::order::Order;
 use crate::pages::{
-    self, ContactPage, HomePage, MessageDraft, ShopPage, TalePage, TalesKept, TalesPage,
+    self, ContactPage, HomePage, LivePage, MessageDraft, ShopPage, TalePage, TalesKept, TalesPage,
 };
 use crate::tales;
 use leptos::prelude::*;
@@ -119,6 +119,7 @@ fn Site(shop: &'static Shop) -> impl IntoView {
                         view=move || view! { <TalesPage shop kept=tales_kept /> }
                     />
                     <Route path=path!("/tales/:slug") view=move || view! { <TalePage shop /> } />
+                    <Route path=path!("/live") view=move || view! { <LivePage shop /> } />
                     <Route
                         path=path!("/contact")
                         view=move || view! { <ContactPage shop draft /> }

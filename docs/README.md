@@ -4,11 +4,13 @@
 
 The website for **Aether & Allure**, Sigrid Halvorsen's crafting shop in
 FINAL FANTASY XIV, at [aetherandallure.com](https://aetherandallure.com), and
-for **Tales From Eorzea**, her journal of her journey through Evercold.
+for **Tales From Eorzea**, her journal of her journey through Evercold, with
+its livestreams on the Live page.
 It's written in Rust and compiled to WebAssembly with [Leptos](https://leptos.dev),
 built with [Trunk](https://trunkrs.dev), and runs in Docker containers on your
 own server. The tales are written in [Ghost](https://ghost.org), which runs
-beside it. The code is kept on GitHub.
+beside it, and the livestreams are read from YouTube. The code is kept on
+GitHub.
 
 © 2026 Jason Telford. The code is released under the
 [BSD 3-Clause License](../LICENSE); the logos, artwork and branding are not (see
@@ -30,6 +32,7 @@ is in the [wiki][wiki].
 ### Tales From Eorzea
 
 - [Tales][]: writing, previewing and publishing a tale in Ghost, spoilers and link previews
+- [Live][]: the Live page: the YouTube channel it shows, the key that reads it, and how a stream goes from scheduled to live
 
 ### Working on the site
 
@@ -51,7 +54,7 @@ is in the [wiki][wiki].
 - [Site design][]: the look, fonts, logo, icons, hero and intro, the pages, the navigation and the footer
 - [Assets][]: where the site's files live, and where the build puts them
 - [Project layout][]: what each file and folder is for
-- [License and credits][]: which licence covers the code, the art and branding, the tales, the fonts, the Discord and X marks, and the game material
+- [License and credits][]: which licence covers the code, the art and branding, the tales, the livestreams, the fonts, the Discord and X marks, and the game material
 
 ## License and credits
 
@@ -71,7 +74,9 @@ only. [`NOTICE.md`](NOTICE.md) lists what falls under each of these:
 
 The tales on Tales From Eorzea are kept in Ghost, not in this repository, and
 all rights in them are reserved too (see
-[`NOTICE.md`](NOTICE.md#the-tales-all-rights-reserved)).
+[`NOTICE.md`](NOTICE.md#the-tales-all-rights-reserved)). So are the
+livestreams, videos and Shorts on the Live page, which are kept on YouTube
+(see [`NOTICE.md`](NOTICE.md#the-livestreams-all-rights-reserved)).
 
 FINAL FANTASY XIV © SQUARE ENIX CO., LTD. All Rights Reserved. FINAL FANTASY is a
 registered trademark of Square Enix Holdings Co., Ltd. This is an unofficial fan
@@ -87,6 +92,7 @@ used under Square Enix's FINAL FANTASY XIV Materials Usage Policy
 [Item links and icons]: https://github.com/jaygtel/ffxivshop/wiki/Item-links-and-icons
 [Visitor orders]: https://github.com/jaygtel/ffxivshop/wiki/Visitor-orders
 [Tales]: https://github.com/jaygtel/ffxivshop/wiki/Tales
+[Live]: https://github.com/jaygtel/ffxivshop/wiki/Live
 [Developing in the dev container]: https://github.com/jaygtel/ffxivshop/wiki/Developing-in-the-dev-container
 [Running it without the container]: https://github.com/jaygtel/ffxivshop/wiki/Running-it-without-the-container
 [Making changes]: https://github.com/jaygtel/ffxivshop/wiki/Making-changes

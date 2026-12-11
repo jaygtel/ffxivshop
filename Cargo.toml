@@ -12,13 +12,13 @@ publish = false
 
 [dependencies]
 leptos = { version = "0.8", features = ["csr"] }
-# The pages' addresses (/, /shop, /tales and /contact), and moving between
-# them without reloading the site.
+# The pages' addresses (/, /shop, /tales, /live and /contact), and moving
+# between them without reloading the site.
 leptos_router = "0.8"
 serde = { version = "1", features = ["derive"] }
 # The JSON the site sends and reads: the shop from the orders service
-# (/api/shop), orders and messages to it and its answers, and the Tales
-# pages' cards and tales.
+# (/api/shop), orders and messages to it and its answers, the Tales pages'
+# cards and tales, and the Live page's livestreams.
 serde_json = "1"
 # The code the site shares with the services (core/): what the page is sent,
 # and the rules for an order. Without its `toml` feature, which reads the

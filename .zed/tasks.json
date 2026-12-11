@@ -85,7 +85,8 @@
     // reads the tales from Ghost through cms.aetherandallure.com, with the
     // Content API key from .env (GHOST_CONTENT_API_KEY: see .env.example),
     // and the shop's name and the site's address from shop-data/shop.toml.
-    // Stop it with ctrl-c.
+    // It answers the Live page too: with sample content, until
+    // YOUTUBE_CHANNEL and YOUTUBE_API_KEY are in .env. Stop it with ctrl-c.
     "command": "bash .devcontainer/tidy-build.sh && cargo run -q -p shop-tales -- shop-data",
     "env": { "GHOST_URL": "https://cms.aetherandallure.com" },
     "use_new_terminal": false,

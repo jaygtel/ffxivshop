@@ -1,0 +1,530 @@
+//! The Live page: Tales From Eorzea: Live, the livestreams. Everything on
+//! it comes from YouTube: the tales service (tales/src/youtube.rs) reads the
+//! channel there, and the page asks the service, never YouTube itself.
+//! core/src/live.rs, in shop-core, has what the page and the service share.
+//!
+//! The stream that's live leads the page, or else the next one scheduled, or
+//! else the newest one that has ended. The page asks the service again every
+//! minute while it's open, so a scheduled stream becomes the live one
+//! without a reload. Beneath it are the channel's playlists, then its
+//! Shorts.
+//!
+//! Nothing loads from YouTube's player until the visitor presses play: each
+//! video is its picture and a play button until then. Only one plays at a
+//! time. Each can be opened on YouTube instead.
+
+use crate::api::Shop;
+use crate::browser;
+use crate::components::Footer;
+use crate::live::{self, Live, Playlist, State, Video};
+use leptos::prelude::*;
+use leptos::task::spawn_local;
+use std::time::Duration;
+
+/// How long the page waits for the tales service.
+const WAIT_MS: i32 = 15_000;
+/// How often the page asks the service again while it's open. The service
+/// keeps the stream for as long (tales/src/main.rs), so a stream going live
+/// shows within two minutes at most.
+const ASK_EVERY: Duration = Duration::from_secs(60);
+/// How often the time left until a stream is worked out again.
+const COUNT_EVERY: Duration = Duration::from_secs(20);
+
+/// What the page says when there's nothing to show.
+const CANNOT_LOAD: &str = "The livestreams cannot be loaded right now. Please try again later.";
+const NO_STREAMS: &str = "There are no livestreams yet.";
+const SAMPLE: &str = " The stream, playlists and Shorts here are examples, and nothing plays. Set YOUTUBE_CHANNEL and YOUTUBE_API_KEY in .env to show your own channel.";
+
+/// What YouTube's player may do inside the page.
+const PLAYER_MAY: &str = "accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture; web-share";
+
+/// What is playing: at most one player on the page at a time, so starting
+/// one stops the one before. Each player has a key of its own.
+#[derive(Clone, Copy)]
+struct Playing(RwSignal<Option<String>>);
+
+/// How long until a stream starts, in words: "in 2 days and 3 hours".
+/// `seconds` is how long is left, and is below zero once the start has
+/// passed.
+fn time_left(seconds: f64) -> String {
+    if seconds <= 0.0 {
+        return "any moment now".to_string();
+    }
+    // Rounded up, so "in 1 minute" lasts until the start.
+    let minutes = (seconds / 60.0).ceil() as u64;
+    let unit = |count: u64, name: &str| {
+        if count == 1 {
+            format!("1 {name}")
+        } else {
+            format!("{count} {name}s")
+        }
+    };
+    let (days, hours, left) = (minutes / 1_440, minutes % 1_440 / 60, minutes % 60);
+    match (days, hours, left) {
+        (0, 0, left) => format!("in {}", unit(left, "minute")),
+        (0, hours, 0) => format!("in {}", unit(hours, "hour")),
+        (0, hours, left) => format!("in {} and {}", unit(hours, "hour"), unit(left, "minute")),
+        (days, 0, _) => format!("in {}", unit(days, "day")),
+        (days, hours, _) => format!("in {} and {}", unit(days, "day"), unit(hours, "hour")),
+    }
+}
+
+/// The feature's heading, by where the stream is in its life.
+fn heading(state: State) -> &'static str {
+    match state {
+        State::Live => "Live now",
+        State::Upcoming => "Next stream",
+        State::Ended => "Latest stream",
+    }
+}
+
+/// "1 video" or "12 videos".
+fn videos(count: u32) -> String {
+    if count == 1 {
+        "1 video".to_string()
+    } else {
+        format!("{count} videos")
+    }
+}
+
+/// A video's picture, or a little of the night sky with a diamond without
+/// one (as a tale's card has).
+fn picture_view(picture: Option<String>) -> impl IntoView {
+    match picture {
+        Some(src) => {
+            view! { <img class="live-picture" src=src alt="" loading="lazy" decoding="async" /> }
+                .into_any()
+        }
+        None => view! { <span class="tale-picture-none" aria-hidden="true"></span> }.into_any(),
+    }
+}
+
+/// A video or a playlist in its frame: its picture and a play button, until
+/// the visitor presses play, then YouTube's player in its place. `key` is
+/// the player's own; `address` is where YouTube's player is, or None when
+/// there's nothing to play (the sample).
+#[component]
+fn Player(
+    key: String,
+    address: Option<String>,
+    title: String,
+    picture: Option<String>,
+) -> impl IntoView {
+    let Playing(playing) = expect_context::<Playing>();
+    let this = key.clone();
+    let on_now = move || playing.with(|playing| playing.as_deref() == Some(this.as_str()));
+    let label = format!("Play {title}");
+    let frame_title = title.clone();
+    view! {
+        <div class="live-player">
+            {move || match (on_now(), address.clone()) {
+                (true, Some(address)) => {
+                    view! {
+                        <iframe
+                            src=address
+                            title=frame_title.clone()
+                            allow=PLAYER_MAY
+                            allowfullscreen=true
+                            // YouTube's player needs to know which site it's on.
+                            referrerpolicy="strict-origin-when-cross-origin"
+                        ></iframe>
+                    }
+                        .into_any()
+                }
+                (_, Some(_)) => {
+                    let key = key.clone();
+                    view! {
+                        {picture_view(picture.clone())}
+                        <button
+                            type="button"
+                            class="live-play"
+                            aria-label=label.clone()
+                            on:click=move |_| playing.set(Some(key.clone()))
+                        >
+                            <span class="live-play-mark" aria-hidden="true"></span>
+                        </button>
+                    }
+                        .into_any()
+                }
+                (_, None) => picture_view(picture.clone()).into_any(),
+            }}
+        </div>
+    }
+}
+
+/// A link to the same thing on YouTube, in a new tab. Nothing when there's
+/// nowhere to go (the sample).
+fn on_youtube(address: Option<String>, words: &'static str) -> impl IntoView {
+    address.map(|address| {
+        view! {
+            <a class="live-elsewhere" href=address target="_blank" rel="noopener noreferrer">
+                {words}
+            </a>
+        }
+    })
+}
+
+/// When a stream starts, started or was: the time in the visitor's own time
+/// zone, and for one still to come, how long is left. `now` is the time, in
+/// milliseconds since 1970.
+fn when_view(state: State, starts: Option<String>, now: RwSignal<f64>) -> Option<AnyView> {
+    Some(match state {
+        State::Upcoming => {
+            let starts = starts?;
+            let at = browser::milliseconds(&starts)?;
+            // The time zone stays on the line with the time.
+            let written = browser::local_time(&starts, false)?;
+            let written = match written.rsplit_once(' ') {
+                Some((time, zone)) => format!("{time}\u{a0}{zone}"),
+                None => written,
+            };
+            view! {
+                <p class="live-when">
+                    <time datetime=starts>{written}</time>
+                    <span class="tale-dot" aria-hidden="true">
+                        "◆"
+                    </span>
+                    <span class="live-left">{move || time_left((at - now.get()) / 1000.0)}</span>
+                </p>
+            }
+            .into_any()
+        }
+        State::Live => view! { <p class="live-when">"On air now."</p> }.into_any(),
+        State::Ended => {
+            let starts = starts?;
+            let written = browser::local_time(&starts, true)?;
+            view! { <p class="live-when">"Streamed on " <time datetime=starts>{written}</time> "."</p> }
+            .into_any()
+        }
+    })
+}
+
+/// The stream that leads the page. `status` is where it is in its life and
+/// when it starts, which change under the same video when it goes live: the
+/// heading and the time follow, and the player is left alone, so a stream
+/// someone is already watching keeps playing.
+fn feature_view(
+    video: Video,
+    status: Memo<Option<(State, Option<String>)>>,
+    now: RwSignal<f64>,
+) -> impl IntoView {
+    let state = move || status.with(|status| status.as_ref().map(|(state, _)| *state));
+    let live = move || state() == Some(State::Live);
+    view! {
+        <section class="window live-feature" class:on-air=live aria-labelledby="live-feature-title">
+            <header class="window-title">
+                <h2 id="live-feature-title">{move || state().map(heading)}</h2>
+                {move || {
+                    live()
+                        .then(|| {
+                            view! {
+                                <span class="live-mark">
+                                    <span class="live-dot" aria-hidden="true"></span>
+                                    "Live"
+                                </span>
+                            }
+                        })
+                }}
+            </header>
+            <div class="window-body">
+                <Player
+                    key=format!("feature-{}", video.id)
+                    address=live::player_address(&video.id)
+                    title=video.title.clone()
+                    picture=video.picture.clone()
+                />
+                <div class="live-details">
+                    <h3 class="live-title">{video.title.clone()}</h3>
+                    {move || {
+                        status.get().and_then(|(state, starts)| when_view(state, starts, now))
+                    }}
+                    {on_youtube(live::watch_address(&video.id), "Watch on YouTube")}
+                </div>
+            </div>
+        </section>
+    }
+}
+
+/// The playlists: a card for each, which opens the playlist in one player
+/// above them all.
+fn playlists_view(playlists: Vec<Playlist>) -> impl IntoView {
+    let Playing(playing) = expect_context::<Playing>();
+    let chosen = RwSignal::new(None::<Playlist>);
+    let count = playlists.len();
+    let stage = move || {
+        chosen.get().map(|playlist| {
+            let key = format!("playlist-{}", playlist.id);
+            view! {
+                <div class="live-stage" id="live-stage" tabindex="-1">
+                    <Player
+                        key=key
+                        address=live::playlist_player_address(&playlist.id)
+                        title=playlist.title.clone()
+                        picture=playlist.picture.clone()
+                    />
+                    <div class="live-details">
+                        <h3 class="live-title">{playlist.title.clone()}</h3>
+                        <p class="live-when">{videos(playlist.videos)}</p>
+                        {on_youtube(live::playlist_address(&playlist.id), "Watch on YouTube")}
+                    </div>
+                </div>
+            }
+        })
+    };
+    let cards = playlists
+        .into_iter()
+        .map(|playlist| {
+            let playable = live::playlist_player_address(&playlist.id).is_some();
+            let open = {
+                let playlist = playlist.clone();
+                move |_| {
+                    playing.set(Some(format!("playlist-{}", playlist.id)));
+                    chosen.set(Some(playlist.clone()));
+                    // Up to the player once it shows, for the keyboard too.
+                    request_animation_frame(|| {
+                        browser::scroll_to("live-stage");
+                        browser::focus_quietly("live-stage");
+                    });
+                }
+            };
+            let title = if playable {
+                view! {
+                    <button type="button" class="live-card-open" on:click=open>
+                        {playlist.title.clone()}
+                    </button>
+                }
+                .into_any()
+            } else {
+                view! { <span>{playlist.title.clone()}</span> }.into_any()
+            };
+            view! {
+                <li class="window live-card">
+                    <div class="tale-picture">{picture_view(playlist.picture.clone())}</div>
+                    <div class="tale-card-body">
+                        <h3 class="tale-card-title">{title}</h3>
+                        <p class="tale-meta">{videos(playlist.videos)}</p>
+                    </div>
+                </li>
+            }
+        })
+        .collect_view();
+    view! {
+        <section class="live-shelf" aria-labelledby="live-playlists-title">
+            <header class="live-shelf-title">
+                <h2 id="live-playlists-title">"Playlists"</h2>
+                <span class="count">{count}</span>
+            </header>
+            {stage}
+            <ul class="live-cards">{cards}</ul>
+        </section>
+    }
+}
+
+/// The Shorts: each in its own upright frame, playing where it is.
+fn shorts_view(shorts: Vec<Video>) -> impl IntoView {
+    let cards = shorts
+        .into_iter()
+        .map(|short| {
+            view! {
+                <li class="live-short">
+                    <Player
+                        key=format!("short-{}", short.id)
+                        address=live::player_address(&short.id)
+                        title=short.title.clone()
+                        picture=short.picture.clone()
+                    />
+                    <h3 class="live-short-title">{short.title.clone()}</h3>
+                    {on_youtube(live::watch_address(&short.id), "Watch on YouTube")}
+                </li>
+            }
+        })
+        .collect_view();
+    view! {
+        <section class="live-shelf" aria-labelledby="live-shorts-title">
+            <header class="live-shelf-title">
+                <h2 id="live-shorts-title">"Shorts"</h2>
+            </header>
+            <ul class="live-shorts">{cards}</ul>
+        </section>
+    }
+}
+
+/// /live: the livestreams, the playlists and the Shorts.
+#[component]
+pub fn LivePage(shop: &'static Shop) -> impl IntoView {
+    let loaded = RwSignal::new(None::<Live>);
+    let failed = RwSignal::new(false);
+    let now = RwSignal::new(browser::now());
+    provide_context(Playing(RwSignal::new(None)));
+
+    // Asks the service. A later answer that fails leaves the page as it is:
+    // only the first has nothing to fall back on.
+    let ask = move || {
+        spawn_local(async move {
+            let answer = match browser::get_text(live::API_ADDRESS, WAIT_MS).await {
+                Some((200, text)) => serde_json::from_str::<Live>(&text).ok(),
+                _ => None,
+            };
+            match answer {
+                // Only when something changed, so a video someone is
+                // watching isn't drawn again under them.
+                Some(answer) => {
+                    if loaded.with_untracked(|loaded| loaded.as_ref() != Some(&answer)) {
+                        loaded.set(Some(answer));
+                    }
+                    failed.set(false);
+                }
+                None => failed.set(true),
+            }
+        });
+    };
+    ask();
+    // Not while the page is out of sight, but straight away on coming back.
+    let again = move || {
+        if !browser::page_hidden() {
+            ask();
+        }
+    };
+    let asking = set_interval_with_handle(again, ASK_EVERY).ok();
+    let on_return = window_event_listener_untyped("visibilitychange", move |_| again());
+    let counting = set_interval_with_handle(move || now.set(browser::now()), COUNT_EVERY).ok();
+    on_cleanup(move || {
+        for timer in [asking, counting].into_iter().flatten() {
+            timer.clear();
+        }
+        on_return.remove();
+    });
+
+    // Under the page's name while there's nothing to show.
+    let status = move || {
+        if loaded.with(Option::is_some) {
+            return None;
+        }
+        Some(if failed.get() {
+            view! {
+                <p class="tales-status" role="alert">
+                    {CANNOT_LOAD}
+                </p>
+            }
+            .into_any()
+        } else {
+            view! {
+                <p class="tales-status" role="status">
+                    "Loading the livestreams…"
+                </p>
+            }
+            .into_any()
+        })
+    };
+    let sample = move || {
+        loaded
+            .with(|loaded| loaded.as_ref().is_some_and(|live| live.sample))
+            .then(|| {
+                view! {
+                    <p class="demo-notice" role="note">
+                        <strong>"Sample content."</strong>
+                        {SAMPLE}
+                    </p>
+                }
+            })
+    };
+    let channel = move || {
+        loaded.with(|loaded| {
+            let live = loaded.as_ref()?;
+            Some(on_youtube(
+                live::channel_address(&live.channel),
+                "See the whole channel on YouTube",
+            ))
+        })
+    };
+    let nothing = move || {
+        loaded
+            .with(|loaded| {
+                loaded.as_ref().is_some_and(|live| {
+                    live.feature.is_none() && live.playlists.is_empty() && live.shorts.is_empty()
+                })
+            })
+            .then(|| view! { <p class="tales-status">{NO_STREAMS}</p> })
+    };
+    // Each part is drawn again only when its own content changes.
+    let feature = move || loaded.with(|l| l.as_ref().and_then(|l| l.feature.clone()));
+    let video = Memo::new(move |_| feature().map(|stream| stream.video));
+    let life = Memo::new(move |_| feature().map(|stream| (stream.state, stream.starts)));
+    let playlists = Memo::new(move |_| {
+        loaded.with(|l| l.as_ref().map(|l| l.playlists.clone()).unwrap_or_default())
+    });
+    let shorts = Memo::new(move |_| {
+        loaded.with(|l| l.as_ref().map(|l| l.shorts.clone()).unwrap_or_default())
+    });
+
+    view! {
+        <div class="page live-page">
+            <main class="live">
+                <section class="window live-window" aria-labelledby="live-title">
+                    <header class="window-title">
+                        <h1 id="live-title">{live::NAME}</h1>
+                    </header>
+                    <div class="window-body">
+                        <p class="tales-about">{live::ABOUT}</p>
+                        {sample}
+                        {status}
+                        {nothing}
+                        {channel}
+                    </div>
+                </section>
+                {move || video.get().map(|video| feature_view(video, life, now))}
+                {move || {
+                    let playlists = playlists.get();
+                    (!playlists.is_empty()).then(|| playlists_view(playlists))
+                }}
+                {move || {
+                    let shorts = shorts.get();
+                    (!shorts.is_empty()).then(|| shorts_view(shorts))
+                }}
+            </main>
+        </div>
+        <Footer shop />
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn the_time_left_is_said_in_words() {
+        assert_eq!(time_left(-5.0), "any moment now");
+        assert_eq!(time_left(0.0), "any moment now");
+        assert_eq!(time_left(20.0), "in 1 minute");
+        assert_eq!(time_left(60.0), "in 1 minute");
+        assert_eq!(time_left(61.0), "in 2 minutes");
+        assert_eq!(time_left(3_600.0), "in 1 hour");
+        assert_eq!(time_left(3_660.0), "in 1 hour and 1 minute");
+        assert_eq!(
+            time_left(7.0 * 3_600.0 + 25.0 * 60.0),
+            "in 7 hours and 25 minutes"
+        );
+        assert_eq!(time_left(86_400.0), "in 1 day");
+        assert_eq!(time_left(86_400.0 + 1_800.0), "in 1 day");
+        assert_eq!(
+            time_left(2.0 * 86_400.0 + 3.0 * 3_600.0 + 60.0),
+            "in 2 days and 3 hours"
+        );
+    }
+
+    #[test]
+    fn the_stream_is_named_by_where_it_is() {
+        assert_eq!(heading(State::Live), "Live now");
+        assert_eq!(heading(State::Upcoming), "Next stream");
+        assert_eq!(heading(State::Ended), "Latest stream");
+        assert_eq!(videos(1), "1 video");
+        assert_eq!(videos(12), "12 videos");
+    }
+
+    #[test]
+    fn the_pages_own_words_are_plain_english() {
+        for words in [CANNOT_LOAD, NO_STREAMS, SAMPLE] {
+            assert!(!words.contains("n't"), "{words}");
+        }
+    }
+}

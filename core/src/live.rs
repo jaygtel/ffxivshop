@@ -1,0 +1,281 @@
+//! Tales From Eorzea: Live, the page of livestreams, as the site and the
+//! tales service share it: its addresses and words, and what the service
+//! reads from YouTube for the page. The Live page (src/pages/live.rs) and the
+//! tales service (tales/, which writes it) both use it from shop-core, so
+//! they always agree. Keep it free of browser-only code.
+//!
+//! Everything the page plays comes from YouTube, by the IDs here. The page
+//! builds every YouTube address from an ID with the functions below, and
+//! only from an ID that passes `is_id`, so nothing the service was sent can
+//! point a player or a link anywhere else.
+
+use serde::{Deserialize, Serialize};
+
+/// The page's name: its window title.
+pub const NAME: &str = "Tales From Eorzea: Live";
+
+/// The line under the name on the Live page.
+pub const ABOUT: &str = "Sigrid Halvorsen's adventures, streamed live from Eorzea.";
+
+/// The Live page.
+pub const ADDRESS: &str = "/live";
+
+/// Where the site reads the page's livestreams, playlists and Shorts: the
+/// tales service, behind the site's own web server (see deploy/nginx.conf).
+pub const API_ADDRESS: &str = "/api/live";
+
+/// The browser tab's title on the Live page.
+pub fn title(shop_name: &str) -> String {
+    format!("{NAME} – {shop_name}")
+}
+
+/// Everything the Live page shows.
+#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
+pub struct Live {
+    pub channel: Channel,
+    /// Made-up content, sent until the service has a YouTube key and a
+    /// channel to read (see .env.example). Nothing in it can be played.
+    #[serde(default, skip_serializing_if = "is_false")]
+    pub sample: bool,
+    /// What leads the page: the stream that's live now, or else the next
+    /// one scheduled, or else the newest one that has ended. None when the
+    /// channel has never streamed.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub feature: Option<Stream>,
+    /// Every public playlist that has something in it, newest first.
+    #[serde(default)]
+    pub playlists: Vec<Playlist>,
+    /// The newest Shorts, newest first.
+    #[serde(default)]
+    pub shorts: Vec<Video>,
+}
+
+/// The YouTube channel everything comes from.
+#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
+pub struct Channel {
+    /// The channel's ID, which starts "UC".
+    pub id: String,
+    pub name: String,
+    /// The channel's handle, with its @, such as "@jaycattv".
+    pub handle: String,
+}
+
+/// Where a livestream is in its life.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "lowercase")]
+pub enum State {
+    /// On air now.
+    Live,
+    /// Scheduled, and not yet started.
+    Upcoming,
+    /// Over: the recording.
+    #[default]
+    Ended,
+}
+
+/// A livestream.
+#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
+pub struct Stream {
+    #[serde(flatten)]
+    pub video: Video,
+    pub state: State,
+    /// When it starts, or started, as YouTube gives it: in UTC, such as
+    /// "2026-12-12T19:00:00Z". The page shows it in the visitor's own time.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub starts: Option<String>,
+}
+
+/// A video: a livestream or a Short.
+#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
+pub struct Video {
+    pub id: String,
+    pub title: String,
+    /// Where its picture is, on YouTube. None in the sample.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub picture: Option<String>,
+}
+
+/// A playlist.
+#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
+pub struct Playlist {
+    pub id: String,
+    pub title: String,
+    /// Where its picture is, on YouTube. None in the sample.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub picture: Option<String>,
+    /// How many videos it holds.
+    pub videos: u32,
+}
+
+fn is_false(value: &bool) -> bool {
+    !*value
+}
+
+/// Whether `text` could be one of YouTube's IDs, for a channel, a video or a
+/// playlist: letters, digits, hyphens and underscores, and not too long.
+/// Every address below is only made from one that is.
+pub fn is_id(text: &str) -> bool {
+    !text.is_empty()
+        && text.len() <= 64
+        && text
+            .bytes()
+            .all(|b| b.is_ascii_alphanumeric() || b == b'-' || b == b'_')
+}
+
+/// Whether `text` could be a channel's handle: an @, then letters, digits,
+/// hyphens, underscores and full stops.
+pub fn is_handle(text: &str) -> bool {
+    text.strip_prefix('@').is_some_and(|name| {
+        !name.is_empty()
+            && name.len() <= 64
+            && name
+                .bytes()
+                .all(|b| b.is_ascii_alphanumeric() || b == b'-' || b == b'_' || b == b'.')
+    })
+}
+
+/// A video's own page on YouTube.
+pub fn watch_address(id: &str) -> Option<String> {
+    is_id(id).then(|| format!("https://www.youtube.com/watch?v={id}"))
+}
+
+/// A playlist's own page on YouTube.
+pub fn playlist_address(id: &str) -> Option<String> {
+    is_id(id).then(|| format!("https://www.youtube.com/playlist?list={id}"))
+}
+
+/// The channel's own page on YouTube.
+pub fn channel_address(channel: &Channel) -> Option<String> {
+    if is_handle(&channel.handle) {
+        Some(format!("https://www.youtube.com/{}", channel.handle))
+    } else {
+        is_id(&channel.id).then(|| format!("https://www.youtube.com/channel/{}", channel.id))
+    }
+}
+
+/// YouTube's player for a video, which starts playing as it opens: the page
+/// only opens it once the visitor has pressed play. It's YouTube's own
+/// player without its cookies, until the visitor plays something.
+pub fn player_address(id: &str) -> Option<String> {
+    is_id(id).then(|| format!("https://www.youtube-nocookie.com/embed/{id}?autoplay=1&rel=0"))
+}
+
+/// YouTube's player for a whole playlist, in the same way.
+pub fn playlist_player_address(id: &str) -> Option<String> {
+    is_id(id).then(|| {
+        format!("https://www.youtube-nocookie.com/embed/videoseries?list={id}&autoplay=1&rel=0")
+    })
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn live() -> Live {
+        Live {
+            channel: Channel {
+                id: "UCabcdefghijklmnopqrstuv".into(),
+                name: "Jaycat TV".into(),
+                handle: "@jaycattv".into(),
+            },
+            sample: false,
+            feature: Some(Stream {
+                video: Video {
+                    id: "x1Y2z3A4b5C".into(),
+                    title: "Into Evercold".into(),
+                    picture: Some("https://i.ytimg.com/vi/x1Y2z3A4b5C/maxresdefault.jpg".into()),
+                },
+                state: State::Upcoming,
+                starts: Some("2026-12-12T19:00:00Z".into()),
+            }),
+            playlists: vec![Playlist {
+                id: "PLabc_123-xyz".into(),
+                title: "Evercold".into(),
+                picture: None,
+                videos: 4,
+            }],
+            shorts: vec![Video {
+                id: "abc123DEF45".into(),
+                title: "A short".into(),
+                picture: None,
+            }],
+        }
+    }
+
+    /// What the service sends and the page reads, byte for byte. If this
+    /// changes, an older page still open in someone's browser reads the new
+    /// answer, so only add to it.
+    #[test]
+    fn the_page_and_the_service_agree() {
+        let json = serde_json::to_string(&live()).unwrap();
+        assert_eq!(
+            json,
+            r#"{"channel":{"id":"UCabcdefghijklmnopqrstuv","name":"Jaycat TV","handle":"@jaycattv"},"feature":{"id":"x1Y2z3A4b5C","title":"Into Evercold","picture":"https://i.ytimg.com/vi/x1Y2z3A4b5C/maxresdefault.jpg","state":"upcoming","starts":"2026-12-12T19:00:00Z"},"playlists":[{"id":"PLabc_123-xyz","title":"Evercold","videos":4}],"shorts":[{"id":"abc123DEF45","title":"A short"}]}"#
+        );
+        assert_eq!(serde_json::from_str::<Live>(&json).unwrap(), live());
+        // The least an answer can hold.
+        let least: Live =
+            serde_json::from_str(r#"{"channel":{"id":"","name":"","handle":""},"sample":true}"#)
+                .unwrap();
+        assert!(least.sample);
+        assert_eq!(least.feature, None);
+        assert!(least.playlists.is_empty() && least.shorts.is_empty());
+    }
+
+    #[test]
+    fn addresses_are_only_made_from_ids() {
+        assert_eq!(
+            watch_address("x1Y2z3A4b5C").as_deref(),
+            Some("https://www.youtube.com/watch?v=x1Y2z3A4b5C")
+        );
+        assert_eq!(
+            playlist_address("PLabc_123-xyz").as_deref(),
+            Some("https://www.youtube.com/playlist?list=PLabc_123-xyz")
+        );
+        assert_eq!(
+            player_address("x1Y2z3A4b5C").as_deref(),
+            Some("https://www.youtube-nocookie.com/embed/x1Y2z3A4b5C?autoplay=1&rel=0")
+        );
+        assert_eq!(
+            playlist_player_address("PLabc_123-xyz").as_deref(),
+            Some(
+                "https://www.youtube-nocookie.com/embed/videoseries?list=PLabc_123-xyz&autoplay=1&rel=0"
+            )
+        );
+        for bad in ["", "a b", "x?y=z", "../x", "a/b", "é", &"a".repeat(65)] {
+            assert!(!is_id(bad), "{bad}");
+            assert_eq!(watch_address(bad), None);
+            assert_eq!(playlist_address(bad), None);
+            assert_eq!(player_address(bad), None);
+            assert_eq!(playlist_player_address(bad), None);
+        }
+    }
+
+    #[test]
+    fn the_channel_is_reached_by_its_handle() {
+        let mut channel = live().channel;
+        assert_eq!(
+            channel_address(&channel).as_deref(),
+            Some("https://www.youtube.com/@jaycattv")
+        );
+        channel.handle = "jaycattv".into();
+        assert_eq!(
+            channel_address(&channel).as_deref(),
+            Some("https://www.youtube.com/channel/UCabcdefghijklmnopqrstuv")
+        );
+        channel.id = String::new();
+        assert_eq!(channel_address(&channel), None);
+        assert!(is_handle("@jay.cat_tv-2"));
+        for bad in ["", "@", "jaycattv", "@jay cat", "@jay/cat"] {
+            assert!(!is_handle(bad), "{bad}");
+        }
+    }
+
+    #[test]
+    fn the_title_names_the_page() {
+        assert_eq!(
+            title("Aether & Allure"),
+            "Tales From Eorzea: Live – Aether & Allure"
+        );
+    }
+}

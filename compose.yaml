@@ -192,8 +192,14 @@ services:
   # pages: the cards and tales they show, their pictures, and each page with
   # its own link-preview tags. The site's nginx passes it everything under
   # /tales and /api/tales. Until GHOST_CONTENT_API_KEY is set in .env (see
-  # .env.example), the Tales pages say the tales cannot be loaded. See what
-  # it did: docker compose logs tales
+  # .env.example), the Tales pages say the tales cannot be loaded.
+  #
+  # It also reads the Live page's livestreams, playlists and Shorts from
+  # YouTube, which the site's nginx asks it for at /api/live. Until
+  # YOUTUBE_CHANNEL and YOUTUBE_API_KEY are both set in .env, the Live page
+  # shows sample content. After changing either, run: docker compose up -d
+  #
+  # See what it did: docker compose logs tales
   tales:
     image: jgtel/aether-allure-tales:${RELEASE:?download compose.yaml from a release}
     container_name: aether-allure-tales
@@ -204,6 +210,10 @@ services:
       # Ghost's Content API key. Only this container is given it.
       GHOST_CONTENT_API_KEY: ${GHOST_CONTENT_API_KEY:-}
       GHOST_URL: ${GHOST_URL:-http://aether-allure-ghost:2368}
+      # The YouTube channel the Live page shows, and the Google API key that
+      # reads it. Only this container is given the key.
+      YOUTUBE_CHANNEL: ${YOUTUBE_CHANNEL:-}
+      YOUTUBE_API_KEY: ${YOUTUBE_API_KEY:-}
     networks:
       # Where the site reaches it (deploy/nginx.conf).
       - default

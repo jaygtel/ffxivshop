@@ -8,27 +8,35 @@
 //! - GET /tales and /tales/<slug>: the pages themselves, the site's own
 //!   index.html with each page's link-preview tags written in (src/page.rs);
 //! - GET /tales/images/…: the tales' pictures, from Ghost;
+//! - GET /api/live: what the Live page shows, from YouTube (src/youtube.rs):
+//!   the stream that's live, coming next or newest, the playlists and the
+//!   Shorts;
 //! - GET /health: for Docker's health check.
 //!
 //! Each answer from Ghost is kept for a minute, so a newly published tale
 //! shows within a minute. If Ghost can't be reached, the service keeps
 //! serving the last copy it had, up to a day old; with nothing to serve, it
 //! says so (503), and the Tales pages say the tales can't be loaded.
+//! YouTube's answers are kept in the same way: the stream that leads the
+//! Live page for a minute, so the page changes within a minute of going
+//! live, and the channel, its playlists and its Shorts for a quarter of an
+//! hour.
 //!
 //! On the server it runs in its own container next to the site, and the
-//! site's nginx passes it everything under /tales and /api/tales (see
-//! compose.yaml and deploy/nginx.conf). Run `shop-tales --help` for its
-//! options and settings.
+//! site's nginx passes it everything under /tales and /api/tales, and
+//! /api/live (see compose.yaml and deploy/nginx.conf). Run `shop-tales
+//! --help` for its options and settings.
 
 // The shop's own code, shared with the site and the orders service (core/),
 // so the service opens shop.toml as the orders service does, and gives the
 // site exactly what it reads.
-use shop_core::{api, config, tales, vars};
+use shop_core::{api, config, live, tales, vars};
 
 mod clean;
 mod ghost;
 mod page;
 mod settings;
+mod youtube;
 
 use axum::Router;
 use axum::extract::{Path, Query, State};
@@ -43,15 +51,24 @@ use std::collections::HashMap;
 use std::net::{IpAddr, Ipv4Addr, Ipv6Addr, SocketAddr};
 use std::path::{Path as FilePath, PathBuf};
 use std::sync::{Arc, Mutex};
-use std::time::{Duration, Instant};
+use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
 use tales::{Card, Cards, Neighbour};
 use tokio::sync::Semaphore;
+use youtube::YouTube;
 
-/// How long an answer from Ghost is used before Ghost is asked again.
+/// How long an answer from Ghost is used before Ghost is asked again. The
+/// stream that leads the Live page is kept as long, so the page changes
+/// within a minute of a stream starting.
 const FRESH: Duration = Duration::from_secs(60);
-/// How long the last answer is kept for when Ghost can't be reached.
+/// How long the channel, its playlists and its Shorts are used before
+/// YouTube is asked again: they change far less often, and every request
+/// comes out of YouTube's daily allowance.
+const FRESH_SHELVES: Duration = Duration::from_secs(15 * 60);
+/// How long the last answer is kept for when Ghost or YouTube can't be
+/// reached.
 const KEPT: Duration = Duration::from_secs(24 * 60 * 60);
-/// How long to wait after Ghost couldn't be reached before asking again.
+/// How long to wait after one of them couldn't be reached before asking
+/// again.
 const RESTING: Duration = Duration::from_secs(10);
 /// Pictures read from Ghost at once, at most: each is held in memory while
 /// it's passed on.
@@ -71,11 +88,25 @@ struct Service {
     /// The tales, by slug: None for a tale Ghost doesn't have.
     told: Kept<Option<Told>>,
     pictures: Semaphore,
+    /// None until YOUTUBE_API_KEY and YOUTUBE_CHANNEL are both set: the
+    /// Live page then gets the sample.
+    youtube: Option<Arc<YouTube>>,
+    /// The channel, once its handle has been looked up.
+    channel: Kept<youtube::Found>,
+    /// The stream that leads the Live page.
+    feature: Kept<Option<live::Stream>>,
+    /// The channel's playlists and Shorts.
+    shelves: Kept<(Vec<live::Playlist>, Vec<live::Video>)>,
 }
 
-/// Answers from Ghost, kept for a while (see FRESH, KEPT and RESTING).
+/// Answers from Ghost or YouTube, kept for a while (see FRESH, KEPT and
+/// RESTING).
 struct Kept<T> {
     slots: Mutex<HashMap<String, Arc<Slot<T>>>>,
+    /// How long an answer is used before asking again.
+    fresh: Duration,
+    /// What the answers are, for the log: "the tales".
+    what: &'static str,
 }
 
 struct Slot<T> {
@@ -88,9 +119,11 @@ struct Slot<T> {
 }
 
 impl<T: Send + Sync + 'static> Kept<T> {
-    fn new() -> Kept<T> {
+    fn new(fresh: Duration, what: &'static str) -> Kept<T> {
         Kept {
             slots: Mutex::new(HashMap::new()),
+            fresh,
+            what,
         }
     }
 
@@ -114,8 +147,8 @@ impl<T: Send + Sync + 'static> Kept<T> {
             .clone()
     }
 
-    /// The answer for `key`: the one kept, while it's fresh, or else Ghost's
-    /// (`ask`). If Ghost can't be reached, the one kept, if it isn't too old.
+    /// The answer for `key`: the one kept, while it's fresh, or else a new
+    /// one (`ask`). If that can't be had, the one kept, if it isn't too old.
     async fn get(
         &self,
         key: &str,
@@ -123,7 +156,7 @@ impl<T: Send + Sync + 'static> Kept<T> {
         ask: impl FnOnce() -> Result<T, String> + Send + 'static,
     ) -> Result<Arc<T>, String> {
         let slot = self.slot(key, now);
-        if let Some(copy) = slot.copy_within(now, FRESH) {
+        if let Some(copy) = slot.copy_within(now, self.fresh) {
             return Ok(copy);
         }
         let resting = slot
@@ -134,23 +167,23 @@ impl<T: Send + Sync + 'static> Kept<T> {
         if resting {
             return slot
                 .copy_within(now, KEPT)
-                .ok_or_else(|| "Ghost could not be reached a moment ago".to_string());
+                .ok_or_else(|| format!("{} could not be read a moment ago", self.what));
         }
         let _asking = match slot.asking.try_lock() {
             Ok(asking) => asking,
-            // Ghost is being asked already: the copy kept will do meanwhile.
+            // It's being asked for already: the copy kept will do meanwhile.
             Err(_) => match slot.copy_within(now, KEPT) {
                 Some(copy) => return Ok(copy),
                 None => slot.asking.lock().await,
             },
         };
-        // Ghost may have answered while this waited.
-        if let Some(copy) = slot.copy_within(now, FRESH) {
+        // The answer may have come while this waited.
+        if let Some(copy) = slot.copy_within(now, self.fresh) {
             return Ok(copy);
         }
         let asked = tokio::task::spawn_blocking(ask)
             .await
-            .unwrap_or_else(|e| Err(format!("reading Ghost stopped ({e})")));
+            .unwrap_or_else(|e| Err(format!("reading {} stopped ({e})", self.what)));
         match asked {
             Ok(answer) => {
                 let answer = Arc::new(answer);
@@ -163,12 +196,13 @@ impl<T: Send + Sync + 'static> Kept<T> {
                 match slot.copy_within(now, KEPT) {
                     Some(copy) => {
                         println!(
-                            "Could not read the tales ({problem}); using the copy from before"
+                            "Could not read {} ({problem}); using the copy from before",
+                            self.what
                         );
                         Ok(copy)
                     }
                     None => {
-                        println!("Could not read the tales ({problem})");
+                        println!("Could not read {} ({problem})", self.what);
                         Err(problem)
                     }
                 }
@@ -313,6 +347,15 @@ async fn main() {
             None
         }
     };
+    let youtube = match (&settings.youtube_key, &settings.youtube_channel) {
+        (Some(key), Some(channel)) => Some(Arc::new(YouTube::new(youtube::API, key, channel))),
+        _ => {
+            println!(
+                "The Live page shows sample content until YOUTUBE_API_KEY and YOUTUBE_CHANNEL are both set in .env."
+            );
+            None
+        }
+    };
     let site = page::Site {
         site: shop.public_site(),
         name: shop.shop.name.clone(),
@@ -322,7 +365,7 @@ async fn main() {
             "shop.toml has no [site] address, so the Tales pages' link previews have no pictures or addresses."
         );
     }
-    let service = Arc::new(Service::new(ghost, template, site));
+    let service = Arc::new(Service::new(ghost, youtube, template, site));
     let listener = match tokio::net::TcpListener::bind(settings.listen).await {
         Ok(listener) => listener,
         Err(e) => {
@@ -350,16 +393,57 @@ async fn main() {
 }
 
 impl Service {
-    fn new(ghost: Option<Arc<Ghost>>, template: Option<String>, site: page::Site) -> Service {
+    fn new(
+        ghost: Option<Arc<Ghost>>,
+        youtube: Option<Arc<YouTube>>,
+        template: Option<String>,
+        site: page::Site,
+    ) -> Service {
         Service {
             ghost,
             template,
             site,
-            every: Kept::new(),
-            cards: Kept::new(),
-            told: Kept::new(),
+            every: Kept::new(FRESH, "the tales"),
+            cards: Kept::new(FRESH, "the tales"),
+            told: Kept::new(FRESH, "the tales"),
             pictures: Semaphore::new(PICTURES_AT_ONCE),
+            youtube,
+            channel: Kept::new(FRESH_SHELVES, "the YouTube channel"),
+            feature: Kept::new(FRESH, "the livestreams"),
+            shelves: Kept::new(FRESH_SHELVES, "the playlists and Shorts"),
         }
+    }
+
+    /// Everything the Live page shows. `seconds` is the time, in seconds
+    /// since 1970. Without a key and a channel, the sample.
+    async fn live(&self, now: Instant, seconds: i64) -> Result<live::Live, String> {
+        let Some(youtube) = self.youtube.clone() else {
+            return Ok(youtube::sample(seconds));
+        };
+        let asked = youtube.clone();
+        let found = self
+            .channel
+            .get("channel", now, move || asked.channel())
+            .await?;
+        let (asked, uploads) = (youtube.clone(), found.uploads.clone());
+        let feature = self
+            .feature
+            .get("feature", now, move || asked.feature(&uploads, seconds))
+            .await?;
+        let (asked, channel) = (youtube, found.channel.id.clone());
+        let shelves = self
+            .shelves
+            .get("shelves", now, move || {
+                Ok((asked.playlists(&channel)?, asked.shorts(&channel)?))
+            })
+            .await?;
+        Ok(live::Live {
+            channel: found.channel.clone(),
+            sample: false,
+            feature: feature.as_ref().clone(),
+            playlists: shelves.0.clone(),
+            shorts: shelves.1.clone(),
+        })
     }
 }
 
@@ -449,6 +533,7 @@ fn router(service: Arc<Service>) -> Router {
         .route(&format!("{}/{{slug}}", tales::ADDRESS), get(tale_page))
         .route(&format!("{}/{{slug}}/", tales::ADDRESS), get(to_tale))
         .route(&format!("{}{{*path}}", clean::PICTURES), get(picture))
+        .route(live::API_ADDRESS, get(live_now))
         .route("/health", get(|| async { "ok\n" }))
         .with_state(service)
 }
@@ -480,6 +565,31 @@ fn unavailable() -> Response {
         .headers_mut()
         .insert(header::RETRY_AFTER, HeaderValue::from_static("60"));
     response
+}
+
+/// What the Live page shows.
+async fn live_now(State(service): State<Arc<Service>>) -> Response {
+    let seconds = SystemTime::now()
+        .duration_since(UNIX_EPOCH)
+        .ok()
+        .and_then(|since| i64::try_from(since.as_secs()).ok())
+        .unwrap_or_default();
+    match service.live(Instant::now(), seconds).await {
+        Ok(live) => json(
+            StatusCode::OK,
+            serde_json::to_string(&live).unwrap_or_default(),
+        ),
+        Err(_) => {
+            let mut response = problem(
+                StatusCode::SERVICE_UNAVAILABLE,
+                "The livestreams cannot be loaded right now. Please try again later.",
+            );
+            response
+                .headers_mut()
+                .insert(header::RETRY_AFTER, HeaderValue::from_static("60"));
+            response
+        }
+    }
 }
 
 #[derive(Deserialize)]
@@ -817,6 +927,7 @@ mod tests {
         let address = stand_in_ghost(state.clone()).await;
         let service = Service::new(
             Some(Arc::new(Ghost::new(&address, KEY))),
+            None,
             Some(include_str!("../../index.html").to_string()),
             site(),
         );
@@ -1048,6 +1159,7 @@ mod tests {
     async fn without_the_key_the_tales_cannot_be_loaded() {
         let service = Arc::new(Service::new(
             None,
+            None,
             Some(include_str!("../../index.html").to_string()),
             site(),
         ));
@@ -1136,5 +1248,254 @@ mod tests {
         assert_eq!(clean::PICTURES, "/tales/images/");
         assert!(clean::PICTURES.starts_with(&format!("{}/", tales::ADDRESS)));
         assert_eq!(tales::slug_at("/tales/images/2026/12/a.jpg"), None);
+    }
+
+    /// What the stand-in for YouTube was asked, and how it answers.
+    #[derive(Default)]
+    struct StandInYouTube {
+        asked: Mutex<Vec<String>>,
+        /// Answer everything with this status, as when the key is refused.
+        refuse: Mutex<Option<u16>>,
+        /// The newest upload is on air.
+        on_air: Mutex<bool>,
+    }
+
+    const YOUTUBE_KEY: &str = "a-youtube-key";
+    const CHANNEL: &str = "UCstandinchannel";
+
+    /// A stand-in for YouTube's Data API, for one channel, @standin.
+    async fn stand_in_youtube(state: Arc<StandInYouTube>) -> String {
+        async fn list(
+            State(state): State<Arc<StandInYouTube>>,
+            Path(list): Path<String>,
+            Query(query): Query<HashMap<String, String>>,
+            headers: axum::http::HeaderMap,
+            uri: axum::http::Uri,
+        ) -> Response {
+            state.asked.lock().unwrap().push(uri.to_string());
+            if let Some(status) = *state.refuse.lock().unwrap() {
+                return (
+                    StatusCode::from_u16(status).unwrap(),
+                    r#"{"error":{"code":403,"errors":[{"reason":"quotaExceeded"}]}}"#,
+                )
+                    .into_response();
+            }
+            // The key comes in a header, never in the address.
+            if headers.get("x-goog-api-key").map(|v| v.as_bytes()) != Some(YOUTUBE_KEY.as_bytes())
+                || uri.to_string().contains(YOUTUBE_KEY)
+            {
+                return StatusCode::FORBIDDEN.into_response();
+            }
+            let on_air = *state.on_air.lock().unwrap();
+            let entry = |id: &str| {
+                format!(
+                    r#"{{"snippet":{{"title":"Video {id}","resourceId":{{"videoId":"{id}"}},"thumbnails":{{"high":{{"url":"https://i.ytimg.com/vi/{id}/hqdefault.jpg"}}}}}}}}"#
+                )
+            };
+            let items: Vec<String> = match (list.as_str(), query.get("playlistId")) {
+                ("channels", _)
+                    if query.get("forHandle").map(String::as_str) == Some("@standin") =>
+                {
+                    vec![format!(
+                        r#"{{"id":"{CHANNEL}","snippet":{{"title":"Stand-in TV"}},"contentDetails":{{"relatedPlaylists":{{"uploads":"UUstandinchannel"}}}}}}"#
+                    )]
+                }
+                ("channels", _) => Vec::new(),
+                ("playlistItems", Some(playlist)) if playlist == "UUstandinchannel" => {
+                    vec![entry("newest"), entry("upload"), entry("ended")]
+                }
+                ("playlistItems", Some(playlist)) if playlist == "UUSHstandinchannel" => {
+                    vec![
+                        entry("short1"),
+                        // Made private since: no picture.
+                        r#"{"snippet":{"title":"Private video","resourceId":{"videoId":"hidden"}}}"#.to_string(),
+                        entry("short2"),
+                    ]
+                }
+                ("playlistItems", _) => {
+                    return (
+                        StatusCode::NOT_FOUND,
+                        r#"{"error":{"code":404,"errors":[{"reason":"playlistNotFound"}]}}"#,
+                    )
+                        .into_response();
+                }
+                // In YouTube's own order, not the order asked for.
+                ("videos", _) => {
+                    assert_eq!(query["id"], "newest,upload,ended");
+                    vec![
+                        youtube::tests::video_json(
+                            "ended",
+                            "none",
+                            r#""actualStartTime":"2026-12-05T19:01:00Z","actualEndTime":"2026-12-05T21:00:00Z""#,
+                        ),
+                        youtube::tests::video_json("upload", "none", ""),
+                        if on_air {
+                            youtube::tests::video_json(
+                                "newest",
+                                "live",
+                                r#""scheduledStartTime":"2026-12-13T19:00:00Z","actualStartTime":"2026-12-13T19:00:30Z""#,
+                            )
+                        } else {
+                            youtube::tests::video_json(
+                                "newest",
+                                "upcoming",
+                                r#""scheduledStartTime":"2026-12-13T19:00:00Z""#,
+                            )
+                        },
+                    ]
+                }
+                ("playlists", _) => {
+                    assert_eq!(query["channelId"], CHANNEL);
+                    let playlist = |id: &str, count: u32| {
+                        format!(
+                            r#"{{"id":"{id}","snippet":{{"title":"Playlist {id}","thumbnails":{{"medium":{{"url":"https://i.ytimg.com/vi/{id}/mqdefault.jpg"}}}}}},"contentDetails":{{"itemCount":{count}}}}}"#
+                        )
+                    };
+                    // Two pages, and an empty playlist that isn't shown.
+                    if query.get("pageToken").map(String::as_str) == Some("second") {
+                        vec![playlist("PLthree", 3)]
+                    } else {
+                        let body = format!(
+                            r#"{{"items":[{},{},{}],"nextPageToken":"second"}}"#,
+                            playlist("PLone", 12),
+                            playlist("PLempty", 0),
+                            playlist("PLtwo", 1)
+                        );
+                        return ([(header::CONTENT_TYPE, "application/json")], body)
+                            .into_response();
+                    }
+                }
+                _ => return StatusCode::NOT_FOUND.into_response(),
+            };
+            let body = format!(r#"{{"items":[{}]}}"#, items.join(","));
+            ([(header::CONTENT_TYPE, "application/json")], body).into_response()
+        }
+
+        let app = Router::new()
+            .route("/youtube/v3/{list}", get(list))
+            .with_state(state);
+        let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+        let address = listener.local_addr().unwrap();
+        tokio::spawn(async move {
+            axum::serve(listener, app).await.unwrap();
+        });
+        format!("http://{address}/youtube/v3")
+    }
+
+    /// The service, reading the stand-in for YouTube's channel `handle`.
+    async fn live_service(handle: &str) -> (Service, Arc<StandInYouTube>) {
+        let state = Arc::new(StandInYouTube::default());
+        let address = stand_in_youtube(state.clone()).await;
+        let service = Service::new(
+            None,
+            Some(Arc::new(YouTube::new(&address, YOUTUBE_KEY, handle))),
+            None,
+            site(),
+        );
+        (service, state)
+    }
+
+    #[tokio::test]
+    async fn the_live_page_gets_the_sample_until_youtube_is_set_up() {
+        let service = Arc::new(Service::new(None, None, None, site()));
+        let (status, headers, body) = ask(&service, "/api/live").await;
+        assert_eq!(status, StatusCode::OK, "{body}");
+        assert_eq!(headers["x-robots-tag"], "noindex");
+        assert_eq!(headers["cache-control"], "no-cache");
+        let sample: live::Live = serde_json::from_str(&body).unwrap();
+        assert!(sample.sample);
+        assert_eq!(sample.feature.unwrap().state, live::State::Upcoming);
+        assert!(!sample.playlists.is_empty() && !sample.shorts.is_empty());
+    }
+
+    #[tokio::test]
+    async fn the_live_page_gets_the_channel_from_youtube() {
+        let (service, youtube) = live_service("@standin").await;
+        let start = Instant::now();
+        let noon = youtube::tests::NOON;
+        let live = service.live(start, noon).await.unwrap();
+        assert!(!live.sample);
+        assert_eq!(
+            live.channel,
+            live::Channel {
+                id: CHANNEL.into(),
+                name: "Stand-in TV".into(),
+                handle: "@standin".into(),
+            }
+        );
+        // The next stream leads, though YouTube listed it last.
+        let feature = live.feature.unwrap();
+        assert_eq!(feature.video.id, "newest");
+        assert_eq!(feature.state, live::State::Upcoming);
+        assert_eq!(feature.starts.as_deref(), Some("2026-12-13T19:00:00Z"));
+        // Every playlist with something in it, from both pages.
+        let playlists: Vec<(&str, u32)> = live
+            .playlists
+            .iter()
+            .map(|playlist| (playlist.id.as_str(), playlist.videos))
+            .collect();
+        assert_eq!(playlists, [("PLone", 12), ("PLtwo", 1), ("PLthree", 3)]);
+        assert_eq!(
+            live.playlists[0].picture.as_deref(),
+            Some("https://i.ytimg.com/vi/PLone/mqdefault.jpg")
+        );
+        let shorts: Vec<&str> = live.shorts.iter().map(|short| short.id.as_str()).collect();
+        assert_eq!(shorts, ["short1", "short2"]);
+        // Six requests: the channel, its uploads, their details, two pages
+        // of playlists and the Shorts. None of them a search.
+        let asked = youtube.asked.lock().unwrap().clone();
+        assert_eq!(asked.len(), 6, "{asked:?}");
+        assert!(asked.iter().all(|a| !a.contains("/search")), "{asked:?}");
+
+        // Within the minute, nothing is asked again.
+        *youtube.on_air.lock().unwrap() = true;
+        let soon = start + Duration::from_secs(30);
+        let live = service.live(soon, noon + 30).await.unwrap();
+        assert_eq!(live.feature.unwrap().state, live::State::Upcoming);
+        assert_eq!(youtube.asked.lock().unwrap().len(), 6);
+
+        // After it, only the stream is: two requests, and it's on air.
+        let later = start + FRESH + Duration::from_secs(1);
+        let live = service.live(later, noon + 61).await.unwrap();
+        let feature = live.feature.unwrap();
+        assert_eq!(
+            (feature.video.id.as_str(), feature.state),
+            ("newest", live::State::Live)
+        );
+        assert_eq!(youtube.asked.lock().unwrap().len(), 8);
+
+        // While YouTube turns the key down, the copy from before is used.
+        *youtube.refuse.lock().unwrap() = Some(403);
+        let much_later = later + FRESH_SHELVES + Duration::from_secs(1);
+        let live = service.live(much_later, noon + 1_000).await.unwrap();
+        assert_eq!(live.playlists.len(), 3);
+        assert_eq!(live.feature.unwrap().state, live::State::Live);
+    }
+
+    #[tokio::test]
+    async fn youtubes_problems_are_explained_without_the_key() {
+        let (service, youtube) = live_service("@standin").await;
+        *youtube.refuse.lock().unwrap() = Some(403);
+        let problem = service.live(Instant::now(), 0).await.unwrap_err();
+        assert_eq!(
+            problem,
+            "YouTube turned the request down (403, quotaExceeded): check YOUTUBE_API_KEY"
+        );
+        assert!(!problem.contains(YOUTUBE_KEY));
+        // The page is told only that it can't be loaded.
+        let service = Arc::new(service);
+        let (status, headers, body) = ask(&service, "/api/live").await;
+        assert_eq!(status, StatusCode::SERVICE_UNAVAILABLE);
+        assert_eq!(headers["retry-after"], "60");
+        assert_eq!(
+            body,
+            r#"{"problem":"The livestreams cannot be loaded right now. Please try again later."}"#
+        );
+
+        let (service, _) = live_service("@nobody").await;
+        assert_eq!(
+            service.live(Instant::now(), 0).await.unwrap_err(),
+            "YouTube has no channel called @nobody: check YOUTUBE_CHANNEL"
+        );
     }
 }

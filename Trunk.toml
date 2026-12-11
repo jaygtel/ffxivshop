@@ -51,3 +51,9 @@ backend = "http://127.0.0.1:8082/api/tales"
 
 [[proxy]]
 backend = "http://127.0.0.1:8082/tales/images"
+
+# And the Live page's livestreams, which the tales service reads from
+# YouTube. Until YOUTUBE_CHANNEL and YOUTUBE_API_KEY are in .env, it sends
+# sample content.
+[[proxy]]
+backend = "http://127.0.0.1:8082/api/live"
