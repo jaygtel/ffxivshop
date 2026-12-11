@@ -11,6 +11,17 @@ const DEFAULT_STEPS: [&str; 4] = [
     "Collect it from me at my house with a trade.",
 ];
 
+/// How ordering works, a step at a time: the shop's own steps from
+/// shop.toml, or else the usual ones. Request a craft lists them, and so does
+/// the homepage.
+pub fn how_to_order(shop: &Shop) -> Vec<String> {
+    if shop.shop.how_to_order.is_empty() {
+        DEFAULT_STEPS.iter().map(|s| s.to_string()).collect()
+    } else {
+        shop.shop.how_to_order.clone()
+    }
+}
+
 #[component]
 pub fn ContactCard(shop: &'static Shop) -> impl IntoView {
     let c = &shop.contact;
@@ -131,11 +142,7 @@ pub fn ContactCard(shop: &'static Shop) -> impl IntoView {
             .collect_view()}
     };
 
-    let steps: Vec<String> = if shop.shop.how_to_order.is_empty() {
-        DEFAULT_STEPS.iter().map(|s| s.to_string()).collect()
-    } else {
-        shop.shop.how_to_order.clone()
-    };
+    let steps = how_to_order(shop);
 
     view! {
         <section class="window contact" aria-labelledby="contact-title">
