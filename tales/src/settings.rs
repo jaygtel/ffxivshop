@@ -1,15 +1,18 @@
 //! The service's settings. Where things are comes from the command line;
-//! Ghost's address and key from the environment (on the server, compose.yaml
-//! passes them in from the server's .env), or else from a .env file in the
-//! folder it runs in, as when you try it out on your computer.
+//! Ghost's address and key, and the YouTube channel and key, from the
+//! environment (on the server, compose.yaml passes them in from the server's
+//! .env), or else from a .env file in the folder it runs in, as when you try
+//! it out on your computer.
 
 use crate::vars;
+use shop_core::live;
 use std::net::SocketAddr;
 use std::path::PathBuf;
 
 pub const USAGE: &str = "\
 Reads Tales From Eorzea from Ghost for the site: the cards, the tales and
-their pictures, and each Tales page's link-preview tags.
+their pictures, and each Tales page's link-preview tags. Reads the Live
+page's livestreams, playlists and Shorts from YouTube.
 
 Usage: shop-tales [--listen ADDRESS] [--page FILE] [--check] [SHOP_FOLDER]
 
@@ -27,6 +30,11 @@ Settings, from the environment or .env (see .env.example):
                           integration
   GHOST_URL               where to read Ghost
                           (default http://aether-allure-ghost:2368)
+  YOUTUBE_CHANNEL         the handle of the YouTube channel the Live page
+                          shows, such as @yourchannel
+  YOUTUBE_API_KEY         a Google API key allowed to use the YouTube Data
+                          API v3; until both are set, the Live page shows
+                          sample content
 ";
 
 /// Where Ghost is on the server: its container, on the traefik_proxy
@@ -42,6 +50,9 @@ pub struct Settings {
     /// Ghost's address, with no / at the end.
     pub ghost: String,
     pub key: Option<String>,
+    /// The YouTube channel's handle, with its @.
+    pub youtube_channel: Option<String>,
+    pub youtube_key: Option<String>,
 }
 
 /// Looks a setting up in the environment, then in the .env file's lines, by
@@ -114,6 +125,19 @@ impl Settings {
                 "GHOST_URL should start with http:// or https:// (it's {ghost})"
             ));
         }
+        // The handle as YouTube shows it, with or without its @.
+        let youtube_channel = match lookup.get("YOUTUBE_CHANNEL") {
+            Some(channel) => {
+                let handle = format!("@{}", channel.trim_start_matches('@'));
+                if !live::is_handle(&handle) {
+                    return Err(format!(
+                        "YOUTUBE_CHANNEL should be the channel's handle, like @yourchannel (it's {channel})"
+                    ));
+                }
+                Some(handle)
+            }
+            None => None,
+        };
         Ok(Settings {
             listen,
             page,
@@ -121,6 +145,8 @@ impl Settings {
             check,
             ghost,
             key: lookup.get("GHOST_CONTENT_API_KEY"),
+            youtube_channel,
+            youtube_key: lookup.get("YOUTUBE_API_KEY"),
         })
     }
 }
@@ -152,6 +178,27 @@ mod tests {
         assert!(!settings.check);
         assert_eq!(settings.ghost, "http://aether-allure-ghost:2368");
         assert_eq!(settings.key, None);
+        assert_eq!(settings.youtube_channel, None);
+        assert_eq!(settings.youtube_key, None);
+    }
+
+    #[test]
+    fn the_channel_is_a_handle() {
+        for written in ["@yourchannel", "yourchannel", " @yourchannel "] {
+            let settings = Settings::read(
+                &[],
+                &lookup(&[("YOUTUBE_CHANNEL", written), ("YOUTUBE_API_KEY", "a-key")]),
+            )
+            .unwrap();
+            assert_eq!(settings.youtube_channel.as_deref(), Some("@yourchannel"));
+            assert_eq!(settings.youtube_key.as_deref(), Some("a-key"));
+        }
+        for wrong in ["https://www.youtube.com/@yourchannel", "your channel", "@"] {
+            assert!(
+                Settings::read(&[], &lookup(&[("YOUTUBE_CHANNEL", wrong)])).is_err(),
+                "{wrong}"
+            );
+        }
     }
 
     #[test]
