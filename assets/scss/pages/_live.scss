@@ -187,14 +187,17 @@
 // ----------------------------------------------------------------- shelves
 
 // The playlists, and the Shorts: a heading set like a window's title, with
-// its diamond and fading rule, then the cards.
-.live-shelf {
+// its diamond and fading rule, then the cards. The homepage's open sections
+// (pages/_home.scss) have the same heading.
+.live-shelf,
+.home-shelf {
   display: grid;
   gap: clamp(14px, 2vw, 20px);
   min-width: 0;
 }
 
-.live-shelf-title {
+.live-shelf-title,
+.home-shelf-title {
   display: flex;
   align-items: center;
   gap: 11px;
@@ -204,7 +207,8 @@
     rgba(217, 180, 90, 0.36) 86%, rgba(217, 180, 90, 0)) 1;
 }
 
-.live-shelf-title::before {
+.live-shelf-title::before,
+.home-shelf-title::before {
   content: "";
   flex: none;
   width: 10px;
@@ -217,7 +221,8 @@
   box-shadow: 0 0 10px rgba(127, 216, 255, 0.45);
 }
 
-.live-shelf-title h2 {
+.live-shelf-title h2,
+.home-shelf-title h2 {
   margin: 0;
   color: var(--gold-2);
   font-family: var(--font-display);
@@ -228,7 +233,8 @@
 }
 
 @include supports.text-clip {
-  .live-shelf-title h2 {
+  .live-shelf-title h2,
+  .home-shelf-title h2 {
     background: var(--gold-text) 50% 50% / 240% 100%;
     -webkit-background-clip: text;
     background-clip: text;
