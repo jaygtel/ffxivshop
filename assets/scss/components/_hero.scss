@@ -349,29 +349,11 @@ html.welcome-open .welcome {
   text-wrap: balance;
 }
 
-// .btn comes later (components/_buttons.scss loads after this partial), so
-// these need the extra class to win. The homepage's own buttons and the
-// footer's Member Login and Subscribe buttons are set the same way.
+// Enter is one of the site's large bright buttons
+// (components/_buttons.scss); only its place is set here. .btn comes later
+// than this partial, so the extra class is needed to win.
 .btn.welcome-enter {
   margin-top: clamp(22px, 3.4vh, 30px);
-}
-
-.btn.welcome-enter,
-.btn.home-cta,
-.btn.footer-login,
-.btn.footer-join {
-  padding: 12px 26px;
-  border-radius: 3px;
-  font-family: var(--font-display);
-  font-size: 1rem;
-  font-weight: 700;
-  letter-spacing: 0.06em;
-  text-decoration: none;
-  box-shadow:
-    0 0 0 4px rgba(6, 10, 26, 0.55),
-    0 0 0 5px rgba(217, 180, 90, 0.24),
-    0 0 30px rgba(217, 180, 90, 0.24),
-    inset 0 1px 0 rgba(255, 255, 255, 0.5);
 }
 
 .status-dot {
