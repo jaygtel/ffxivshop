@@ -16,7 +16,7 @@ pub use contact::ContactCard;
 pub use crafters::Crafters;
 pub use find_me::FindMe;
 pub use footer::Footer;
-pub use hero::Hero;
+pub use hero::{Hero, name_words};
 pub use order_slip::OrderSlip;
 pub use site_nav::{MenuOpen, SiteNav};
 pub use sky::AetherSky;
