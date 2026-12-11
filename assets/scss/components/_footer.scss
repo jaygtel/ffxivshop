@@ -5,8 +5,8 @@
 // in two bands. The upper band is the bar's dark glass, with the bar's gold
 // line along its top, running into the ring of the emblem that sits on it.
 // From 961px wide it has three columns: the pages and the profiles on the
-// left; under the emblem, «title», the name and the divider (as the hero
-// sets them), the tagline, whether orders are open and the note in the
+// left; under the emblem, «title», the name and the divider (as the welcome
+// overlay sets them), the tagline, whether orders are open and the note in the
 // middle; and the newest tales' pictures on the right. Member Login and the
 // subscribe box share a row under the left and right columns. From 641px to
 // 960px wide the columns become two panels in one place that swipe, the
@@ -111,7 +111,7 @@
 }
 
 // The emblem's middle on the gold line, as in the bar, over the middle column.
-// Everything else about it is the hero's (shared rules in
+// Everything else about it is the welcome overlay's (shared rules in
 // components/_hero.scss), with its crystal floating a little less, for its
 // size.
 .footer .emblem {
@@ -126,7 +126,7 @@
   --float: 4px;
 }
 
-// «title», set like the hero's overline.
+// «title», set like the welcome overlay's overline.
 .footer-overline {
   color: var(--gold-1);
   font-family: var(--font-display);
@@ -138,9 +138,9 @@
   opacity: 0.78;
 }
 
-// Whether orders are open, set like the hero's (.hero .soon), smaller: the
-// status dot (shared rules in components/_hero.scss), then the words. Like the
-// hero's, the busy and closed wordings are longer, so they're tracked closer.
+// Whether orders are open, set like the coming-soon page's "Coming soon",
+// smaller: the status dot (shared rules in components/_hero.scss), then the
+// words. The busy and closed wordings are longer, so they're tracked closer.
 .footer-status {
   color: var(--bright);
   font-family: var(--font-display);
@@ -169,10 +169,9 @@
   vertical-align: 0.1em;
 }
 
-// The note beside the status, set like the hero's (.hero .lore .call).
+// The note beside the status.
 .footer-note {
-  // Wider than the tagline, as on the homepage, where it keeps to one line
-  // if there's room: two lines here.
+  // Wider than the tagline: two lines here.
   max-width: 36ch;
   color: #c8d6f3;
   font-family: var(--font-lore);
@@ -184,7 +183,7 @@
 }
 
 // The tagline, and the journal's line while there are no pictures, set
-// like the hero's lore.
+// like the welcome overlay's lore.
 .footer-lore {
   max-width: 30ch;
   font-family: var(--font-lore);
@@ -267,8 +266,8 @@
   height: 22px;
 }
 
-// Set like the hero's button (shared rules in components/_hero.scss), on the
-// row it shares with the subscribe box.
+// Set like the welcome overlay's button (shared rules in
+// components/_hero.scss), on the row it shares with the subscribe box.
 .btn.footer-login {
   grid-area: login;
   justify-self: center;
@@ -507,8 +506,9 @@
   text-wrap: pretty;
 }
 
-// The name under «title», set exactly like the hero's (shared rules in
-// components/_hero.scss), smaller, with the hero's divider under it.
+// The name under «title», set exactly like the welcome overlay's (shared rules
+// in components/_hero.scss), smaller, with the welcome overlay's divider under
+// it.
 .footer-name {
   font-size: 1.75rem;
   line-height: 1.1;
@@ -884,7 +884,7 @@
 }
 
 // The narrowest phones: the longer status wordings tracked closer, to keep
-// to one line, as in the hero.
+// to one line, as in the welcome overlay.
 @include media.narrowest-phone {
   .footer-status.status-busy,
   .footer-status.status-closed {
