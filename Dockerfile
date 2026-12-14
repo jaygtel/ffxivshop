@@ -252,7 +252,7 @@ RUN --mount=type=cache,target=/usr/local/cargo/registry \
 # What runs on the server: nginx serving the finished site over HTTP on port
 # 8080, as an unprivileged user. Traefik sits in front and handles HTTPS with
 # your Cloudflare Origin certificate (see deploy/traefik/aether-allure.yml).
-FROM nginx/nginx-unprivileged:1.30.8-alpine-slim@sha256:bb9e3d088ffe714630d4b7bc8f76dd27dd905b24c4436819069555db5fd81e00 AS site
+FROM nginx/nginx-unprivileged:1.30.8-alpine-slim@sha256:b0e2380aaf8e6e64528e8e3bd2ca580c358b510388395d65aead739a0eb56b7b AS site
 
 COPY deploy/nginx.conf /etc/nginx/conf.d/default.conf
 COPY --from=build /app/dist /usr/share/nginx/html
