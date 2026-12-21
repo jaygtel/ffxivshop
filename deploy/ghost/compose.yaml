@@ -33,7 +33,7 @@ name: aether-allure-ghost
 
 services:
   ghost:
-    image: ghost:6.83.0-alpine@sha256:0d2903584d629ddf5bad6e78557ecdceff5a3ecacefba01844ee858f152a920e
+    image: ghost:6.84.2-alpine@sha256:9ee4a35ad3f199c3eadbf177d2c4bf377833020541aa2831eba46ca5d5b63382
     # The name Traefik and the tales service use to reach it.
     container_name: aether-allure-ghost
     restart: unless-stopped
@@ -102,7 +102,7 @@ services:
         max-file: "3"
 
   db:
-    image: mysql:8.4.13@sha256:32e5836cf9530d670b55a27114f647c7d6bca27efacb87b47f83b41e7362c378
+    image: mysql:8.4.13@sha256:2eefa37102820b382a2655dd5f0d3c237dc9e7101881cf8606f0552b134676ac
     container_name: aether-allure-ghost-db
     restart: unless-stopped
     # The image's own unprivileged user, as for Ghost.
