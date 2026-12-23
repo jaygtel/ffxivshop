@@ -11,7 +11,7 @@ public_url = "/"
 # Dockerfile installs (DART_SASS_VERSION). Trunk uses the installed one only
 # when the versions match, and downloads this one otherwise, so the Docker
 # build stops if the two differ.
-sass = "1.109.0"
+sass = "2.2.0"
 
 [serve]
 port = 8080
