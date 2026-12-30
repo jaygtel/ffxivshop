@@ -1,4 +1,19 @@
-![Aether & Allure, Master Artisan: wares made to order, tales told and adventures streamed, in FINAL FANTASY XIV.](../assets/img/og-card.png)
+<!--
+An exception to the rule for docs/: this file's banner and its links to
+files in the repository are whole addresses, not relative paths.
+
+GitHub shows this README in two places: on the repository's own page, and on
+the page of each image in its container registry. Relative paths only work
+in the first. On a package's page they point at files that are not there, so
+the banner did not show and the links led nowhere.
+
+The exception covers this one file's banner and its links to files in the
+repository, as every one of them shows on a package's page. Every other file
+in docs/ reaches other files with relative paths. When a file named here
+moves, change its whole address to match.
+-->
+
+![Aether & Allure, Master Artisan: wares made to order, tales told and adventures streamed, in FINAL FANTASY XIV.](https://raw.githubusercontent.com/jaygtel/ffxivshop/main/assets/img/og-card.png)
 
 # Aether & Allure
 
@@ -13,7 +28,7 @@ beside it, and the livestreams are read from YouTube. The code is kept on
 GitHub.
 
 © 2026 Jason Telford. The code is released under the
-[BSD 3-Clause License](../LICENSE); the logos, artwork and branding are not (see
+[BSD 3-Clause License](https://github.com/jaygtel/ffxivshop/blob/main/LICENSE); the logos, artwork and branding are not (see
 [License and credits](#license-and-credits)).
 
 ## Documentation
@@ -23,7 +38,7 @@ is in the [wiki][wiki].
 
 ### The shop
 
-- [Editing the shop][]: the shop folder, `shop-data/`: what `shop.toml` and `stock.toml` control, and copying them to the server ([the sample shop](../core/tests/sample-shop) shows the layout)
+- [Editing the shop][]: the shop folder, `shop-data/`: what `shop.toml` and `stock.toml` control, and copying them to the server ([the sample shop](https://github.com/jaygtel/ffxivshop/tree/main/core/tests/sample-shop) shows the layout)
 - [Adding items][]: looking items up, building their files and setting prices from the market board, with shop-tools
 - [Settings and secrets][]: `.env`, your Discord name, email and profile links, and secrets
 - [Item links and icons][]: Eorzea Database links, tooltips and icons
@@ -46,7 +61,7 @@ is in the [wiki][wiki].
 ### The server
 
 - [Hosting on your server][]: what the server needs, the first deploy, and Ghost
-- [Releases][]: making a release, the images on Docker Hub that the server runs, and their overviews there, which each full release sends from [`docs/dockerhub`](dockerhub)
+- [Releases][]: making a release, the images on Docker Hub that the server runs, and their overviews there, which each full release sends from [`docs/dockerhub`](https://github.com/jaygtel/ffxivshop/tree/main/docs/dockerhub)
 - [Updating the site][]: putting a new release live, and going back to an earlier one
 
 ### Reference
@@ -58,8 +73,8 @@ is in the [wiki][wiki].
 
 ## License and credits
 
-© 2026 Jason Telford. The [BSD 3-Clause License](../LICENSE) covers the software
-only. [`NOTICE.md`](NOTICE.md) lists what falls under each of these:
+© 2026 Jason Telford. The [BSD 3-Clause License](https://github.com/jaygtel/ffxivshop/blob/main/LICENSE) covers the software
+only. [`NOTICE.md`](https://github.com/jaygtel/ffxivshop/blob/main/docs/NOTICE.md) lists what falls under each of these:
 
 | Material | Terms |
 | --- | --- |
@@ -68,15 +83,15 @@ only. [`NOTICE.md`](NOTICE.md) lists what falls under each of these:
 | CSS implementation | BSD 3-Clause License |
 | Original logos and artwork | All rights reserved |
 | Original branding and visual identity | All rights reserved |
-| Third-party fonts: Cinzel, Cormorant Garamond and Alegreya Sans | Their own SIL Open Font License 1.1 (see [`assets/fonts`](../assets/fonts)) |
+| Third-party fonts: Cinzel, Cormorant Garamond and Alegreya Sans | Their own SIL Open Font License 1.1 (see [`assets/fonts`](https://github.com/jaygtel/ffxivshop/tree/main/assets/fonts)) |
 | Third-party marks: Discord and X | Their owners' trademarks |
 | Third-party game data and assets | Their respective terms |
 
 The tales on Tales From Eorzea are kept in Ghost, not in this repository, and
 all rights in them are reserved too (see
-[`NOTICE.md`](NOTICE.md#the-tales-all-rights-reserved)). So are the
+[`NOTICE.md`](https://github.com/jaygtel/ffxivshop/blob/main/docs/NOTICE.md#the-tales-all-rights-reserved)). So are the
 livestreams, videos and Shorts on the Live page, which are kept on YouTube
-(see [`NOTICE.md`](NOTICE.md#the-livestreams-all-rights-reserved)).
+(see [`NOTICE.md`](https://github.com/jaygtel/ffxivshop/blob/main/docs/NOTICE.md#the-livestreams-all-rights-reserved)).
 
 FINAL FANTASY XIV © SQUARE ENIX CO., LTD. All Rights Reserved. FINAL FANTASY is a
 registered trademark of Square Enix Holdings Co., Ltd. This is an unofficial fan
