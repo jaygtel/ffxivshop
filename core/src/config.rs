@@ -200,6 +200,13 @@ pub struct PricingRule {
     /// Percent added to what an item's materials cost, to give the floor its
     /// standard price never goes below, e.g. 20.
     pub margin: f64,
+    /// The most a standard price may rise from one run of shop-tools to the
+    /// next, as a percent of the price before, e.g. 30. Without the line
+    /// there's no limit, and a price rises to whatever the market says. That
+    /// also keeps a shop.toml written before this setting existed reading
+    /// exactly as it did.
+    #[serde(default)]
+    pub max_rise: Option<f64>,
 }
 
 /// Where the catalogue is (`[catalogue]`), relative to shop.toml's own
@@ -323,6 +330,15 @@ impl Config {
                 out.push(format!(
                     "[prices] margin should be a percentage of 0 or more, like margin = 20 (it's {})",
                     prices.margin
+                ));
+            }
+            // 0 would stop every price ever rising again, which nobody
+            // means. For no limit, the line is left out.
+            if let Some(max_rise) = prices.max_rise
+                && !(max_rise.is_finite() && max_rise > 0.0)
+            {
+                out.push(format!(
+                    "[prices] max_rise should be a percentage above 0, like max_rise = 30 (it's {max_rise}). For no limit, leave the line out."
                 ));
             }
         }
@@ -525,6 +541,14 @@ mod tests {
         assert!(err.contains("[catalogue] stock"), "{err}");
     }
 
+    /// The sample shop.toml with no `max_rise` line.
+    fn without_max_rise(text: &str) -> String {
+        text.lines()
+            .filter(|line| !line.starts_with("max_rise"))
+            .map(|line| format!("{line}\n"))
+            .collect()
+    }
+
     #[test]
     fn price_settings_are_checked() {
         let base = filled();
@@ -537,6 +561,19 @@ mod tests {
         let below = base.replacen("margin = 20 ", "margin = -5 ", 1);
         let err = Config::from_toml(&below).unwrap_err();
         assert!(err.contains("[prices] margin"), "{err}");
+
+        // Without the line there's no limit on a rise, which is also how a
+        // shop.toml from before max_rise existed reads. With it, the limit
+        // is whatever the line says.
+        let before = without_max_rise(&base);
+        let prices = Config::from_toml(&before).unwrap().prices.unwrap();
+        assert_eq!(prices.max_rise, None);
+        let set = before.replacen("[prices]\n", "[prices]\nmax_rise = 12.5\n", 1);
+        let prices = Config::from_toml(&set).unwrap().prices.unwrap();
+        assert_eq!(prices.max_rise, Some(12.5));
+        let never = before.replacen("[prices]\n", "[prices]\nmax_rise = 0\n", 1);
+        let err = Config::from_toml(&never).unwrap_err();
+        assert!(err.contains("[prices] max_rise"), "{err}");
 
         // The old 2% rule is gone: a leftover own_mats stops the file.
         let old = base.replacen("[prices]\n", "[prices]\nown_mats = 2\n", 1);
