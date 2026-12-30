@@ -60,7 +60,11 @@ const PRICES_COMMENT: &str = "
 # is the cheapest listing on your world less `undercut`, and never below the
 # item's floor: what all its materials cost there, plus `margin`. With your
 # own materials, the price is the standard price less what the materials
-# cost, apart from the crystals, which the shop always supplies.
+# cost, apart from the crystals, which the shop always supplies. With
+# `max_rise`, a standard price rises by no more than that from one run of
+# shop-tools to the next, so one odd week on the market board can't multiply
+# it. Without the line there's no limit, and it rises as far as the market
+# says.
 ";
 
 const CATALOGUE_COMMENT: &str = "
