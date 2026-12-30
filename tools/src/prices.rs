@@ -13,9 +13,12 @@
 //!   own_mats   the standard price less what the materials cost, apart from
 //!              the crystals, which the shop always supplies
 //!
-//! The materials come from the item's recipe (from FFXIV Teamcraft), each at
-//! its cheapest listing of any quality. A recipe that makes 3 at once counts
-//! a third of its materials for each one, as every price is for one item.
+//! The materials come from the item's recipe (from FFXIV Teamcraft). Each is
+//! costed from its cheapest listings of any quality, taking as many as the
+//! recipe needs, so one cheap listing of fewer than that can't pull the
+//! floor down. Where fewer are on sale than the recipe needs, the rest count
+//! at the dearest listing taken. A recipe that makes 3 at once counts a
+//! third of its materials for each one, as every price is for one item.
 //!
 //! When a material has no listings, no floor can be worked out, so the
 //! min_price from the last run that had every material stays. An item that
@@ -51,6 +54,13 @@ use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
 /// Universalis's market board API. One request covers up to 100 items.
 const UNIVERSALIS: &str = "https://universalis.app/api/v2/";
 const ITEMS_PER_REQUEST: usize = 100;
+
+/// How many of each item's listings to ask for, cheapest first. A material
+/// is costed from as many of them as the recipe needs, and where 20 listings
+/// don't hold that many, the rest count at the dearest of them. Asking for
+/// every listing would make the answer far bigger for nothing: crystals
+/// alone have dozens each.
+const LISTINGS_PER_ITEM: usize = 20;
 
 /// Market data older than this gets a reminder to check the item in game,
 /// here and in `check`.
@@ -379,26 +389,63 @@ fn wanted_items(
 // Universalis
 // ---------------------------------------------------------------------------
 
-/// The cheapest listings for one item, as Universalis reports them.
-#[derive(Debug, Default, Clone, Copy, Deserialize)]
+/// One item's market board, as Universalis reports it.
+#[derive(Debug, Default, Clone, Deserialize)]
 struct Board {
     /// When the item's market board was last seen, in ms since 1970 (0 if
     /// never).
     #[serde(rename = "lastUploadTime", default)]
     updated_ms: u64,
     /// Cheapest price per unit, or 0 when nothing of that quality is listed.
-    #[serde(rename = "minPrice", default)]
-    cheapest: u64,
+    /// An item for sale is priced from these.
     #[serde(rename = "minPriceNQ", default)]
     cheapest_nq: u64,
     #[serde(rename = "minPriceHQ", default)]
     cheapest_hq: u64,
+    /// Its cheapest listings of any quality, cheapest first: at most
+    /// `LISTINGS_PER_ITEM` of them. A material is costed from these.
+    #[serde(default)]
+    listings: Vec<Listing>,
+}
+
+/// One listing on the market board: so many on sale at one price each.
+#[derive(Debug, Clone, Copy, Deserialize)]
+struct Listing {
+    #[serde(rename = "pricePerUnit")]
+    price: u64,
+    quantity: u64,
 }
 
 impl Board {
-    /// The cheapest listing of any quality, if Universalis has seen any.
-    fn any(&self) -> Option<u64> {
-        (self.updated_ms > 0 && self.cheapest > 0).then_some(self.cheapest)
+    /// What `amount` of the item costs, bought from its cheapest listings of
+    /// any quality, or nothing if Universalis has seen none on sale.
+    ///
+    /// The floor rests on this, so it has to be what the materials would
+    /// really cost me. One listing of a single unit at a silly price says
+    /// nothing about the other 29 a recipe needs, which is why each listing
+    /// only counts for as many as it has.
+    fn cost_of(&self, amount: u64) -> Option<u64> {
+        if self.updated_ms == 0 {
+            return None;
+        }
+        let (mut cost, mut still_needed, mut dearest) = (0_u64, amount, None);
+        for listing in self
+            .listings
+            .iter()
+            .filter(|listing| listing.price > 0 && listing.quantity > 0)
+        {
+            if still_needed == 0 {
+                break;
+            }
+            let taken = listing.quantity.min(still_needed);
+            cost += taken * listing.price;
+            still_needed -= taken;
+            dearest = Some(listing.price);
+        }
+        // Fewer on sale than the recipe needs, or more than I asked
+        // Universalis for: the rest count at the dearest listing taken.
+        // That errs on the high side, which is the safe side for a floor.
+        Some(cost + still_needed * dearest?)
     }
 }
 
@@ -408,12 +455,12 @@ fn fetch(agent: &ureq::Agent, world: &str, ids: &[u32]) -> Result<HashMap<u32, B
         let list: Vec<String> = batch.iter().map(u32::to_string).collect();
         // With more than one item the answer lists them under "items".
         let fields = if batch.len() == 1 {
-            "lastUploadTime,minPrice,minPriceNQ,minPriceHQ"
+            "lastUploadTime,minPriceNQ,minPriceHQ,listings.pricePerUnit,listings.quantity"
         } else {
-            "items.lastUploadTime,items.minPrice,items.minPriceNQ,items.minPriceHQ"
+            "items.lastUploadTime,items.minPriceNQ,items.minPriceHQ,items.listings.pricePerUnit,items.listings.quantity"
         };
         let url = format!(
-            "{UNIVERSALIS}{}/{}?listings=0&entries=0&fields={fields}",
+            "{UNIVERSALIS}{}/{}?listings={LISTINGS_PER_ITEM}&entries=0&fields={fields}",
             encode(world),
             list.join(",")
         );
@@ -454,15 +501,21 @@ fn parse_market(body: &str, ids: &[u32]) -> Result<HashMap<u32, Board>, String> 
             "Universalis's answer isn't in the expected format ({e}). Nothing has been changed."
         )
     };
+    // Universalis sends each item's listings cheapest first. They're sorted
+    // here all the same, as the floor depends on that order.
+    let sorted = |mut board: Board| {
+        board.listings.sort_by_key(|listing| listing.price);
+        board
+    };
     if let [id] = ids {
         let one: Board = serde_json::from_str(body).map_err(unexpected)?;
-        return Ok(HashMap::from([(*id, one)]));
+        return Ok(HashMap::from([(*id, sorted(one))]));
     }
     let many: Many = serde_json::from_str(body).map_err(unexpected)?;
     Ok(many
         .items
         .into_iter()
-        .filter_map(|(id, board)| id.parse().ok().map(|id| (id, board)))
+        .filter_map(|(id, board)| id.parse().ok().map(|id| (id, sorted(board))))
         .collect())
 }
 
@@ -592,19 +645,19 @@ fn price_all(
     priced
 }
 
-/// What one item's share of a craft costs in materials: each one at its
-/// cheapest listing of any quality, times how many the recipe needs, split
-/// between as many as the craft makes. Rounded down, so the price that's
-/// left rounds up.
+/// What one item's share of a craft costs in materials: as many of each
+/// one as the recipe needs, bought from its cheapest listings of any
+/// quality, split between as many as the craft makes. Rounded down, so the
+/// price that's left rounds up.
 fn materials_cost(recipe: &Recipe, market: &HashMap<u32, Board>) -> Materials {
     let (mut all, mut crystals) = (0_u64, 0_u64);
     let mut unlisted = Vec::new();
     for &(id, amount) in &recipe.materials {
-        match market.get(&id).and_then(Board::any) {
+        match market.get(&id).and_then(|board| board.cost_of(amount)) {
             Some(gil) => {
-                all += gil * amount;
+                all += gil;
                 if CRYSTALS.contains(&id) {
-                    crystals += gil * amount;
+                    crystals += gil;
                 }
             }
             None => unlisted.push(id),
@@ -1054,12 +1107,31 @@ mod tests {
     const HOUR: u64 = 60 * 60 * 1000;
     const NOW: u64 = 1_795_429_609_978;
 
+    /// A market board with plenty on sale at its cheapest price, so a
+    /// recipe's materials all cost that much each.
     fn listing(updated_ms: u64, cheapest: u64, nq: u64, hq: u64) -> Board {
+        let plenty = Listing {
+            price: cheapest,
+            quantity: 9_999,
+        };
         Board {
             updated_ms,
-            cheapest,
             cheapest_nq: nq,
             cheapest_hq: hq,
+            listings: if cheapest > 0 { vec![plenty] } else { vec![] },
+        }
+    }
+
+    /// A market board seen a moment ago with these listings on it, each one
+    /// (price, quantity).
+    fn selling(listings: &[(u64, u64)]) -> Board {
+        Board {
+            updated_ms: 1,
+            listings: listings
+                .iter()
+                .map(|&(price, quantity)| Listing { price, quantity })
+                .collect(),
+            ..Board::default()
         }
     }
 
@@ -1129,22 +1201,28 @@ mod tests {
 
     #[test]
     fn reads_universalis_answers() {
-        // Real answers for Sagittarius, 21 and 23 Nov 2026 (shortened).
-        let many = r#"{"items":{"49263":{"lastUploadTime":1795264906381,"minPrice":89886,"minPriceNQ":0,"minPriceHQ":89886},"51255":{"lastUploadTime":1795268751728,"minPrice":74900,"minPriceNQ":74900,"minPriceHQ":0}}}"#;
-        let found = parse_market(many, &[49263, 51255, 51271]).unwrap();
-        assert_eq!(found[&49263].cheapest_hq, 89_886);
-        assert_eq!(found[&51255].cheapest_nq, 74_900);
-        assert_eq!(found[&51255].any(), Some(74_900));
+        // Real answers for Sagittarius, 30 Dec 2026 (shortened).
+        let many = r#"{"items":{"49263":{"lastUploadTime":1798611203249,"listings":[{"pricePerUnit":189682,"quantity":1},{"pricePerUnit":189683,"quantity":1}],"minPriceNQ":0,"minPriceHQ":189682},"49214":{"lastUploadTime":1798595683487,"listings":[{"pricePerUnit":10000,"quantity":1},{"pricePerUnit":11499,"quantity":5}],"minPriceNQ":10000,"minPriceHQ":11499}}}"#;
+        let found = parse_market(many, &[49263, 49214, 51271]).unwrap();
+        assert_eq!(found[&49263].cheapest_hq, 189_682);
+        assert_eq!(found[&49214].cheapest_nq, 10_000);
+        assert_eq!(found[&49214].cost_of(1), Some(10_000));
+        assert_eq!(found[&49214].cost_of(3), Some(32_998));
         assert!(!found.contains_key(&51271));
 
-        let one =
-            r#"{"lastUploadTime":1795035128363,"minPrice":440,"minPriceNQ":0,"minPriceHQ":440}"#;
-        let found = parse_market(one, &[49248]).unwrap();
-        assert_eq!(found[&49248].cheapest_hq, 440);
-        assert_eq!(found[&49248].updated_ms, 1_795_035_128_363);
+        let one = r#"{"lastUploadTime":1798368643058,"listings":[{"pricePerUnit":5000,"quantity":1}],"minPriceNQ":5000,"minPriceHQ":0}"#;
+        let found = parse_market(one, &[49221]).unwrap();
+        assert_eq!(found[&49221].cheapest_nq, 5_000);
+        assert_eq!(found[&49221].updated_ms, 1_798_368_643_058);
+        assert_eq!(found[&49221].listings.len(), 1);
 
-        assert_eq!(listing(0, 500, 500, 0).any(), None);
-        assert_eq!(listing(1, 0, 0, 0).any(), None);
+        // Listings that arrive out of order are put cheapest first.
+        let unsorted = r#"{"lastUploadTime":1,"listings":[{"pricePerUnit":300,"quantity":1},{"pricePerUnit":100,"quantity":1}]}"#;
+        let found = parse_market(unsorted, &[14]).unwrap();
+        assert_eq!(found[&14].cost_of(1), Some(100));
+
+        assert_eq!(listing(0, 500, 500, 0).cost_of(1), None);
+        assert_eq!(listing(1, 0, 0, 0).cost_of(1), None);
         assert!(parse_market("<html>", &[1, 2]).is_err());
         assert_eq!(encode("Sagittarius"), "Sagittarius");
         assert_eq!(encode("North America"), "North%20America");
@@ -1193,6 +1271,49 @@ mod tests {
         assert_eq!(prices.standard, Some(119_400));
         assert_eq!(prices.own_mats, Some(119_400 - 75_917));
         assert_eq!(prices.min_price, Some(91_482));
+    }
+
+    #[test]
+    fn one_cheap_listing_of_too_few_does_not_set_the_floor() {
+        // Someone is selling a single ingot for 100 gil; everyone else wants
+        // 11,499. A recipe that needs 3 can only get one of them at 100.
+        let ingots = selling(&[(100, 1), (11_499, 5), (11_600, 5)]);
+        assert_eq!(ingots.cost_of(1), Some(100));
+        assert_eq!(ingots.cost_of(3), Some(100 + 2 * 11_499));
+        // Listings are taken in turn until the recipe has enough.
+        assert_eq!(ingots.cost_of(8), Some(100 + 5 * 11_499 + 2 * 11_600));
+
+        let recipe = Recipe {
+            yields: 1,
+            materials: vec![(49214, 3), (14, 2)],
+        };
+        let market = HashMap::from([(49214, ingots), (14, selling(&[(30, 2_000)]))]);
+        assert_eq!(
+            materials_cost(&recipe, &market),
+            Materials::Cost {
+                all: 23_158,
+                without_crystals: 23_098
+            }
+        );
+    }
+
+    #[test]
+    fn too_few_on_sale_counts_the_rest_at_the_dearest_taken() {
+        // Only 12 on sale and the recipe needs 30: the other 18 count at
+        // 1,200, the dearest of the listings taken, so the floor errs high.
+        let scarce = selling(&[(1_000, 2), (1_200, 10)]);
+        assert_eq!(scarce.cost_of(30), Some(2 * 1_000 + 28 * 1_200));
+        // None on sale at all is still a material with no listings.
+        assert_eq!(selling(&[]).cost_of(30), None);
+        let recipe = Recipe {
+            yields: 1,
+            materials: vec![(49221, 30)],
+        };
+        let market = HashMap::from([(49221, selling(&[]))]);
+        assert_eq!(
+            materials_cost(&recipe, &market),
+            Materials::Unlisted(vec![49221])
+        );
     }
 
     #[test]
