@@ -30,7 +30,7 @@ docker run --rm -v "$PWD/shop-data:/shop-data" jgtel/aether-allure-prices:<versi
 
 - When it starts, so after every update, then every 7 days: brings every item's file up to date with the game's data, and works out every item's prices again, writing them into the item files. The orders service picks the changes up within a minute.
 - In between, looks at `stock.toml` every minute. When you copy a new one in, it builds the file of each new item and prices it straight away.
-- Each item's standard price is the cheapest listing on the market board (HQ whenever the game makes the item in HQ), a little under it, and never under the item's floor: what all its materials cost there, plus the margin in `shop.toml`. The price for buyers who bring their own materials takes off what the materials cost, apart from the crystals, which the shop supplies.
+- Each item's standard price is the cheapest listing on the market board (HQ whenever the game makes the item in HQ), a little under it, and never under the item's floor: what all its materials cost there, plus the margin in `shop.toml`. With `max_rise` set in `shop.toml`, a price rises by no more than that percent from one run to the next; a fall is never held back. The price for buyers who bring their own materials takes off what the materials cost, apart from the crystals, which the shop supplies.
 - Leaves hand-set items alone: their prices are the ones written in `stock.toml`.
 - If a run fails, it tries again an hour later, and the shop keeps the prices it has.
 - Only ever writes the item files under `stock/`: each one whole, under another name, then swapped into place, so nothing reads half a file. It never deletes one, and it takes a lock file in the folder while it works, so two runs never write at once.
