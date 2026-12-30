@@ -23,8 +23,13 @@ port = 8080
 # task saves each order and message in target/emails, so without this, every
 # one sent would reload the page and take away the note that it was sent.
 # The shop folder is the orders service's to read: nothing in it is built
-# into the site, so a change there needs no rebuild.
-ignore = ["target/**", "shop-data/**"]
+# into the site, so a change there needs no rebuild. The same goes for every
+# folder whose name starts with a dot, such as .git, .github and .zed: they
+# hold git's own data, the workflows and the editor's settings, none of it
+# part of the site. Only folders are left out this way: a file whose name
+# starts with a dot, such as .env, still rebuilds the site. So nothing the
+# site is built from can go in a dot folder without changing this line.
+ignore = ["target/**", "shop-data/**", ".*/**"]
 
 # trunk serve passes the page's request for the shop, the order panel's Send
 # by email and the contact page's form on to the orders service on your
