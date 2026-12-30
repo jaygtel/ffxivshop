@@ -45,7 +45,7 @@
 # Reads the wasm-bindgen version from Cargo.lock in a stage of its own, so
 # `tools` only builds wasm-bindgen again when that version changes, not
 # whenever Cargo.lock does.
-FROM debian:trixie-slim@sha256:8aa5a7bf5a1955bddbe7d74fcdd0b91ab30e74362a8b73af672b0481b35b44a0 AS wasm-bindgen-version
+FROM debian:trixie-slim@sha256:faa19aad47c2bab02ff384beff2e98af8a452d6a089015a639b502e123d48979 AS wasm-bindgen-version
 
 COPY Cargo.lock /tmp/Cargo.lock
 RUN awk '/^name = "wasm-bindgen"$/ { getline; gsub(/^version = "|"$/, ""); print; exit }' \
@@ -53,7 +53,7 @@ RUN awk '/^name = "wasm-bindgen"$/ { getline; gsub(/^version = "|"$/, ""); print
     && grep -Eqx '[0-9]+\.[0-9]+\.[0-9]+' /wasm-bindgen-version
 
 # =============================================================================
-FROM rust:1.100.1-slim-trixie@sha256:bdf548b9314415469f081d13981d641e7720fb716ca288af2006993cdf8fd819 AS tools
+FROM rust:1.100.1-slim-trixie@sha256:ad7ede69a91f2774ba938f9beeb7971568f056854f269b7be7b27cfb4d72062e AS tools
 
 # Pinned tool versions and the SHA-256 of each download: the upstream release
 # checksums, or for dart-sass, which publishes none, worked out from the
@@ -276,7 +276,7 @@ RUN --mount=type=cache,target=/usr/local/cargo/registry \
 # command is in compose.yaml). The shop folder is mounted at /shop-data from
 # the server, and this is the only image that writes to it. It runs as an
 # unprivileged user and only reaches out to Universalis and GitHub.
-FROM debian:trixie-slim@sha256:8aa5a7bf5a1955bddbe7d74fcdd0b91ab30e74362a8b73af672b0481b35b44a0 AS prices
+FROM debian:trixie-slim@sha256:faa19aad47c2bab02ff384beff2e98af8a452d6a089015a639b502e123d48979 AS prices
 
 # CA certificates, so shop-tools can check the sites it talks to.
 RUN apt-get update \
@@ -319,7 +319,7 @@ RUN --mount=type=cache,target=/usr/local/cargo/registry \
 # whoever sent them. Its settings come from .env through compose.yaml. It runs
 # as an unprivileged user and only reaches out to Postmark. It needs no CA
 # certificates from Debian: it carries its own.
-FROM debian:trixie-slim@sha256:8aa5a7bf5a1955bddbe7d74fcdd0b91ab30e74362a8b73af672b0481b35b44a0 AS orders
+FROM debian:trixie-slim@sha256:faa19aad47c2bab02ff384beff2e98af8a452d6a089015a639b502e123d48979 AS orders
 
 RUN set -eux; \
     groupadd --system --gid 10002 orders; \
@@ -355,7 +355,7 @@ RUN --mount=type=cache,target=/usr/local/cargo/registry \
 # .env through compose.yaml. It runs as an unprivileged user and only
 # reaches out to Ghost, inside Docker. It needs no CA certificates from
 # Debian: it carries its own.
-FROM debian:trixie-slim@sha256:8aa5a7bf5a1955bddbe7d74fcdd0b91ab30e74362a8b73af672b0481b35b44a0 AS tales
+FROM debian:trixie-slim@sha256:faa19aad47c2bab02ff384beff2e98af8a452d6a089015a639b502e123d48979 AS tales
 
 RUN set -eux; \
     groupadd --system --gid 10003 tales; \
