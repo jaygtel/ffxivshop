@@ -22,6 +22,16 @@
 # images and its draft are done. Put right whatever it reports, then choose
 # Re-run failed jobs on the run's page, which runs that job alone again.
 #
+# It also copies the four images to GitHub's container registry (ghcr.io),
+# under the same version, as a second place to pull them from. Docker Hub
+# stays the default: the release's compose.yaml and its notes name Docker
+# Hub's images, and nothing on the server uses the copies. That job comes
+# after the draft too, and is put right the same way if it fails. It signs
+# in to GitHub's registry with the workflow's own token, so it needs no
+# secret, and it's the only job allowed to write packages. The first time an
+# image is copied, its package on GitHub starts private: make it public once
+# on the package's own settings page.
+#
 # It signs in to Docker Hub with the DOCKERHUB_USERNAME variable and the
 # DOCKERHUB_TOKEN secret (Settings → Secrets and variables → Actions), a
 # token that can read and write, for pushing the images. Changing an overview
@@ -137,6 +147,10 @@ jobs:
           username: ${{ vars.DOCKERHUB_USERNAME }}
           password: ${{ secrets.DOCKERHUB_TOKEN }}
 
+      # Each image is labelled with the repository it was built from. GitHub's
+      # container registry reads the label when an image first arrives, and
+      # ties its package to this repository (see the github job below). On
+      # Docker Hub it's only information.
       - name: Push the site
         id: site
         uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc # v7.4.0
@@ -145,6 +159,7 @@ jobs:
           target: site
           push: true
           tags: ${{ env.IMAGES }}-site:${{ env.TAG }}
+          labels: org.opencontainers.image.source=${{ github.server_url }}/${{ github.repository }}
 
       - name: Push the prices service
         id: prices
@@ -154,6 +169,7 @@ jobs:
           target: prices
           push: true
           tags: ${{ env.IMAGES }}-prices:${{ env.TAG }}
+          labels: org.opencontainers.image.source=${{ github.server_url }}/${{ github.repository }}
 
       - name: Push the orders service
         id: orders
@@ -163,6 +179,7 @@ jobs:
           target: orders
           push: true
           tags: ${{ env.IMAGES }}-orders:${{ env.TAG }}
+          labels: org.opencontainers.image.source=${{ github.server_url }}/${{ github.repository }}
 
       - name: Push the tales service
         id: tales
@@ -172,6 +189,7 @@ jobs:
           target: tales
           push: true
           tags: ${{ env.IMAGES }}-tales:${{ env.TAG }}
+          labels: org.opencontainers.image.source=${{ github.server_url }}/${{ github.repository }}
 
   release:
     name: Draft the release
@@ -242,6 +260,74 @@ jobs:
             echo "## $TAG is ready to publish"
             echo
             echo "Its images are on Docker Hub. Check its notes, then publish the draft on the [Releases page]($GITHUB_SERVER_URL/$GITHUB_REPOSITORY/releases)."
+          } >> "$GITHUB_STEP_SUMMARY"
+
+  # A second home for the images, for every release and release candidate.
+  # Each one is copied from Docker Hub as it is, not built again, so both
+  # registries hold the same image under the same digest, and the digests in
+  # the release's compose.yaml are right for either. It comes after the
+  # draft, so a failure here never holds a release up (see the top of this
+  # file). Running it again is safe: copying an image that's already there
+  # changes nothing.
+  github:
+    name: Copy the images to GitHub's container registry
+    needs: [version, images, release]
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    permissions:
+      # To push the copies. This job reads no code, so it needs nothing else.
+      packages: write
+    env:
+      TAG: ${{ needs.version.outputs.tag }}
+      IMAGES: ${{ vars.DOCKERHUB_USERNAME }}/aether-allure
+      # The copies' name, before -site, -prices, -orders and -tales.
+      COPIES: ghcr.io/${{ github.repository_owner }}/aether-allure
+      SITE: ${{ needs.images.outputs.site }}
+      PRICES: ${{ needs.images.outputs.prices }}
+      ORDERS: ${{ needs.images.outputs.orders }}
+      TALES: ${{ needs.images.outputs.tales }}
+    steps:
+      # The images are public, but Docker Hub limits how much anyone pulls
+      # without signing in, and GitHub's runners share their addresses.
+      - name: Sign in to Docker Hub
+        uses: docker/login-action@8aa5831fb8d48d8f76594c7ddde61ae58019f550 # v4.8.0
+        with:
+          username: ${{ vars.DOCKERHUB_USERNAME }}
+          password: ${{ secrets.DOCKERHUB_TOKEN }}
+
+      - name: Sign in to GitHub's container registry
+        uses: docker/login-action@8aa5831fb8d48d8f76594c7ddde61ae58019f550 # v4.8.0
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ github.token }}
+
+      - name: Copy the four images
+        run: |
+          # Registry names are lower case, whatever the account's name is.
+          copies="${COPIES,,}"
+          for service in site prices orders tales; do
+            digest_name="${service^^}"
+            digest="${!digest_name:-}"
+            [[ $digest =~ ^sha256:[0-9a-f]{64}$ ]] || {
+              echo "::error::The $service image's digest is \"$digest\", which isn't a digest."
+              exit 1
+            }
+            docker buildx imagetools create --tag "$copies-$service:$TAG" "$IMAGES-$service:$TAG@$digest"
+            # The copy has to be the very image Docker Hub has, or the
+            # digests in compose.yaml wouldn't hold for it.
+            copied="$(docker buildx imagetools inspect "$copies-$service:$TAG" --format '{{json .Manifest}}' | jq -r .digest)"
+            [ "$copied" = "$digest" ] || {
+              echo "::error::$copies-$service:$TAG has the digest $copied, not Docker Hub's $digest."
+              exit 1
+            }
+          done
+          {
+            echo "## $TAG is on GitHub's container registry too"
+            echo
+            echo "\`$copies-site:$TAG\`, \`$copies-prices:$TAG\`, \`$copies-orders:$TAG\` and \`$copies-tales:$TAG\`, each with the same digest as on Docker Hub."
+            echo
+            echo "A package that's new starts private. Make it public once, on its page under Packages: Package settings, then Change visibility."
           } >> "$GITHUB_STEP_SUMMARY"
 
   # Full releases only: each repository on Docker Hub has one overview, and
