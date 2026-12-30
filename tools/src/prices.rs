@@ -9,7 +9,8 @@
 //!   min_price  what all the item's materials cost there, crystals included,
 //!              plus `margin` percent, rounded up to the next whole gil
 //!   standard   the cheapest listing less `undercut` percent, rounded up,
-//!              and never below min_price
+//!              and never below min_price. With `max_rise` set, it rises by
+//!              no more than that percent from one run to the next
 //!   own_mats   the standard price less what the materials cost, apart from
 //!              the crystals, which the shop always supplies
 //!
@@ -21,8 +22,9 @@
 //! third of its materials for each one, as every price is for one item.
 //!
 //! When a material has no listings, no floor can be worked out, so the
-//! min_price from the last run that had every material stays. An item that
-//! has never had one gets no price, and shows "Ask". When the item itself
+//! min_price from the last run that had every material stays, and own_mats
+//! takes off what the materials came to then. An item that has never had a
+//! floor gets no price, and shows "Ask". When the item itself
 //! has no listings, its standard price stays, lifted to the floor if the
 //! floor has passed it. Hand-set items (auto_price = false in stock.toml) are
 //! never touched: their prices are the ones written there.
@@ -90,7 +92,8 @@ your prices. Add one, for example:
 
 [prices]
 undercut = 0.5                           # percent below the cheapest listing
-margin = 20                              # percent added to the materials' cost, for the floor";
+margin = 20                              # percent added to the materials' cost, for the floor
+max_rise = 30                            # most a price may rise in one run, in percent; leave out for no limit";
 
 /// What the command was asked to do.
 #[derive(Debug)]
@@ -251,6 +254,9 @@ struct Rule {
     world: String,
     undercut: Percent,
     margin: Percent,
+    /// The most a standard price may rise in one run, if shop.toml sets a
+    /// limit.
+    max_rise: Option<Percent>,
 }
 
 impl Rule {
@@ -267,6 +273,7 @@ impl Rule {
             world: world.to_string(),
             undercut: Percent::from(prices.undercut),
             margin: Percent::from(prices.margin),
+            max_rise: prices.max_rise.map(Percent::from),
         })
     }
 }
@@ -672,6 +679,22 @@ fn materials_cost(recipe: &Recipe, market: &HashMap<u32, Board>) -> Materials {
     }
 }
 
+/// What the market alone says an item's standard price is: its cheapest
+/// listing less the undercut, and never below its floor. `work_out` may hold
+/// the price below this, and the report uses it to say when it has.
+fn market_price(rule: &Rule, cheapest: u64, floor: u64) -> u64 {
+    rule.undercut.off(cheapest).max(floor)
+}
+
+/// For an item whose rise `max_rise` held back: what the market says its
+/// price is, and what it was held at.
+fn held_back(rule: &Rule, item: &Priced) -> Option<(u64, u64)> {
+    rule.max_rise?;
+    let market = market_price(rule, item.cheapest?, item.after.min_price?);
+    let now = item.after.standard?;
+    (now < market).then_some((market, now))
+}
+
 /// An item's new prices, from the cheapest listing of its quality (if there
 /// is one), what its materials cost, and the prices its file holds now.
 fn work_out(rule: &Rule, cheapest: Option<u64>, materials: &Materials, before: Prices) -> Prices {
@@ -687,7 +710,20 @@ fn work_out(rule: &Rule, cheapest: Option<u64>, materials: &Materials, before: P
         return Prices::default();
     };
     let standard = match cheapest {
-        Some(cheapest) => Some(rule.undercut.off(cheapest).max(floor)),
+        Some(cheapest) => {
+            let market = market_price(rule, cheapest, floor);
+            // A price can fall as far as its floor in one run, but with
+            // max_rise set it only climbs so far above the price it had. One
+            // lone listing at four times the going rate would otherwise be
+            // the shop's price for a week. The floor still wins: I never
+            // sell under what the materials cost, limit or no limit.
+            let held = match (rule.max_rise, before.standard) {
+                (Some(limit), Some(was)) => market.min(limit.on(was)),
+                // No limit set, or no price yet to rise from.
+                _ => market,
+            };
+            Some(held.max(floor))
+        }
         // Nothing to price it from: its price stays, but never below the
         // floor.
         None => before.standard.map(|kept| kept.max(floor)),
@@ -697,9 +733,18 @@ fn work_out(rule: &Rule, cheapest: Option<u64>, materials: &Materials, before: P
             Materials::Cost {
                 without_crystals, ..
             } => standard.saturating_sub(*without_crystals),
-            // What the materials come to isn't known this time, so the last
-            // price stays, never above the standard price.
-            Materials::Unlisted(_) => before.own_mats.unwrap_or(0).min(standard),
+            // What the materials come to isn't known this time. The last run
+            // that had them all took them off the standard price, so the gap
+            // between the two prices in the file is what they came to then,
+            // and the same comes off now. Keeping the old own-materials
+            // price instead would leave it level with a standard price that
+            // has since fallen. With no gap to go by, it shows "Ask".
+            Materials::Unlisted(_) => match (before.standard, before.own_mats) {
+                (Some(was), Some(own_was)) if was > own_was => {
+                    standard.saturating_sub(was - own_was)
+                }
+                _ => 0,
+            },
         };
         (own > 0).then_some(own)
     });
@@ -885,6 +930,12 @@ fn report(
         rule.margin.label()
     );
     println!("materials: the standard price less the materials, apart from the crystals.");
+    if let Some(limit) = rule.max_rise {
+        println!(
+            "A price rises by no more than {} from one run to the next.",
+            limit.label()
+        );
+    }
     println!("Market data from Universalis; recipes from FFXIV Teamcraft.");
 
     if !priced.is_empty() {
@@ -955,6 +1006,28 @@ fn report(
                 "\nThe market price is below the floor, so the standard price is the floor:\n{}.",
                 lifted.join(", ")
             );
+        }
+
+        let held: Vec<String> = priced
+            .iter()
+            .filter_map(|p| {
+                let (market, now) = held_back(rule, p)?;
+                Some(format!(
+                    "  {}: the market says {}, held at {}",
+                    p.label,
+                    grouped(market, ','),
+                    grouped(now, ',')
+                ))
+            })
+            .collect();
+        if let (Some(limit), false) = (rule.max_rise, held.is_empty()) {
+            println!(
+                "\nThese would have risen by more than {} in one run, so they were held back.\nThey go up again at the next run if the market still says so:",
+                limit.label()
+            );
+            for line in held {
+                println!("{line}");
+            }
         }
 
         let batches: Vec<String> = priced
@@ -1140,6 +1213,15 @@ mod tests {
             world: "Sagittarius".to_string(),
             undercut: Percent::from(0.5),
             margin: Percent::from(20.0),
+            max_rise: None,
+        }
+    }
+
+    /// The same rule with a rise held to 30% a run.
+    fn capped() -> Rule {
+        Rule {
+            max_rise: Some(Percent::from(30.0)),
+            ..rule()
         }
     }
 
@@ -1362,7 +1444,8 @@ mod tests {
     fn with_no_floor_yet() {
         let unlisted = Materials::Unlisted(vec![46246]);
         // A material has no listing: the floor from the last run that had
-        // every material stays, and so does the own-materials price.
+        // every material stays, and the materials count as what they came to
+        // then, which is the 75,917 between the two prices in the file.
         let before = Prices {
             standard: Some(91_482),
             own_mats: Some(15_565),
@@ -1371,9 +1454,10 @@ mod tests {
         assert_eq!(work_out(&rule(), Some(89_852), &unlisted, before), before);
         let dearer = work_out(&rule(), Some(120_000), &unlisted, before);
         assert_eq!(dearer.standard, Some(119_400));
-        assert_eq!(dearer.own_mats, Some(15_565));
+        assert_eq!(dearer.own_mats, Some(119_400 - 75_917));
         assert_eq!(dearer.min_price, Some(91_482));
-        // The kept own-materials price never passes the standard price.
+        // When the standard price falls, the own-materials price falls with
+        // it and stays below it.
         let low = Prices {
             standard: Some(500),
             own_mats: Some(450),
@@ -1381,8 +1465,17 @@ mod tests {
         };
         assert_eq!(
             work_out(&rule(), Some(400), &unlisted, low).own_mats,
-            Some(398)
+            Some(348)
         );
+        // An earlier run left the two prices level, so nothing says what
+        // the materials came to: Ask, not the standard price over again.
+        let level = Prices {
+            standard: Some(500),
+            own_mats: Some(500),
+            min_price: Some(300),
+        };
+        let prices = work_out(&rule(), Some(400), &unlisted, level);
+        assert_eq!((prices.standard, prices.own_mats), (Some(398), None));
 
         // It has never had a floor: Ask, whatever the market says.
         let never = Prices {
@@ -1403,6 +1496,69 @@ mod tests {
             materials_cost(&game.recipes[&49263], &market),
             Materials::Unlisted(vec![46246])
         );
+    }
+
+    #[test]
+    fn a_sudden_rise_is_held_at_the_limit() {
+        let costs = Materials::Cost {
+            all: 12_000,
+            without_crystals: 11_000,
+        };
+        // The Everkeep Sofa on 30 Dec 2026: 73,530 last time, and now one
+        // listing on the whole board, at 299,999.
+        let before = Prices {
+            standard: Some(73_530),
+            own_mats: Some(62_530),
+            min_price: Some(14_400),
+        };
+        // With no max_rise in shop.toml the price follows the market.
+        let free = work_out(&rule(), Some(299_999), &costs, before);
+        assert_eq!(free.standard, Some(298_500));
+        // With max_rise = 30 it stops at 73,530 plus 30%.
+        let held = work_out(&capped(), Some(299_999), &costs, before);
+        assert_eq!(held.standard, Some(95_589));
+        assert_eq!(held.own_mats, Some(95_589 - 11_000));
+        assert_eq!(held.min_price, Some(14_400));
+        // A rise inside the limit isn't touched.
+        let small = work_out(&capped(), Some(90_000), &costs, before);
+        assert_eq!(small.standard, Some(89_550));
+        // The next run starts from the held price, so a market that stays
+        // up is reached in steps.
+        let next = work_out(&capped(), Some(299_999), &costs, held);
+        assert_eq!(next.standard, Some(124_266));
+    }
+
+    #[test]
+    fn the_limit_never_stops_a_fall_or_the_floor() {
+        let costs = Materials::Cost {
+            all: 12_000,
+            without_crystals: 11_000,
+        };
+        let before = Prices {
+            standard: Some(73_530),
+            own_mats: Some(62_530),
+            min_price: Some(14_400),
+        };
+        // A price falls as far as the market says in one run, down to the
+        // floor.
+        let fallen = work_out(&capped(), Some(20_000), &costs, before);
+        assert_eq!(fallen.standard, Some(19_900));
+        let floored = work_out(&capped(), Some(2_298), &costs, before);
+        assert_eq!(floored.standard, Some(14_400));
+
+        // The materials have gone up so far that the floor is above the
+        // limit: the floor wins, as selling under cost is the worse mistake.
+        let dear = Materials::Cost {
+            all: 100_000,
+            without_crystals: 99_000,
+        };
+        let lifted = work_out(&capped(), Some(299_999), &dear, before);
+        assert_eq!(lifted.standard, Some(120_000));
+        assert_eq!(lifted.min_price, Some(120_000));
+
+        // An item with no price yet has nothing to rise from.
+        let new = work_out(&capped(), Some(299_999), &costs, none());
+        assert_eq!(new.standard, Some(298_500));
     }
 
     #[test]
@@ -1546,6 +1702,39 @@ standard = 50_000
                 "auto_price = false, so its prices are the ones in stock.toml".to_string()
             )]
         );
+        fs::remove_dir_all(&folder.root).unwrap();
+    }
+
+    #[test]
+    fn the_report_names_a_price_that_was_held() {
+        let folder = shop("held-back");
+        let contents = folder.read().unwrap();
+        let stock = Stock::from_toml(&contents.stock_toml).unwrap();
+        let game = game();
+        // The Rapier was 100,000, and the only one on the board is now
+        // 300,000.
+        let mut market = shop_market();
+        market.insert(49263, listing(NOW - 3 * HOUR, 300_000, 0, 300_000));
+        let wanted = |before: u64| {
+            let (mut wanted, _) = wanted_items(&contents, &stock, &game, Which::All, NOW);
+            wanted[0].before.standard = Some(before);
+            wanted
+        };
+
+        let priced = price_all(&capped(), wanted(100_000), &game, &market, NOW, &mut vec![]);
+        assert_eq!(priced[0].after.standard, Some(130_000));
+        assert_eq!(held_back(&capped(), &priced[0]), Some((298_500, 130_000)));
+        // The gemdraught has nothing to price it from, so nothing held it.
+        assert_eq!(held_back(&capped(), &priced[1]), None);
+
+        // A rise the limit allows isn't reported, and neither is any rise
+        // when shop.toml sets no limit.
+        let priced = price_all(&capped(), wanted(250_000), &game, &market, NOW, &mut vec![]);
+        assert_eq!(priced[0].after.standard, Some(298_500));
+        assert_eq!(held_back(&capped(), &priced[0]), None);
+        let priced = price_all(&rule(), wanted(100_000), &game, &market, NOW, &mut vec![]);
+        assert_eq!(priced[0].after.standard, Some(298_500));
+        assert_eq!(held_back(&rule(), &priced[0]), None);
         fs::remove_dir_all(&folder.root).unwrap();
     }
 
