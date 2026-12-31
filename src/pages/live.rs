@@ -258,8 +258,9 @@ fn playlist_key(id: &str) -> String {
 /// The playlists: a card for each, which opens the playlist in one player
 /// above them all, by going to its address (`/live?playlist=…`). The
 /// address says which playlist is open, so Back closes it and the address
-/// can be shared.
-fn playlists_view(playlists: Vec<Playlist>) -> impl IntoView {
+/// can be shared. `opened_here` is set when a card is pressed, so the
+/// overlay knows the visitor opened it on this page.
+fn playlists_view(playlists: Vec<Playlist>, opened_here: StoredValue<bool>) -> impl IntoView {
     let Playing(playing) = expect_context::<Playing>();
     let wanted = use_query_map();
     let count = playlists.len();
@@ -307,6 +308,7 @@ fn playlists_view(playlists: Vec<Playlist>) -> impl IntoView {
                 {
                     return;
                 }
+                opened_here.set_value(true);
                 playing.set(Some(key.clone()));
             };
             // The name is cut short after two lines (the styles), inside the
@@ -358,7 +360,10 @@ fn playlists_view(playlists: Vec<Playlist>) -> impl IntoView {
 /// It's drawn once, outside the playlists' own view, which is drawn again
 /// whenever the playlists change: the overlay has to stay open then.
 #[component]
-fn PlaylistOverlay(playlists: Memo<Vec<Playlist>>) -> impl IntoView {
+fn PlaylistOverlay(
+    playlists: Memo<Vec<Playlist>>,
+    opened_here: StoredValue<bool>,
+) -> impl IntoView {
     let wanted = use_query_map();
     let navigate = use_navigate();
     let dialog = NodeRef::<leptos::html::Dialog>::new();
@@ -390,19 +395,26 @@ fn PlaylistOverlay(playlists: Memo<Vec<Playlist>>) -> impl IntoView {
     });
     on_cleanup(|| browser::set_root_class("overlay-open", false));
 
-    // Closing takes the playlist out of the address, where it is.
+    // Closing takes the playlist out of the address. For a visitor who
+    // opened it on this page that's a step back, so Back doesn't open it
+    // again. For one who arrived by its address, there's no step back on
+    // this site to take, so the address is changed where it is.
     let leave = move || {
         if open_id.get_untracked().is_none() {
             return;
         }
-        navigate(
-            live::ADDRESS,
-            NavigateOptions {
-                replace: true,
-                scroll: false,
-                ..NavigateOptions::default()
-            },
-        );
+        if opened_here.get_value() {
+            browser::back();
+        } else {
+            navigate(
+                live::ADDRESS,
+                NavigateOptions {
+                    replace: true,
+                    scroll: false,
+                    ..NavigateOptions::default()
+                },
+            );
+        }
     };
     let close = move |_| {
         if let Some(dialog) = dialog.get_untracked() {
@@ -482,6 +494,8 @@ pub fn LivePage(shop: &'static Shop) -> impl IntoView {
     let failed = RwSignal::new(false);
     let now = RwSignal::new(browser::now());
     provide_context(Playing(RwSignal::new(None)));
+    // Whether the open playlist was opened on this page, by its card.
+    let opened_here = StoredValue::new(false);
 
     // Asks the service. A later answer that fails leaves the page as it is:
     // only the first has nothing to fall back on.
@@ -601,14 +615,14 @@ pub fn LivePage(shop: &'static Shop) -> impl IntoView {
                 {move || video.get().map(|video| feature_view(video, life, now))}
                 {move || {
                     let playlists = playlists.get();
-                    (!playlists.is_empty()).then(|| playlists_view(playlists))
+                    (!playlists.is_empty()).then(|| playlists_view(playlists, opened_here))
                 }}
                 {move || {
                     let shorts = shorts.get();
                     (!shorts.is_empty()).then(|| shorts_view(shorts))
                 }}
             </main>
-            <PlaylistOverlay playlists />
+            <PlaylistOverlay playlists opened_here />
         </div>
         <Footer shop />
     }

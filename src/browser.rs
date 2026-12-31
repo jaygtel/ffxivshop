@@ -104,6 +104,13 @@ pub fn take_for_this_tab(key: &str) -> Option<String> {
     Some(value)
 }
 
+/// Goes back one step in the tab's history, as the browser's Back does.
+pub fn back() {
+    if let Some(history) = web_sys::window().and_then(|w| w.history().ok()) {
+        let _ = history.back();
+    }
+}
+
 /// Loads the page again, at the address it's at.
 pub fn reload() {
     if let Some(window) = web_sys::window() {
