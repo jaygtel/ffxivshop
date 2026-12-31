@@ -15,12 +15,13 @@
 //! Only the channel's own videos are shown. A public playlist can hold
 //! anyone's videos, such as a playlist of favourite songs, and the site
 //! shouldn't play other people's work, so a playlist is only passed on when
-//! every video in it was uploaded by the channel (`all_its_own`).
+//! every video in it was uploaded by the channel (`its_own_videos`), and it's
+//! passed on with those videos, for the page to list and play.
 //!
 //! Until both settings are there, the page gets `sample`: made-up content,
 //! so the page's layout can be seen before the channel is connected.
 
-use crate::live::{self, Channel, Live, Playlist, State, Stream, Video};
+use crate::live::{self, Channel, Live, Playlist, PlaylistVideo, State, Stream, Video};
 use serde::Deserialize;
 use serde::de::DeserializeOwned;
 use std::time::Duration;
@@ -77,6 +78,9 @@ struct List<T> {
 struct Snippet {
     #[serde(default)]
     title: String,
+    /// What the video's description says, as plain text.
+    #[serde(default)]
+    description: String,
     #[serde(default)]
     thumbnails: Thumbnails,
     /// "live", "upcoming" or "none".
@@ -324,13 +328,18 @@ impl YouTube {
         Ok(choose(videos, now))
     }
 
-    /// Whether every video in a playlist was uploaded by `channel`, so the
-    /// site only plays the channel's own videos. Videos that are private or
-    /// deleted don't count either way, as nobody can play them. A playlist
-    /// with nothing of the channel's own to play, or too long to check to
-    /// its end, doesn't pass.
-    fn all_its_own(&self, playlist: &str, channel: &str) -> Result<bool, String> {
-        let mut own = 0;
+    /// A playlist's videos, in the playlist's own order, when every one of
+    /// them was uploaded by `channel`, so the site only plays the channel's
+    /// own videos. Videos that are private or deleted are left out and don't
+    /// count either way, as nobody can play them. None for a playlist with
+    /// anyone else's video in it, with nothing of the channel's own to
+    /// play, or too long to read to its end.
+    fn its_own_videos(
+        &self,
+        playlist: &str,
+        channel: &str,
+    ) -> Result<Option<Vec<PlaylistVideo>>, String> {
+        let mut own = Vec::new();
         let mut next: Option<String> = None;
         for _ in 0..MOST_VIDEO_PAGES {
             let mut query = vec![
@@ -342,26 +351,46 @@ impl YouTube {
                 query.push(("pageToken", token));
             }
             let Some(list) = self.read::<Entry>("playlistItems", &query)? else {
-                return Ok(false);
+                return Ok(None);
             };
             for entry in list.items {
-                match entry.snippet.owner {
-                    Some(owner) if owner == channel => own += 1,
-                    Some(_) => return Ok(false),
+                let Snippet {
+                    title,
+                    description,
+                    thumbnails,
+                    resource,
+                    owner,
+                    ..
+                } = entry.snippet;
+                match owner {
+                    Some(owner) if owner == channel => {
+                        if live::is_id(&resource.video) {
+                            own.push(PlaylistVideo {
+                                video: Video {
+                                    id: resource.video,
+                                    title,
+                                    picture: thumbnails.best(),
+                                },
+                                description,
+                            });
+                        }
+                    }
+                    Some(_) => return Ok(None),
                     None => {}
                 }
             }
             next = list.next;
             if next.is_none() {
-                return Ok(own > 0);
+                return Ok((!own.is_empty()).then_some(own));
             }
         }
-        Ok(false)
+        Ok(None)
     }
 
     /// Every public playlist of the channel's own videos, newest first.
     /// (With a key alone, YouTube only lists the public ones.) A playlist
-    /// with anyone else's video in it is left out: see `all_its_own`.
+    /// with anyone else's video in it is left out, and the rest come with
+    /// their videos: see `its_own_videos`.
     pub fn playlists(&self, channel: &str) -> Result<Vec<Playlist>, String> {
         let mut playlists = Vec::new();
         let mut next: Option<String> = None;
@@ -386,6 +415,7 @@ impl YouTube {
                         title: item.snippet.title,
                         picture: item.snippet.thumbnails.best(),
                         videos: item.details.count,
+                        entries: Vec::new(),
                     }),
             );
             next = list.next;
@@ -395,8 +425,15 @@ impl YouTube {
         }
         let mut own = Vec::with_capacity(playlists.len());
         for playlist in playlists {
-            if self.all_its_own(&playlist.id, channel)? {
-                own.push(playlist);
+            if let Some(entries) = self.its_own_videos(&playlist.id, channel)? {
+                own.push(Playlist {
+                    // YouTube's own count can include videos that are
+                    // private or deleted. The page says how many can be
+                    // played.
+                    videos: u32::try_from(entries.len()).unwrap_or(u32::MAX),
+                    entries,
+                    ..playlist
+                });
             }
         }
         Ok(own)
@@ -589,10 +626,15 @@ fn written(seconds: i64) -> String {
     )
 }
 
+/// What a sample video's description says, and the paragraph after it on
+/// the first video of each sample playlist.
+const SAMPLE_ABOUT: &str = "Sample description: what this video is about.";
+const SAMPLE_MORE: &str = "A second paragraph, with more to read.";
+
 /// Made-up content for the Live page, until the service has a key and a
 /// channel: a stream two days from `now` at seven in the evening (UTC), four
-/// playlists and six Shorts. Its IDs are empty, so the page shows it without
-/// anything to play or to follow to YouTube.
+/// playlists with their videos, and six Shorts. Its IDs are empty, so the
+/// page shows it without anything to play or to follow to YouTube.
 pub fn sample(now: i64) -> Live {
     let evening = (now.div_euclid(86_400) + 2) * 86_400 + 19 * 3_600;
     let video = |title: &str| Video {
@@ -600,11 +642,22 @@ pub fn sample(now: i64) -> Live {
         title: title.to_string(),
         picture: None,
     };
+    // Every other video has a description, the first with a second
+    // paragraph, so each way the page shows one can be seen.
+    let entry = |number: u32| PlaylistVideo {
+        video: video(&format!("Sample video {number}")),
+        description: match number {
+            1 => format!("{SAMPLE_ABOUT}\n\n{SAMPLE_MORE}"),
+            odd if odd % 2 == 1 => SAMPLE_ABOUT.to_string(),
+            _ => String::new(),
+        },
+    };
     let playlist = |title: &str, videos: u32| Playlist {
         id: String::new(),
         title: title.to_string(),
         picture: None,
         videos,
+        entries: (1..=videos).map(entry).collect(),
     };
     Live {
         channel: Channel {
@@ -834,6 +887,20 @@ pub mod tests {
                 .all(|short| live::watch_address(&short.id).is_none())
         );
         assert_eq!(live::channel_address(&sample.channel), None);
+        // Each playlist lists as many videos as it says it holds, and none
+        // of them can be played.
+        for playlist in &sample.playlists {
+            assert_eq!(playlist.entries.len(), playlist.videos as usize);
+            assert!(
+                playlist
+                    .entries
+                    .iter()
+                    .all(|entry| live::player_address(&entry.video.id).is_none())
+            );
+        }
+        let first = &sample.playlists[0].entries[0];
+        assert!(first.description.contains("\n\n"));
+        assert!(sample.playlists[0].entries[1].description.is_empty());
     }
 
     #[test]

@@ -1334,7 +1334,7 @@ mod tests {
             // An entry in a playlist, uploaded by `owner`.
             let entry_by = |id: &str, owner: &str| {
                 format!(
-                    r#"{{"snippet":{{"title":"Video {id}","videoOwnerChannelId":"{owner}","resourceId":{{"videoId":"{id}"}},"thumbnails":{{"high":{{"url":"https://i.ytimg.com/vi/{id}/hqdefault.jpg"}}}}}}}}"#
+                    r#"{{"snippet":{{"title":"Video {id}","description":"About {id}.","videoOwnerChannelId":"{owner}","resourceId":{{"videoId":"{id}"}},"thumbnails":{{"high":{{"url":"https://i.ytimg.com/vi/{id}/hqdefault.jpg"}}}}}}}}"#
                 )
             };
             let entry = |id: &str| entry_by(id, CHANNEL);
@@ -1440,7 +1440,7 @@ mod tests {
                             playlist("PLone", 12),
                             playlist("PLempty", 0),
                             playlist("PLmusic", 72),
-                            playlist("PLtwo", 1),
+                            playlist("PLtwo", 2),
                             playlist("PLmixed", 2)
                         );
                         return ([(header::CONTENT_TYPE, "application/json")], body)
@@ -1518,10 +1518,31 @@ mod tests {
             .iter()
             .map(|playlist| (playlist.id.as_str(), playlist.videos))
             .collect();
-        assert_eq!(playlists, [("PLone", 12), ("PLtwo", 1), ("PLthree", 3)]);
+        // Each says how many of its videos can be played, not YouTube's
+        // own count: PLtwo's private video isn't one of them.
+        assert_eq!(playlists, [("PLone", 3), ("PLtwo", 1), ("PLthree", 1)]);
         assert_eq!(
             live.playlists[0].picture.as_deref(),
             Some("https://i.ytimg.com/vi/PLone/mqdefault.jpg")
+        );
+        // Each comes with its videos, in the playlist's order and from
+        // every page of it. The private video in PLtwo is left out.
+        let videos = |playlist: &live::Playlist| -> Vec<String> {
+            playlist
+                .entries
+                .iter()
+                .map(|entry| entry.video.id.clone())
+                .collect()
+        };
+        assert_eq!(videos(&live.playlists[0]), ["one1", "one2", "one3"]);
+        assert_eq!(videos(&live.playlists[1]), ["two1"]);
+        assert_eq!(videos(&live.playlists[2]), ["three1"]);
+        let first = &live.playlists[0].entries[0];
+        assert_eq!(first.video.title, "Video one1");
+        assert_eq!(first.description, "About one1.");
+        assert_eq!(
+            first.video.picture.as_deref(),
+            Some("https://i.ytimg.com/vi/one1/hqdefault.jpg")
         );
         let shorts: Vec<&str> = live.shorts.iter().map(|short| short.id.as_str()).collect();
         assert_eq!(shorts, ["short1", "short2"]);
