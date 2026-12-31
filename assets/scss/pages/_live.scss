@@ -393,6 +393,12 @@
   min-height: 34px;
 }
 
+// Where there's only room for the player, such as a phone on its side, the
+// page leaves the line out (class bare).
+.live-playlist.bare .live-details {
+  display: none;
+}
+
 // Where the screen is wide enough, the player is the full height, and the
 // rest sits in a column beside it, 24px away (BESIDE).
 .live-playlist.beside {
@@ -439,14 +445,6 @@
 
   .live-short {
     scroll-snap-align: start;
-  }
-}
-
-// On a short screen, such as a phone on its side, there's only room for
-// the player: the line under it isn't shown.
-@include media.phone-on-side {
-  .live-playlist .live-details {
-    display: none;
   }
 }
 

@@ -473,7 +473,12 @@ fn PlaylistTheatre(playlists: Memo<Vec<Playlist>>, address: TheatreAddress) -> i
     let sizes = move || format!("--player-width: {:.0}px;", laid.get().player_width);
     view! {
         <Theatre name address>
-            <div class="live-playlist" class:beside=move || laid.get().beside style=sizes>
+            <div
+                class="live-playlist"
+                class:beside=move || laid.get().beside
+                class:bare=move || !laid.get().line
+                style=sizes
+            >
                 {move || {
                     open_id
                         .get()

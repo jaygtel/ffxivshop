@@ -288,6 +288,9 @@ pub struct PlaylistLayout {
     pub beside: bool,
     /// How wide the player is, in pixels. It's 16 by 9.
     pub player_width: f64,
+    /// Whether the line under the player shows. It doesn't where there's
+    /// only room for the player.
+    pub line: bool,
     /// How many videos sit across the grid, and how many rows of them show.
     /// Both are 0 where there's no grid: a playlist of one video, or a
     /// screen too short for anything but the player.
@@ -368,6 +371,7 @@ pub fn lay_out_playlist(width: f64, height: f64, videos: usize) -> PlaylistLayou
     if videos <= 1 {
         return PlaylistLayout {
             player_width: width.min(wide(height - GAP - LINE)),
+            line: true,
             ..PlaylistLayout::default()
         };
     }
@@ -387,6 +391,7 @@ pub fn lay_out_playlist(width: f64, height: f64, videos: usize) -> PlaylistLayou
         return PlaylistLayout {
             beside: true,
             player_width: wide(height),
+            line: true,
             across,
             rows: rows.min(videos.div_ceil(across)),
         };
@@ -408,6 +413,7 @@ pub fn lay_out_playlist(width: f64, height: f64, videos: usize) -> PlaylistLayou
     PlaylistLayout {
         beside: false,
         player_width,
+        line: true,
         across,
         rows: rows.min(videos.div_ceil(across)),
     }
@@ -644,6 +650,10 @@ mod tests {
         let short = laid(820.0, 310.0);
         assert_eq!((short.across, short.rows), (0, 0));
         assert_eq!(player(short), (551.0, 310.0));
+
+        // The line shows wherever there's more than the player.
+        assert!(laptop.line && wide.line && phone.line && one.line);
+        assert!(!short.line);
 
         // Before the theatre has been measured.
         assert_eq!(laid(0.0, 0.0), PlaylistLayout::default());
