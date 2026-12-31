@@ -422,6 +422,40 @@ html.overlay-open {
   padding: 16px 18px 20px;
 }
 
+// The playlist's name, centred, with the close button at its right. The
+// same room is kept clear at its left, so the name stays in the middle.
+.live-overlay-head {
+  position: relative;
+  display: grid;
+  align-items: center;
+  min-height: 42px;
+  padding-inline: 52px;
+}
+
+.live-overlay-name {
+  margin: 0;
+  color: var(--gold-2);
+  font-family: var(--font-display);
+  font-size: 1.25rem;
+  font-weight: 600;
+  letter-spacing: 0.05em;
+  line-height: 1.3;
+  text-align: center;
+  overflow-wrap: anywhere;
+}
+
+// In the title's gold where the browser can fill text with a gradient, as a
+// window's title is (components/_window.scss).
+@include supports.text-clip {
+  .live-overlay-name {
+    background: var(--gold-text) 50% 50% / 240% 100%;
+    -webkit-background-clip: text;
+    background-clip: text;
+    -webkit-text-fill-color: transparent;
+    color: transparent;
+  }
+}
+
 // One above the other once the windows stack: the player, then its words.
 @include media.stacked {
   .live-feature .window-body,
