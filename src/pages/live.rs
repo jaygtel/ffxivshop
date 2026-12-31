@@ -42,7 +42,7 @@ const NO_STREAMS: &str = "There are no livestreams yet.";
 const SAMPLE: &str = " The stream, playlists and Shorts here are examples, and nothing plays. Set YOUTUBE_CHANNEL and YOUTUBE_API_KEY in .env to show your own channel.";
 
 /// The id of the overlay's heading, which names the overlay.
-const OVERLAY_TITLE: &str = "live-overlay-title";
+const OVERLAY_TITLE: &str = "theatre-title";
 
 /// What YouTube's player may do inside the page.
 const PLAYER_MAY: &str = "accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture; web-share";
@@ -362,7 +362,7 @@ fn PlaylistOverlay(
     // doesn't scroll (assets/scss/pages/_live.scss).
     Effect::new(move |_| {
         let id = open_id.get();
-        browser::set_root_class("overlay-open", id.is_some());
+        browser::set_root_class("theatre-open", id.is_some());
         // A visitor who arrived by a playlist's address has no step on this
         // site to go back to. The Live page is put under the overlay for
         // them, once, so Back closes it and stays here, as it does for one
@@ -395,7 +395,7 @@ fn PlaylistOverlay(
             _ => {}
         }
     });
-    on_cleanup(|| browser::set_root_class("overlay-open", false));
+    on_cleanup(|| browser::set_root_class("theatre-open", false));
 
     // Closing takes the playlist out of the address. That's a step back, so
     // Back doesn't open it again: to the page the visitor opened it on, or
@@ -427,23 +427,23 @@ fn PlaylistOverlay(
         // The browser says when it has closed, however that happened: the
         // button or Escape.
         <dialog
-            class="live-overlay"
+            class="theatre"
             node_ref=dialog
             aria-labelledby=OVERLAY_TITLE
             on:close=move |_| leave()
         >
-            <div class="window live-overlay-panel">
-                <header class="live-overlay-head">
-                    <h2 id=OVERLAY_TITLE class="live-overlay-name">
+            <div class="window theatre-panel">
+                <header class="theatre-head">
+                    <h2 id=OVERLAY_TITLE class="theatre-name">
                         {move || open.with(|open| open.as_ref().map(|playlist| playlist.title.clone()))}
                     </h2>
                     <button
                         type="button"
-                        class="btn btn-round live-overlay-close"
+                        class="btn btn-round theatre-close"
                         aria-label="Close"
                         on:click=close
                     >
-                        <span class="live-overlay-cross" aria-hidden="true"></span>
+                        <span class="theatre-cross" aria-hidden="true"></span>
                     </button>
                 </header>
                 <span

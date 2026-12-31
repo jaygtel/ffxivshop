@@ -365,12 +365,12 @@
 // it has the most room there can be.
 //
 // It never scrolls, so the player's width follows the window's height as
-// well as its width: the player is 16 by 9, and --live-overlay-rest is the
+// well as its width: the player is 16 by 9, and --theatre-rest is the
 // height of everything else in the panel. That height is the panel's
 // padding, its head, the divider, the line under the player and the room
 // between them: change it when any of those change.
-.live-overlay {
-  --live-overlay-rest: 190px;
+.theatre {
+  --theatre-rest: 190px;
   width: 100vw;
   max-width: none;
   height: 100dvh;
@@ -384,28 +384,28 @@
 }
 
 // What's behind the panel's glass: the page, dimmed.
-.live-overlay::backdrop {
+.theatre::backdrop {
   background: rgba(4, 7, 18, 0.82);
 }
 
 // It comes in with a short fade, and the dimming with it.
-.live-overlay[open],
-.live-overlay[open]::backdrop {
-  animation: live-overlay-in 0.18s ease-out;
+.theatre[open],
+.theatre[open]::backdrop {
+  animation: theatre-in 0.18s ease-out;
 }
 
-@keyframes live-overlay-in {
+@keyframes theatre-in {
   from {
     opacity: 0;
   }
 }
 
 // While it's open, the page behind doesn't scroll.
-html.overlay-open {
+html.theatre-open {
   overflow: hidden;
 }
 
-.live-overlay-panel {
+.theatre-panel {
   display: grid;
   grid-template-columns: minmax(0, 1fr);
   align-content: start;
@@ -418,22 +418,22 @@ html.overlay-open {
 }
 
 // A window's corner pieces sit outside its edge, which is off the screen.
-.live-overlay-panel::before {
+.theatre-panel::before {
   display: none;
 }
 
 // The player is as wide as the height left for it allows, however wide the
 // screen, and sits in the middle of what's left over. The line under it is
 // as wide as the player.
-.live-overlay .live-player,
-.live-overlay .live-details {
-  width: min(100%, calc((100dvh - var(--live-overlay-rest)) * 16 / 9));
+.theatre .live-player,
+.theatre .live-details {
+  width: min(100%, calc((100dvh - var(--theatre-rest)) * 16 / 9));
   margin-inline: auto;
 }
 
 // The playlist's name, centred, with the close button at its right. The
 // same room is kept clear at its left, so the name stays in the middle.
-.live-overlay-head {
+.theatre-head {
   position: relative;
   display: grid;
   align-items: center;
@@ -441,7 +441,7 @@ html.overlay-open {
   padding-inline: 52px;
 }
 
-.live-overlay-name {
+.theatre-name {
   margin: 0;
   color: var(--gold-2);
   font-family: var(--font-display);
@@ -456,7 +456,7 @@ html.overlay-open {
 // In the title's gold where the browser can fill text with a gradient, as a
 // window's title is (components/_window.scss).
 @include supports.text-clip {
-  .live-overlay-name {
+  .theatre-name {
     background: var(--gold-text) 50% 50% / 240% 100%;
     -webkit-background-clip: text;
     background-clip: text;
@@ -467,7 +467,7 @@ html.overlay-open {
 
 // Held in the middle of the head's height by its margins, not by moving it,
 // so the small step down every button takes when pressed still shows.
-.btn.live-overlay-close {
+.btn.theatre-close {
   position: absolute;
   top: 0;
   right: 0;
@@ -476,14 +476,14 @@ html.overlay-open {
 }
 
 // The close button's cross: two strokes in the button's own colour.
-.live-overlay-cross {
+.theatre-cross {
   position: relative;
   width: 14px;
   height: 14px;
 }
 
-.live-overlay-cross::before,
-.live-overlay-cross::after {
+.theatre-cross::before,
+.theatre-cross::after {
   content: "";
   position: absolute;
   top: 50%;
@@ -494,23 +494,23 @@ html.overlay-open {
   background: currentColor;
 }
 
-.live-overlay-cross::before {
+.theatre-cross::before {
   rotate: 45deg;
 }
 
-.live-overlay-cross::after {
+.theatre-cross::after {
   rotate: -45deg;
 }
 
 // The divider under the name, sized as the menu's is. It belongs to the
 // name, so there's twice the room under it that there is above: the panel's
 // own gap, and as much again.
-.live-overlay .divider-line {
+.theatre .divider-line {
   display: block;
   margin-bottom: 14px;
 }
 
-.live-overlay .divider {
+.theatre .divider {
   display: block;
   width: min(300px, 78%);
   height: 22px;
@@ -520,7 +520,7 @@ html.overlay-open {
 
 // Under the player: how many videos on one side, the way to YouTube on the
 // other.
-.live-overlay .live-details {
+.theatre .live-details {
   display: flex;
   flex-wrap: wrap;
   align-items: center;
@@ -558,11 +558,11 @@ html.overlay-open {
   }
 
   // The overlay's padding is less on a phone, for the player's sake.
-  .live-overlay {
-    --live-overlay-rest: 182px;
+  .theatre {
+    --theatre-rest: 182px;
   }
 
-  .live-overlay-panel {
+  .theatre-panel {
     padding: 12px 12px 16px;
   }
 }
@@ -572,16 +572,16 @@ html.overlay-open {
 // nothing else is shown. All that's left beside the player is the panel's
 // padding, its head and the gap under it.
 @include media.phone-on-side {
-  .live-overlay {
-    --live-overlay-rest: 80px;
+  .theatre {
+    --theatre-rest: 80px;
   }
 
-  .live-overlay-panel {
+  .theatre-panel {
     padding: 12px;
   }
 
-  .live-overlay .divider-line,
-  .live-overlay .live-details {
+  .theatre .divider-line,
+  .theatre .live-details {
     display: none;
   }
 }
@@ -596,8 +596,8 @@ html.overlay-open {
     transition: none;
   }
 
-  .live-overlay[open],
-  .live-overlay[open]::backdrop {
+  .theatre[open],
+  .theatre[open]::backdrop {
     animation: none;
   }
 }
