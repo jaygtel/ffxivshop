@@ -367,6 +367,61 @@
   overflow-wrap: anywhere;
 }
 
+// ---------------------------------------------------------------- overlay
+
+// A playlist's overlay (PlaylistOverlay in src/pages/live.rs): a dialog the
+// browser draws above everything, the navigation bar included, and dims the
+// rest behind (::backdrop). The dialog is only the space its panel fills, so
+// a press beside the panel lands on the dimmed screen and closes it.
+//
+// It never scrolls, so its width follows the window's height as well as its
+// width: the player is 16 by 9, and --live-overlay-rest is the height of
+// everything else in the panel, so the whole of it fits a short screen.
+.live-overlay {
+  --live-overlay-gap: 24px;
+  --live-overlay-rest: 210px;
+  width: min(
+    1000px,
+    calc(100vw - 2 * var(--live-overlay-gap)),
+    calc((100dvh - 2 * var(--live-overlay-gap) - var(--live-overlay-rest)) * 16 / 9)
+  );
+  max-width: none;
+  max-height: none;
+  margin: auto;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: inherit;
+  overflow: visible;
+}
+
+.live-overlay::backdrop {
+  background: rgba(4, 7, 18, 0.82);
+}
+
+// It comes in with a short fade, and the dimming with it.
+.live-overlay[open],
+.live-overlay[open]::backdrop {
+  animation: live-overlay-in 0.18s ease-out;
+}
+
+@keyframes live-overlay-in {
+  from {
+    opacity: 0;
+  }
+}
+
+// While it's open, the page behind doesn't scroll.
+html.overlay-open {
+  overflow: hidden;
+}
+
+.live-overlay-panel {
+  display: grid;
+  gap: 14px;
+  padding: 16px 18px 20px;
+}
+
 // One above the other once the windows stack: the player, then its words.
 @include media.stacked {
   .live-feature .window-body,
