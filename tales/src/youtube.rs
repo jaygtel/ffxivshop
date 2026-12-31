@@ -15,7 +15,8 @@
 //! Only the channel's own videos are shown. A public playlist can hold
 //! anyone's videos, such as a playlist of favourite songs, and the site
 //! shouldn't play other people's work, so a playlist is only passed on when
-//! every video in it was uploaded by the channel (`its_own_videos`).
+//! every video in it was uploaded by the channel (`its_own_videos`), and it's
+//! passed on with those videos, for the page to list and play.
 //!
 //! Until both settings are there, the page gets `sample`: made-up content,
 //! so the page's layout can be seen before the channel is connected.
@@ -388,7 +389,8 @@ impl YouTube {
 
     /// Every public playlist of the channel's own videos, newest first.
     /// (With a key alone, YouTube only lists the public ones.) A playlist
-    /// with anyone else's video in it is left out: see `its_own_videos`.
+    /// with anyone else's video in it is left out, and the rest come with
+    /// their videos: see `its_own_videos`.
     pub fn playlists(&self, channel: &str) -> Result<Vec<Playlist>, String> {
         let mut playlists = Vec::new();
         let mut next: Option<String> = None;
@@ -423,9 +425,11 @@ impl YouTube {
         }
         let mut own = Vec::with_capacity(playlists.len());
         for playlist in playlists {
-            // The videos themselves aren't passed on yet.
-            if self.its_own_videos(&playlist.id, channel)?.is_some() {
-                own.push(playlist);
+            if let Some(entries) = self.its_own_videos(&playlist.id, channel)? {
+                own.push(Playlist {
+                    entries,
+                    ..playlist
+                });
             }
         }
         Ok(own)
