@@ -404,20 +404,42 @@ fn PlaylistOverlay(playlists: Memo<Vec<Playlist>>) -> impl IntoView {
             },
         );
     };
+    let close = move |_| {
+        if let Some(dialog) = dialog.get_untracked() {
+            dialog.close();
+        }
+    };
+    // The dialog is the whole dimmed screen and the panel sits inside it, so
+    // a press that lands on the dialog itself was beside the panel.
+    let beside = move |event: leptos::ev::MouseEvent| {
+        if event_target::<web_sys::Element>(&event).tag_name() == "DIALOG" {
+            close(event);
+        }
+    };
 
     view! {
-        // The browser says when it has closed, as it does on Escape.
+        // The browser says when it has closed, however that happened: the
+        // button, a press beside the panel, or Escape.
         <dialog
             class="live-overlay"
             node_ref=dialog
             aria-labelledby=OVERLAY_TITLE
             on:close=move |_| leave()
+            on:click=beside
         >
             <div class="window live-overlay-panel">
                 <header class="live-overlay-head">
                     <h2 id=OVERLAY_TITLE class="live-overlay-name">
                         {move || open.with(|open| open.as_ref().map(|playlist| playlist.title.clone()))}
                     </h2>
+                    <button
+                        type="button"
+                        class="btn btn-round live-overlay-close"
+                        aria-label="Close"
+                        on:click=close
+                    >
+                        <span class="live-overlay-cross" aria-hidden="true"></span>
+                    </button>
                 </header>
             </div>
         </dialog>
