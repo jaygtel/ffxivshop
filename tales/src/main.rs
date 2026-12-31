@@ -1376,8 +1376,10 @@ mod tests {
                 ("playlistItems", Some(playlist)) if playlist == "PLtwo" => {
                     vec![entry("two1"), hidden.to_string()]
                 }
+                // With two of the channel's streams in it: the one that's
+                // still to come, or on air, and the one that has ended.
                 ("playlistItems", Some(playlist)) if playlist == "PLthree" => {
-                    vec![entry("three1")]
+                    vec![entry("three1"), entry("newest"), entry("ended")]
                 }
                 // Someone else's videos, and a mix of theirs and the
                 // channel's own.
@@ -1523,7 +1525,7 @@ mod tests {
             .collect();
         // Each says how many of its videos can be played, not YouTube's
         // own count: PLtwo's private video isn't one of them.
-        assert_eq!(playlists, [("PLone", 3), ("PLtwo", 1), ("PLthree", 1)]);
+        assert_eq!(playlists, [("PLone", 3), ("PLtwo", 1), ("PLthree", 2)]);
         assert_eq!(
             live.playlists[0].picture.as_deref(),
             Some("https://i.ytimg.com/vi/PLone/mqdefault.jpg")
@@ -1539,7 +1541,9 @@ mod tests {
         };
         assert_eq!(videos(&live.playlists[0]), ["one1", "one2", "one3"]);
         assert_eq!(videos(&live.playlists[1]), ["two1"]);
-        assert_eq!(videos(&live.playlists[2]), ["three1"]);
+        // The stream that's still to come only leads the page. The one
+        // that has ended is in its playlist.
+        assert_eq!(videos(&live.playlists[2]), ["three1", "ended"]);
         let first = &live.playlists[0].entries[0];
         assert_eq!(first.video.title, "Video one1");
         assert_eq!(first.description, "About one1.");
@@ -1566,6 +1570,8 @@ mod tests {
         // After it, only the stream is: two requests, and it's on air.
         let later = start + FRESH + Duration::from_secs(1);
         let live = service.live(later, noon + 61).await.unwrap();
+        // On air, it's still not in its playlist.
+        assert_eq!(videos(&live.playlists[2]), ["three1", "ended"]);
         let feature = live.feature.unwrap();
         assert_eq!(
             (feature.video.id.as_str(), feature.state),
