@@ -458,6 +458,11 @@
   width: auto;
 }
 
+// The divider stays in the middle of the column.
+.live-playlist.beside .divider-line {
+  justify-self: center;
+}
+
 // One above the other once the windows stack: the player, then its words.
 @include media.stacked {
   .live-feature .window-body {
