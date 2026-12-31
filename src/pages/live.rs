@@ -103,18 +103,75 @@ fn picture_view(picture: Option<String>) -> impl IntoView {
     }
 }
 
+/// How often the page asks YouTube's player to say what it's doing, until
+/// the player first answers, and how many times it asks before giving up.
+const LISTEN_EVERY: Duration = Duration::from_millis(500);
+const LISTEN_TRIES: u32 = 20;
+
 /// A video or a playlist in its frame: its picture and a play button, until
 /// the visitor presses play, then YouTube's player in its place. `key` is
 /// the player's own; `address` is where YouTube's player is, or None when
 /// there's nothing to play (the sample).
+///
+/// With `heard`, the page follows the player: once the player has loaded
+/// it's asked to say what it's doing (`live::PLAYER_LISTEN`), and `heard`
+/// gets each thing it says, as JSON (`live::PlayerSaid`). The player's
+/// address has to allow that (`live::list_player_address`).
 #[component]
 fn Player(
     key: String,
     address: Option<String>,
     title: String,
     picture: Option<String>,
+    #[prop(optional, into)] heard: Option<Callback<String>>,
 ) -> impl IntoView {
     let Playing(playing) = expect_context::<Playing>();
+    let frame = NodeRef::<leptos::html::Iframe>::new();
+    // Whether the player has said anything yet, and the asking until it has.
+    let answered = StoredValue::new(false);
+    let asking = StoredValue::new(None::<IntervalHandle>);
+    let stop_asking = move || {
+        if let Some(asking) = asking.try_update_value(Option::take).flatten() {
+            asking.clear();
+        }
+    };
+    if let Some(heard) = heard {
+        let listener = window_event_listener(leptos::ev::message, move |event| {
+            let Some(frame) = frame.get_untracked() else {
+                return;
+            };
+            if let Some(said) = browser::from_frame(&event, &frame, live::PLAYER_ORIGIN) {
+                answered.set_value(true);
+                heard.run(said);
+            }
+        });
+        on_cleanup(move || {
+            listener.remove();
+            stop_asking();
+        });
+    }
+    // The player only starts talking once it's asked, and it can't hear
+    // until its own code has started, which is some time after it loads. So
+    // it's asked until it answers.
+    let loaded = move |_| {
+        if heard.is_none() {
+            return;
+        }
+        stop_asking();
+        answered.set_value(false);
+        let tries = StoredValue::new(0_u32);
+        let ask = move || {
+            let asked = tries.get_value();
+            tries.set_value(asked + 1);
+            if answered.get_value() || asked >= LISTEN_TRIES {
+                stop_asking();
+            } else if let Some(frame) = frame.get_untracked() {
+                browser::tell_frame(&frame, live::PLAYER_LISTEN, live::PLAYER_ORIGIN);
+            }
+        };
+        ask();
+        asking.set_value(set_interval_with_handle(ask, LISTEN_EVERY).ok());
+    };
     let this = key.clone();
     let on_now = move || playing.with(|playing| playing.as_deref() == Some(this.as_str()));
     let label = format!("Play {title}");
@@ -125,6 +182,8 @@ fn Player(
                 (true, Some(address)) => {
                     view! {
                         <iframe
+                            node_ref=frame
+                            on:load=loaded
                             src=address
                             title=frame_title.clone()
                             allow=PLAYER_MAY
