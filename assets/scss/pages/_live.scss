@@ -493,6 +493,29 @@ html.overlay-open {
   rotate: -45deg;
 }
 
+// The divider under the name, sized as the menu's is.
+.live-overlay .divider-line {
+  display: block;
+}
+
+.live-overlay .divider {
+  display: block;
+  width: min(300px, 78%);
+  height: 22px;
+  margin: 0 auto;
+  overflow: visible;
+}
+
+// Under the player: how many videos on one side, the way to YouTube on the
+// other.
+.live-overlay .live-details {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px 16px;
+}
+
 // One above the other once the windows stack: the player, then its words.
 @include media.stacked {
   .live-feature .window-body,
