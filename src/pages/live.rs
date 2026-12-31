@@ -91,6 +91,12 @@ fn videos(count: u32) -> String {
     }
 }
 
+/// Which of a playlist's videos is playing: "Video 2 of 8". `place` is
+/// counted from 0.
+fn at_video(place: usize, count: u32) -> String {
+    format!("Video {} of {count}", place + 1)
+}
+
 /// A video's picture, or a little of the night sky with a diamond without
 /// one (as a tale's card has).
 fn picture_view(picture: Option<String>) -> impl IntoView {
@@ -399,8 +405,31 @@ fn PlaylistTheatre(playlists: Memo<Vec<Playlist>>, address: TheatreAddress) -> i
     let open_id =
         Memo::new(move |_| open.with(|open| open.as_ref().map(|playlist| playlist.id.clone())));
 
-    // Nothing goes on playing where it can't be seen.
+    // Which of the open playlist's videos the player is on, counted from 0,
+    // once the player has said. It moves on by itself, so the page listens.
+    let now_playing = RwSignal::new(None::<usize>);
+    let heard = move |said: String| {
+        let Ok(said) = serde_json::from_str::<live::PlayerSaid>(&said) else {
+            return;
+        };
+        let place = open.with_untracked(|open| {
+            let videos = &open.as_ref()?.entries;
+            // By the video it holds, as that can't be out of step with the
+            // page's own list. Else by its place in its list.
+            said.video()
+                .and_then(|id| videos.iter().position(|entry| entry.video.id == id))
+                .or_else(|| said.place().filter(|place| *place < videos.len()))
+        });
+        if place.is_some() && now_playing.get_untracked() != place {
+            now_playing.set(place);
+        }
+    };
+
+    // Nothing goes on playing where it can't be seen, and another playlist
+    // starts from its own first video.
     Effect::new(move |_| {
+        open_id.track();
+        now_playing.set(None);
         if open_id.with(Option::is_none) {
             playing.update(|playing| {
                 if playing
@@ -433,6 +462,7 @@ fn PlaylistTheatre(playlists: Memo<Vec<Playlist>>, address: TheatreAddress) -> i
                                 address=live::list_player_address(&ids, &browser::site())
                                 title=playlist.title.clone()
                                 picture=playlist.picture.clone()
+                                heard
                             />
                         }
                     })
@@ -442,7 +472,12 @@ fn PlaylistTheatre(playlists: Memo<Vec<Playlist>>, address: TheatreAddress) -> i
                     .map(|playlist| {
                         view! {
                             <div class="live-details">
-                                <p class="live-when">{videos(playlist.videos)}</p>
+                                <p class="live-when">
+                                    {move || match now_playing.get() {
+                                        Some(place) => at_video(place, playlist.videos),
+                                        None => videos(playlist.videos),
+                                    }}
+                                </p>
                                 {on_youtube(
                                     live::playlist_address(&playlist.id),
                                     "Watch on YouTube",
@@ -628,6 +663,14 @@ pub fn LivePage(shop: &'static Shop) -> impl IntoView {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn the_video_playing_is_named_by_its_place() {
+        assert_eq!(at_video(0, 8), "Video 1 of 8");
+        assert_eq!(at_video(7, 8), "Video 8 of 8");
+        assert_eq!(videos(1), "1 video");
+        assert_eq!(videos(8), "8 videos");
+    }
 
     #[test]
     fn the_time_left_is_said_in_words() {
