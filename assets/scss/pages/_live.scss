@@ -456,6 +456,43 @@ html.overlay-open {
   }
 }
 
+// Held in the middle of the head's height by its margins, not by moving it,
+// so the small step down every button takes when pressed still shows.
+.btn.live-overlay-close {
+  position: absolute;
+  top: 0;
+  right: 0;
+  bottom: 0;
+  margin-block: auto;
+}
+
+// The close button's cross: two strokes in the button's own colour.
+.live-overlay-cross {
+  position: relative;
+  width: 14px;
+  height: 14px;
+}
+
+.live-overlay-cross::before,
+.live-overlay-cross::after {
+  content: "";
+  position: absolute;
+  top: 50%;
+  left: 0;
+  width: 100%;
+  height: 1.5px;
+  margin-top: -0.75px;
+  background: currentColor;
+}
+
+.live-overlay-cross::before {
+  rotate: 45deg;
+}
+
+.live-overlay-cross::after {
+  rotate: -45deg;
+}
+
 // One above the other once the windows stack: the player, then its words.
 @include media.stacked {
   .live-feature .window-body,
