@@ -187,11 +187,94 @@ pub fn player_address(id: &str) -> Option<String> {
     is_id(id).then(|| format!("https://www.youtube-nocookie.com/embed/{id}?autoplay=1&rel=0"))
 }
 
-/// YouTube's player for a whole playlist, in the same way.
-pub fn playlist_player_address(id: &str) -> Option<String> {
-    is_id(id).then(|| {
-        format!("https://www.youtube-nocookie.com/embed/videoseries?list={id}&autoplay=1&rel=0")
+/// Where YouTube's player is. The page sends its messages to the player
+/// here and nowhere else, and takes the player's messages only from here.
+pub const PLAYER_ORIGIN: &str = "https://www.youtube-nocookie.com";
+
+/// YouTube's player for a list of videos, which plays them in the order
+/// given and stops after the last. It's handed the page's own list, so it
+/// plays what the page shows and nothing else: a playlist on YouTube can
+/// hold videos the page leaves out.
+///
+/// `site` is the site's own address without a path, such as
+/// `https://aetherandallure.com`: the player answers the page's messages
+/// about what it is playing, and only a page at that address.
+pub fn list_player_address(ids: &[&str], site: &str) -> Option<String> {
+    let first = ids.first()?;
+    (ids.iter().all(|id| is_id(id)) && is_site(site)).then(|| {
+        format!(
+            "{PLAYER_ORIGIN}/embed/{first}?playlist={}&enablejsapi=1&origin={}&autoplay=1&rel=0",
+            ids.join(","),
+            site.replace(':', "%3A").replace('/', "%2F")
+        )
     })
+}
+
+/// Whether `text` could be a site's address without a path: http or https,
+/// then a name or number, and perhaps a port.
+fn is_site(text: &str) -> bool {
+    text.strip_prefix("https://")
+        .or_else(|| text.strip_prefix("http://"))
+        .is_some_and(|host| {
+            !host.is_empty()
+                && host.len() <= 255
+                && host
+                    .bytes()
+                    .all(|b| b.is_ascii_alphanumeric() || matches!(b, b'.' | b'-' | b':'))
+        })
+}
+
+/// What the page says to YouTube's player, once it has loaded, to be told
+/// what the player is doing.
+pub const PLAYER_LISTEN: &str = r#"{"event":"listening","id":1,"channel":"widget"}"#;
+
+/// What the page says to YouTube's player to have it play the video at
+/// `place` in its list, counted from 0.
+pub fn player_play_at(place: usize) -> String {
+    format!(r#"{{"event":"command","func":"playVideoAt","args":[{place}]}}"#)
+}
+
+/// Something YouTube's player told the page, as JSON, with only the parts
+/// the page uses. The player says a great deal, most of it about other
+/// things: those messages read as this with nothing in it, or don't read.
+#[derive(Debug, Clone, Default, PartialEq, Deserialize)]
+pub struct PlayerSaid {
+    #[serde(default)]
+    info: Option<PlayerInfo>,
+}
+
+#[derive(Debug, Clone, Default, PartialEq, Deserialize)]
+#[serde(rename_all = "camelCase")]
+struct PlayerInfo {
+    #[serde(default)]
+    playlist_index: Option<i64>,
+    #[serde(default)]
+    video_data: Option<PlayerVideo>,
+}
+
+#[derive(Debug, Clone, Default, PartialEq, Deserialize)]
+struct PlayerVideo {
+    #[serde(default)]
+    video_id: Option<String>,
+}
+
+impl PlayerSaid {
+    /// The ID of the video the player holds, if it said, and if it's an ID.
+    pub fn video(&self) -> Option<&str> {
+        let id = self
+            .info
+            .as_ref()?
+            .video_data
+            .as_ref()?
+            .video_id
+            .as_deref()?;
+        is_id(id).then_some(id)
+    }
+
+    /// Where the player is in its list, counted from 0, if it said.
+    pub fn place(&self) -> Option<usize> {
+        usize::try_from(self.info.as_ref()?.playlist_index?).ok()
+    }
 }
 
 #[cfg(test)]
@@ -290,20 +373,84 @@ mod tests {
             player_address("x1Y2z3A4b5C").as_deref(),
             Some("https://www.youtube-nocookie.com/embed/x1Y2z3A4b5C?autoplay=1&rel=0")
         );
-        assert_eq!(
-            playlist_player_address("PLabc_123-xyz").as_deref(),
-            Some(
-                "https://www.youtube-nocookie.com/embed/videoseries?list=PLabc_123-xyz&autoplay=1&rel=0"
-            )
-        );
         for bad in ["", "a b", "x?y=z", "../x", "a/b", "é", &"a".repeat(65)] {
             assert!(!is_id(bad), "{bad}");
             assert_eq!(watch_address(bad), None);
             assert_eq!(playlist_address(bad), None);
             assert_eq!(playlist_page_address(bad), None);
             assert_eq!(player_address(bad), None);
-            assert_eq!(playlist_player_address(bad), None);
         }
+    }
+
+    #[test]
+    fn a_list_plays_from_the_pages_own_videos() {
+        assert_eq!(
+            list_player_address(&["x1Y2z3A4b5C", "d6E7f8G9h0I"], "https://shop.example").as_deref(),
+            Some(
+                "https://www.youtube-nocookie.com/embed/x1Y2z3A4b5C?playlist=x1Y2z3A4b5C,d6E7f8G9h0I&enablejsapi=1&origin=https%3A%2F%2Fshop.example&autoplay=1&rel=0"
+            )
+        );
+        // On the computer the site is built on, it has a port.
+        assert!(
+            list_player_address(&["x1Y2z3A4b5C"], "http://127.0.0.1:8080")
+                .is_some_and(|address| address.contains("origin=http%3A%2F%2F127.0.0.1%3A8080&"))
+        );
+        // Nothing to play, an ID that isn't one, or a site that isn't one.
+        assert_eq!(list_player_address(&[], "https://shop.example"), None);
+        assert_eq!(
+            list_player_address(&["x1Y2z3A4b5C", "a b"], "https://shop.example"),
+            None
+        );
+        for bad in [
+            "",
+            "shop.example",
+            "https://",
+            "https://shop.example/live",
+            "https://a b",
+            "ftp://x",
+        ] {
+            assert_eq!(list_player_address(&["x1Y2z3A4b5C"], bad), None, "{bad}");
+        }
+    }
+
+    #[test]
+    fn what_the_page_says_to_the_player_is_json() {
+        let listen: serde_json::Value = serde_json::from_str(PLAYER_LISTEN).unwrap();
+        assert_eq!(listen["event"], "listening");
+        let play: serde_json::Value = serde_json::from_str(&player_play_at(2)).unwrap();
+        assert_eq!(play["func"], "playVideoAt");
+        assert_eq!(play["args"][0], 2);
+    }
+
+    #[test]
+    fn what_the_player_says_is_read() {
+        // Of the video it holds and its place in its list.
+        let said: PlayerSaid = serde_json::from_str(
+            r#"{"event":"infoDelivery","id":1,"channel":"widget","info":{"playerState":1,"playlistIndex":1,"videoData":{"video_id":"d6E7f8G9h0I","author":"Your Channel","title":"A video"},"currentTime":3.2}}"#,
+        )
+        .unwrap();
+        assert_eq!(said.video(), Some("d6E7f8G9h0I"));
+        assert_eq!(said.place(), Some(1));
+
+        // It often says only one of them, or neither.
+        let said: PlayerSaid =
+            serde_json::from_str(r#"{"event":"infoDelivery","info":{"playlistIndex":0}}"#).unwrap();
+        assert_eq!((said.video(), said.place()), (None, Some(0)));
+        for nothing in [
+            r#"{"event":"onReady","info":null}"#,
+            r#"{"event":"infoDelivery","info":{"currentTime":4.1}}"#,
+            r#"{"event":"infoDelivery","info":{"playlistIndex":-1,"videoData":{"video_id":""}}}"#,
+            r#"{"event":"infoDelivery","info":{"videoData":{"video_id":"a b"}}}"#,
+            "{}",
+        ] {
+            let said: PlayerSaid = serde_json::from_str(nothing).unwrap();
+            assert_eq!((said.video(), said.place()), (None, None), "{nothing}");
+        }
+        // What isn't for the page doesn't read at all.
+        assert!(
+            serde_json::from_str::<PlayerSaid>(r#"{"event":"onStateChange","info":1}"#).is_err()
+        );
+        assert!(serde_json::from_str::<PlayerSaid>("not json").is_err());
     }
 
     #[test]

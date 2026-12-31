@@ -91,6 +91,12 @@ fn videos(count: u32) -> String {
     }
 }
 
+/// Which of a playlist's videos is playing: "Video 2 of 8". `place` is
+/// counted from 0.
+fn at_video(place: usize, count: u32) -> String {
+    format!("Video {} of {count}", place + 1)
+}
+
 /// A video's picture, or a little of the night sky with a diamond without
 /// one (as a tale's card has).
 fn picture_view(picture: Option<String>) -> impl IntoView {
@@ -103,18 +109,75 @@ fn picture_view(picture: Option<String>) -> impl IntoView {
     }
 }
 
+/// How often the page asks YouTube's player to say what it's doing, until
+/// the player first answers, and how many times it asks before giving up.
+const LISTEN_EVERY: Duration = Duration::from_millis(500);
+const LISTEN_TRIES: u32 = 20;
+
 /// A video or a playlist in its frame: its picture and a play button, until
 /// the visitor presses play, then YouTube's player in its place. `key` is
 /// the player's own; `address` is where YouTube's player is, or None when
 /// there's nothing to play (the sample).
+///
+/// With `heard`, the page follows the player: once the player has loaded
+/// it's asked to say what it's doing (`live::PLAYER_LISTEN`), and `heard`
+/// gets each thing it says, as JSON (`live::PlayerSaid`). The player's
+/// address has to allow that (`live::list_player_address`).
 #[component]
 fn Player(
     key: String,
     address: Option<String>,
     title: String,
     picture: Option<String>,
+    #[prop(optional, into)] heard: Option<Callback<String>>,
 ) -> impl IntoView {
     let Playing(playing) = expect_context::<Playing>();
+    let frame = NodeRef::<leptos::html::Iframe>::new();
+    // Whether the player has said anything yet, and the asking until it has.
+    let answered = StoredValue::new(false);
+    let asking = StoredValue::new(None::<IntervalHandle>);
+    let stop_asking = move || {
+        if let Some(asking) = asking.try_update_value(Option::take).flatten() {
+            asking.clear();
+        }
+    };
+    if let Some(heard) = heard {
+        let listener = window_event_listener(leptos::ev::message, move |event| {
+            let Some(frame) = frame.get_untracked() else {
+                return;
+            };
+            if let Some(said) = browser::from_frame(&event, &frame, live::PLAYER_ORIGIN) {
+                answered.set_value(true);
+                heard.run(said);
+            }
+        });
+        on_cleanup(move || {
+            listener.remove();
+            stop_asking();
+        });
+    }
+    // The player only starts talking once it's asked, and it can't hear
+    // until its own code has started, which is some time after it loads. So
+    // it's asked until it answers.
+    let loaded = move |_| {
+        if heard.is_none() {
+            return;
+        }
+        stop_asking();
+        answered.set_value(false);
+        let tries = StoredValue::new(0_u32);
+        let ask = move || {
+            let asked = tries.get_value();
+            tries.set_value(asked + 1);
+            if answered.get_value() || asked >= LISTEN_TRIES {
+                stop_asking();
+            } else if let Some(frame) = frame.get_untracked() {
+                browser::tell_frame(&frame, live::PLAYER_LISTEN, live::PLAYER_ORIGIN);
+            }
+        };
+        ask();
+        asking.set_value(set_interval_with_handle(ask, LISTEN_EVERY).ok());
+    };
     let this = key.clone();
     let on_now = move || playing.with(|playing| playing.as_deref() == Some(this.as_str()));
     let label = format!("Play {title}");
@@ -125,6 +188,8 @@ fn Player(
                 (true, Some(address)) => {
                     view! {
                         <iframe
+                            node_ref=frame
+                            on:load=loaded
                             src=address
                             title=frame_title.clone()
                             allow=PLAYER_MAY
@@ -340,8 +405,31 @@ fn PlaylistTheatre(playlists: Memo<Vec<Playlist>>, address: TheatreAddress) -> i
     let open_id =
         Memo::new(move |_| open.with(|open| open.as_ref().map(|playlist| playlist.id.clone())));
 
-    // Nothing goes on playing where it can't be seen.
+    // Which of the open playlist's videos the player is on, counted from 0,
+    // once the player has said. It moves on by itself, so the page listens.
+    let now_playing = RwSignal::new(None::<usize>);
+    let heard = move |said: String| {
+        let Ok(said) = serde_json::from_str::<live::PlayerSaid>(&said) else {
+            return;
+        };
+        let place = open.with_untracked(|open| {
+            let videos = &open.as_ref()?.entries;
+            // By the video it holds, as that can't be out of step with the
+            // page's own list. Else by its place in its list.
+            said.video()
+                .and_then(|id| videos.iter().position(|entry| entry.video.id == id))
+                .or_else(|| said.place().filter(|place| *place < videos.len()))
+        });
+        if place.is_some() && now_playing.get_untracked() != place {
+            now_playing.set(place);
+        }
+    };
+
+    // Nothing goes on playing where it can't be seen, and another playlist
+    // starts from its own first video.
     Effect::new(move |_| {
+        open_id.track();
+        now_playing.set(None);
         if open_id.with(Option::is_none) {
             playing.update(|playing| {
                 if playing
@@ -364,12 +452,17 @@ fn PlaylistTheatre(playlists: Memo<Vec<Playlist>>, address: TheatreAddress) -> i
                     .get()
                     .map(|id| {
                         let playlist = open.get_untracked().unwrap_or_default();
+                        // The player is handed the page's own list of the
+                        // playlist's videos, not the playlist on YouTube.
+                        let ids: Vec<&str> =
+                            playlist.entries.iter().map(|entry| entry.video.id.as_str()).collect();
                         view! {
                             <Player
                                 key=playlist_key(&id)
-                                address=live::playlist_player_address(&id)
-                                title=playlist.title
-                                picture=playlist.picture
+                                address=live::list_player_address(&ids, &browser::site())
+                                title=playlist.title.clone()
+                                picture=playlist.picture.clone()
+                                heard
                             />
                         }
                     })
@@ -379,7 +472,12 @@ fn PlaylistTheatre(playlists: Memo<Vec<Playlist>>, address: TheatreAddress) -> i
                     .map(|playlist| {
                         view! {
                             <div class="live-details">
-                                <p class="live-when">{videos(playlist.videos)}</p>
+                                <p class="live-when">
+                                    {move || match now_playing.get() {
+                                        Some(place) => at_video(place, playlist.videos),
+                                        None => videos(playlist.videos),
+                                    }}
+                                </p>
                                 {on_youtube(
                                     live::playlist_address(&playlist.id),
                                     "Watch on YouTube",
@@ -565,6 +663,14 @@ pub fn LivePage(shop: &'static Shop) -> impl IntoView {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn the_video_playing_is_named_by_its_place() {
+        assert_eq!(at_video(0, 8), "Video 1 of 8");
+        assert_eq!(at_video(7, 8), "Video 8 of 8");
+        assert_eq!(videos(1), "1 video");
+        assert_eq!(videos(8), "8 videos");
+    }
 
     #[test]
     fn the_time_left_is_said_in_words() {

@@ -136,6 +136,35 @@ pub fn put_under(under: &str) -> bool {
         && history.push_state_with_url(&state, "", Some(&here)).is_ok()
 }
 
+/// The site's own address, without a path: `https://aetherandallure.com`.
+pub fn site() -> String {
+    web_sys::window()
+        .and_then(|w| w.location().origin().ok())
+        .unwrap_or_default()
+}
+
+/// Sends `message` to the page inside `frame`, which only gets it if that
+/// page is at `origin`.
+pub fn tell_frame(frame: &web_sys::HtmlIFrameElement, message: &str, origin: &str) {
+    if let Some(inside) = frame.content_window() {
+        let _ = inside.post_message(&JsValue::from_str(message), origin);
+    }
+}
+
+/// What the page inside `frame` said to this page, if `event` is from it and
+/// from `origin`, and is text. A message from anywhere else is nothing.
+pub fn from_frame(
+    event: &web_sys::MessageEvent,
+    frame: &web_sys::HtmlIFrameElement,
+    origin: &str,
+) -> Option<String> {
+    let inside: JsValue = frame.content_window()?.into();
+    let source: JsValue = event.source()?.into();
+    (event.origin() == origin && js_sys::Object::is(&source, &inside))
+        .then(|| event.data().as_string())
+        .flatten()
+}
+
 /// Loads the page again, at the address it's at.
 pub fn reload() {
     if let Some(window) = web_sys::window() {
