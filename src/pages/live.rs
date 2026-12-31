@@ -423,31 +423,14 @@ fn PlaylistOverlay(
             dialog.close();
         }
     };
-    // The dialog is the whole dimmed screen and the panel sits inside it, so
-    // a press that lands on the dialog itself was beside the panel. It only
-    // closes when it began there too: one that began on the panel and was
-    // dragged off it, as when choosing words, closes nothing.
-    let on_dialog = |event: &leptos::ev::MouseEvent| {
-        event_target::<web_sys::Element>(event).tag_name() == "DIALOG"
-    };
-    let began_beside = StoredValue::new(false);
-    let began = move |event: leptos::ev::MouseEvent| began_beside.set_value(on_dialog(&event));
-    let beside = move |event: leptos::ev::MouseEvent| {
-        if on_dialog(&event) && began_beside.get_value() {
-            close(event);
-        }
-    };
-
     view! {
         // The browser says when it has closed, however that happened: the
-        // button, a press beside the panel, or Escape.
+        // button or Escape.
         <dialog
             class="live-overlay"
             node_ref=dialog
             aria-labelledby=OVERLAY_TITLE
             on:close=move |_| leave()
-            on:mousedown=began
-            on:click=beside
         >
             <div class="window live-overlay-panel">
                 <header class="live-overlay-head">
