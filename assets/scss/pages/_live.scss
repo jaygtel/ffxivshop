@@ -362,8 +362,15 @@
 // A playlist's overlay (PlaylistOverlay in src/pages/live.rs): a dialog the
 // browser draws above everything, the navigation bar included. It's the
 // whole screen at every size, with no frame to round off, so everything in
-// it has the most room there can be. It never scrolls.
+// it has the most room there can be.
+//
+// It never scrolls, so the player's width follows the window's height as
+// well as its width: the player is 16 by 9, and --live-overlay-rest is the
+// height of everything else in the panel. That height is the panel's
+// padding, its head, the divider, the line under the player and the room
+// between them: change it when any of those change.
 .live-overlay {
+  --live-overlay-rest: 190px;
   width: 100vw;
   max-width: none;
   height: 100dvh;
@@ -398,9 +405,13 @@ html.overlay-open {
   overflow: hidden;
 }
 
+// Its contents are never wider than 1600px, the widest the site is laid out
+// for, and sit in the middle of a wider screen.
 .live-overlay-panel {
   display: grid;
+  grid-template-columns: minmax(0, 1600px);
   align-content: start;
+  justify-content: center;
   gap: 14px;
   min-height: 100%;
   padding: 16px 18px 20px;
@@ -412,6 +423,14 @@ html.overlay-open {
 // A window's corner pieces sit outside its edge, which is off the screen.
 .live-overlay-panel::before {
   display: none;
+}
+
+// The player is as wide as the height left for it allows, and the line
+// under it is as wide as the player.
+.live-overlay .live-player,
+.live-overlay .live-details {
+  width: min(100%, calc((100dvh - var(--live-overlay-rest)) * 16 / 9));
+  margin-inline: auto;
 }
 
 // The playlist's name, centred, with the close button at its right. The
@@ -563,17 +582,24 @@ html.overlay-open {
     scroll-snap-align: start;
   }
 
-  // On a phone the overlay is the whole screen.
+  // On a phone the overlay is the whole screen. Its padding is less there.
   @include overlay-whole-screen;
+
+  .live-overlay {
+    --live-overlay-rest: 182px;
+  }
 }
 
 // On a short screen, such as a phone on its side, there's only room for
 // the player: the overlay is the whole screen, with the playlist's name and
-// the close button above the player and nothing else. The player is as wide
-// as the height left under them allows (80px is the panel's padding, its
-// head and the gap under it).
+// the close button above the player and nothing else. All that's left
+// beside the player is the panel's padding, its head and the gap under it.
 @include media.phone-on-side {
   @include overlay-whole-screen;
+
+  .live-overlay {
+    --live-overlay-rest: 80px;
+  }
 
   .live-overlay-panel {
     padding-bottom: 12px;
@@ -582,11 +608,6 @@ html.overlay-open {
   .live-overlay .divider-line,
   .live-overlay .live-details {
     display: none;
-  }
-
-  .live-overlay .live-player {
-    width: min(100%, calc((100dvh - 80px) * 16 / 9));
-    margin-inline: auto;
   }
 }
 
