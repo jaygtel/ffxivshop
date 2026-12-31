@@ -241,6 +241,49 @@ pub fn player_play_at(place: usize) -> String {
     format!(r#"{{"event":"command","func":"playVideoAt","args":[{place}]}}"#)
 }
 
+/// Something YouTube's player told the page, as JSON, with only the parts
+/// the page uses. The player says a great deal, most of it about other
+/// things: those messages read as this with nothing in it, or don't read.
+#[derive(Debug, Clone, Default, PartialEq, Deserialize)]
+pub struct PlayerSaid {
+    #[serde(default)]
+    info: Option<PlayerInfo>,
+}
+
+#[derive(Debug, Clone, Default, PartialEq, Deserialize)]
+#[serde(rename_all = "camelCase")]
+struct PlayerInfo {
+    #[serde(default)]
+    playlist_index: Option<i64>,
+    #[serde(default)]
+    video_data: Option<PlayerVideo>,
+}
+
+#[derive(Debug, Clone, Default, PartialEq, Deserialize)]
+struct PlayerVideo {
+    #[serde(default)]
+    video_id: Option<String>,
+}
+
+impl PlayerSaid {
+    /// The ID of the video the player holds, if it said, and if it's an ID.
+    pub fn video(&self) -> Option<&str> {
+        let id = self
+            .info
+            .as_ref()?
+            .video_data
+            .as_ref()?
+            .video_id
+            .as_deref()?;
+        is_id(id).then_some(id)
+    }
+
+    /// Where the player is in its list, counted from 0, if it said.
+    pub fn place(&self) -> Option<usize> {
+        usize::try_from(self.info.as_ref()?.playlist_index?).ok()
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -391,6 +434,37 @@ mod tests {
         let play: serde_json::Value = serde_json::from_str(&player_play_at(2)).unwrap();
         assert_eq!(play["func"], "playVideoAt");
         assert_eq!(play["args"][0], 2);
+    }
+
+    #[test]
+    fn what_the_player_says_is_read() {
+        // Of the video it holds and its place in its list.
+        let said: PlayerSaid = serde_json::from_str(
+            r#"{"event":"infoDelivery","id":1,"channel":"widget","info":{"playerState":1,"playlistIndex":1,"videoData":{"video_id":"d6E7f8G9h0I","author":"Your Channel","title":"A video"},"currentTime":3.2}}"#,
+        )
+        .unwrap();
+        assert_eq!(said.video(), Some("d6E7f8G9h0I"));
+        assert_eq!(said.place(), Some(1));
+
+        // It often says only one of them, or neither.
+        let said: PlayerSaid =
+            serde_json::from_str(r#"{"event":"infoDelivery","info":{"playlistIndex":0}}"#).unwrap();
+        assert_eq!((said.video(), said.place()), (None, Some(0)));
+        for nothing in [
+            r#"{"event":"onReady","info":null}"#,
+            r#"{"event":"infoDelivery","info":{"currentTime":4.1}}"#,
+            r#"{"event":"infoDelivery","info":{"playlistIndex":-1,"videoData":{"video_id":""}}}"#,
+            r#"{"event":"infoDelivery","info":{"videoData":{"video_id":"a b"}}}"#,
+            "{}",
+        ] {
+            let said: PlayerSaid = serde_json::from_str(nothing).unwrap();
+            assert_eq!((said.video(), said.place()), (None, None), "{nothing}");
+        }
+        // What isn't for the page doesn't read at all.
+        assert!(
+            serde_json::from_str::<PlayerSaid>(r#"{"event":"onStateChange","info":1}"#).is_err()
+        );
+        assert!(serde_json::from_str::<PlayerSaid>("not json").is_err());
     }
 
     #[test]
