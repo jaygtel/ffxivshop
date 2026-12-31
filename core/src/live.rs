@@ -231,6 +231,16 @@ fn is_site(text: &str) -> bool {
         })
 }
 
+/// What the page says to YouTube's player, once it has loaded, to be told
+/// what the player is doing.
+pub const PLAYER_LISTEN: &str = r#"{"event":"listening","id":1,"channel":"widget"}"#;
+
+/// What the page says to YouTube's player to have it play the video at
+/// `place` in its list, counted from 0.
+pub fn player_play_at(place: usize) -> String {
+    format!(r#"{{"event":"command","func":"playVideoAt","args":[{place}]}}"#)
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -372,6 +382,15 @@ mod tests {
         ] {
             assert_eq!(list_player_address(&["x1Y2z3A4b5C"], bad), None, "{bad}");
         }
+    }
+
+    #[test]
+    fn what_the_page_says_to_the_player_is_json() {
+        let listen: serde_json::Value = serde_json::from_str(PLAYER_LISTEN).unwrap();
+        assert_eq!(listen["event"], "listening");
+        let play: serde_json::Value = serde_json::from_str(&player_play_at(2)).unwrap();
+        assert_eq!(play["func"], "playVideoAt");
+        assert_eq!(play["args"][0], 2);
     }
 
     #[test]
