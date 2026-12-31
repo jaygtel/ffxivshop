@@ -405,13 +405,10 @@ html.overlay-open {
   overflow: hidden;
 }
 
-// Its contents are never wider than 1600px, the widest the site is laid out
-// for, and sit in the middle of a wider screen.
 .live-overlay-panel {
   display: grid;
-  grid-template-columns: minmax(0, 1600px);
+  grid-template-columns: minmax(0, 1fr);
   align-content: start;
-  justify-content: center;
   gap: 14px;
   min-height: 100%;
   padding: 16px 18px 20px;
@@ -425,8 +422,9 @@ html.overlay-open {
   display: none;
 }
 
-// The player is as wide as the height left for it allows, and the line
-// under it is as wide as the player.
+// The player is as wide as the height left for it allows, however wide the
+// screen, and sits in the middle of what's left over. The line under it is
+// as wide as the player.
 .live-overlay .live-player,
 .live-overlay .live-details {
   width: min(100%, calc((100dvh - var(--live-overlay-rest)) * 16 / 9));
