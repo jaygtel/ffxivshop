@@ -626,10 +626,15 @@ fn written(seconds: i64) -> String {
     )
 }
 
+/// What a sample video's description says, and the paragraph after it on
+/// the first video of each sample playlist.
+const SAMPLE_ABOUT: &str = "Sample description: what this video is about.";
+const SAMPLE_MORE: &str = "A second paragraph, with more to read.";
+
 /// Made-up content for the Live page, until the service has a key and a
 /// channel: a stream two days from `now` at seven in the evening (UTC), four
-/// playlists and six Shorts. Its IDs are empty, so the page shows it without
-/// anything to play or to follow to YouTube.
+/// playlists with their videos, and six Shorts. Its IDs are empty, so the
+/// page shows it without anything to play or to follow to YouTube.
 pub fn sample(now: i64) -> Live {
     let evening = (now.div_euclid(86_400) + 2) * 86_400 + 19 * 3_600;
     let video = |title: &str| Video {
@@ -637,12 +642,22 @@ pub fn sample(now: i64) -> Live {
         title: title.to_string(),
         picture: None,
     };
+    // Every other video has a description, the first with a second
+    // paragraph, so each way the page shows one can be seen.
+    let entry = |number: u32| PlaylistVideo {
+        video: video(&format!("Sample video {number}")),
+        description: match number {
+            1 => format!("{SAMPLE_ABOUT}\n\n{SAMPLE_MORE}"),
+            odd if odd % 2 == 1 => SAMPLE_ABOUT.to_string(),
+            _ => String::new(),
+        },
+    };
     let playlist = |title: &str, videos: u32| Playlist {
         id: String::new(),
         title: title.to_string(),
         picture: None,
         videos,
-        entries: Vec::new(),
+        entries: (1..=videos).map(entry).collect(),
     };
     Live {
         channel: Channel {
@@ -872,6 +887,20 @@ pub mod tests {
                 .all(|short| live::watch_address(&short.id).is_none())
         );
         assert_eq!(live::channel_address(&sample.channel), None);
+        // Each playlist lists as many videos as it says it holds, and none
+        // of them can be played.
+        for playlist in &sample.playlists {
+            assert_eq!(playlist.entries.len(), playlist.videos as usize);
+            assert!(
+                playlist
+                    .entries
+                    .iter()
+                    .all(|entry| live::player_address(&entry.video.id).is_none())
+            );
+        }
+        let first = &sample.playlists[0].entries[0];
+        assert!(first.description.contains("\n\n"));
+        assert!(sample.playlists[0].entries[1].description.is_empty());
     }
 
     #[test]
