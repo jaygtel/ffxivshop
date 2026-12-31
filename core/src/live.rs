@@ -104,7 +104,8 @@ pub struct Playlist {
     /// Where its picture is, on YouTube. None in the sample.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub picture: Option<String>,
-    /// How many videos it holds.
+    /// How many videos it holds that can be played: as many as `entries`
+    /// lists, from a service that sends them.
     pub videos: u32,
     /// Its videos, in the playlist's own order, for the page to list and
     /// play one after another. Empty from a service older than the list.

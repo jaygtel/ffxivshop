@@ -427,6 +427,10 @@ impl YouTube {
         for playlist in playlists {
             if let Some(entries) = self.its_own_videos(&playlist.id, channel)? {
                 own.push(Playlist {
+                    // YouTube's own count can include videos that are
+                    // private or deleted. The page says how many can be
+                    // played.
+                    videos: u32::try_from(entries.len()).unwrap_or(u32::MAX),
                     entries,
                     ..playlist
                 });

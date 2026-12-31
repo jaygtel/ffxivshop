@@ -1440,7 +1440,7 @@ mod tests {
                             playlist("PLone", 12),
                             playlist("PLempty", 0),
                             playlist("PLmusic", 72),
-                            playlist("PLtwo", 1),
+                            playlist("PLtwo", 2),
                             playlist("PLmixed", 2)
                         );
                         return ([(header::CONTENT_TYPE, "application/json")], body)
@@ -1518,7 +1518,9 @@ mod tests {
             .iter()
             .map(|playlist| (playlist.id.as_str(), playlist.videos))
             .collect();
-        assert_eq!(playlists, [("PLone", 12), ("PLtwo", 1), ("PLthree", 3)]);
+        // Each says how many of its videos can be played, not YouTube's
+        // own count: PLtwo's private video isn't one of them.
+        assert_eq!(playlists, [("PLone", 3), ("PLtwo", 1), ("PLthree", 1)]);
         assert_eq!(
             live.playlists[0].picture.as_deref(),
             Some("https://i.ytimg.com/vi/PLone/mqdefault.jpg")
