@@ -9,9 +9,13 @@
 //! without a reload. Beneath it are the channel's playlists, then its
 //! Shorts.
 //!
-//! Nothing loads from YouTube's player until the visitor presses play: each
-//! video is its picture and a play button until then. Only one plays at a
-//! time. Each can be opened on YouTube instead.
+//! A playlist opens in an overlay over the whole site (`PlaylistOverlay`),
+//! and the address says which one is open, so Back closes it and the address
+//! can be shared.
+//!
+//! Nothing loads from YouTube's player until the visitor presses play, or
+//! opens a playlist: each video is its picture and a play button until then.
+//! Only one plays at a time. Each can be opened on YouTube instead.
 
 use crate::api::Shop;
 use crate::browser;
@@ -318,21 +322,26 @@ fn playlists_view(playlists: Vec<Playlist>, opened_here: StoredValue<bool>) -> i
     }
 }
 
-/// A playlist's overlay, over the whole site. It's a dialog, opened as the
-/// browser's own modal, so the browser draws it above everything, keeps
-/// what's behind it out of reach, closes it on Escape and puts keyboard
-/// focus back on the playlist's card.
+/// A playlist's overlay: its name, the divider and its player, over the
+/// whole site. It's a dialog, opened as the browser's own modal, so the
+/// browser draws it above everything, keeps what's behind it out of reach,
+/// closes it on Escape and puts keyboard focus back on the playlist's card.
 ///
 /// The address says which playlist is open (`/live?playlist=…`): the overlay
-/// opens and closes as the address changes, so Back closes it.
+/// opens and closes as the address changes, so Back closes it. Pressing a
+/// card plays at once. Someone arriving by the address has pressed nothing,
+/// and a browser won't start a video's sound for them, so they get the
+/// playlist's picture and the play button.
 ///
 /// It's drawn once, outside the playlists' own view, which is drawn again
-/// whenever the playlists change: the overlay has to stay open then.
+/// whenever the playlists change: the overlay has to stay open and keep
+/// playing then.
 #[component]
 fn PlaylistOverlay(
     playlists: Memo<Vec<Playlist>>,
     opened_here: StoredValue<bool>,
 ) -> impl IntoView {
+    let Playing(playing) = expect_context::<Playing>();
     let wanted = use_query_map();
     let navigate = use_navigate();
     let dialog = NodeRef::<leptos::html::Dialog>::new();
@@ -341,8 +350,8 @@ fn PlaylistOverlay(
         let id = wanted.read().get(live::PLAYLIST_KEY)?;
         playlists.with(|playlists| playlists.iter().find(|playlist| playlist.id == id).cloned())
     });
-    // Its ID alone, so nothing opens or closes again when only the
-    // playlist's videos or count change.
+    // Its ID alone, so the player isn't drawn again under someone watching
+    // when only the playlist's videos or count change.
     let open_id =
         Memo::new(move |_| open.with(|open| open.as_ref().map(|playlist| playlist.id.clone())));
 
@@ -351,6 +360,17 @@ fn PlaylistOverlay(
     Effect::new(move |_| {
         let id = open_id.get();
         browser::set_root_class("overlay-open", id.is_some());
+        if id.is_none() {
+            // Nothing goes on playing where it can't be seen.
+            playing.update(|playing| {
+                if playing
+                    .as_deref()
+                    .is_some_and(|key| key.starts_with("playlist-"))
+                {
+                    *playing = None;
+                }
+            });
+        }
         let Some(dialog) = dialog.get() else {
             return;
         };
@@ -427,6 +447,35 @@ fn PlaylistOverlay(
                     aria-hidden="true"
                     inner_html=divider_art("playlist-")
                 ></span>
+                {move || {
+                    open_id
+                        .get()
+                        .map(|id| {
+                            let playlist = open.get_untracked().unwrap_or_default();
+                            view! {
+                                <Player
+                                    key=playlist_key(&id)
+                                    address=live::playlist_player_address(&id)
+                                    title=playlist.title
+                                    picture=playlist.picture
+                                />
+                            }
+                        })
+                }}
+                {move || {
+                    open.get()
+                        .map(|playlist| {
+                            view! {
+                                <div class="live-details">
+                                    <p class="live-when">{videos(playlist.videos)}</p>
+                                    {on_youtube(
+                                        live::playlist_address(&playlist.id),
+                                        "Watch on YouTube",
+                                    )}
+                                </div>
+                            }
+                        })
+                }}
             </div>
         </dialog>
     }
