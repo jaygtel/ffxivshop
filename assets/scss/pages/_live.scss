@@ -513,6 +513,29 @@ html.overlay-open {
   gap: 10px 16px;
 }
 
+// The overlay as the whole screen, with no dimmed page showing and no frame
+// to round off: every pixel goes to the player.
+@mixin overlay-whole-screen {
+  .live-overlay {
+    width: 100vw;
+    height: 100dvh;
+    margin: 0;
+  }
+
+  .live-overlay-panel {
+    align-content: start;
+    min-height: 100%;
+    padding: 12px 12px 16px;
+    border: 0;
+    border-radius: 0;
+    box-shadow: none;
+  }
+
+  .live-overlay-panel::before {
+    display: none;
+  }
+}
+
 // One above the other once the windows stack: the player, then its words.
 @include media.stacked {
   .live-feature .window-body {
@@ -542,25 +565,30 @@ html.overlay-open {
     scroll-snap-align: start;
   }
 
-  // On a phone the overlay is the whole screen, with no dimmed page showing
-  // and no frame to round off: every pixel of width goes to the player.
-  .live-overlay {
-    width: 100vw;
-    height: 100dvh;
-    margin: 0;
-  }
+  // On a phone the overlay is the whole screen.
+  @include overlay-whole-screen;
+}
+
+// On a short screen, such as a phone on its side, there's only room for
+// the player: the overlay is the whole screen, with the playlist's name and
+// the close button above the player and nothing else. The player is as wide
+// as the height left under them allows (80px is the panel's padding, its
+// head and the gap under it).
+@include media.phone-on-side {
+  @include overlay-whole-screen;
 
   .live-overlay-panel {
-    align-content: start;
-    min-height: 100%;
-    padding: 12px 12px 16px;
-    border: 0;
-    border-radius: 0;
-    box-shadow: none;
+    padding-bottom: 12px;
   }
 
-  .live-overlay-panel::before {
+  .live-overlay .divider-line,
+  .live-overlay .live-details {
     display: none;
+  }
+
+  .live-overlay .live-player {
+    width: min(100%, calc((100dvh - 80px) * 16 / 9));
+    margin-inline: auto;
   }
 }
 
