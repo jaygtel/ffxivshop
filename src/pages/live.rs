@@ -15,7 +15,7 @@
 
 use crate::api::Shop;
 use crate::browser;
-use crate::components::Footer;
+use crate::components::{Footer, divider_art};
 use crate::live::{self, Live, Playlist, State, Video};
 use leptos::prelude::*;
 use leptos::task::spawn_local;
@@ -453,6 +453,11 @@ fn PlaylistOverlay(
                         <span class="live-overlay-cross" aria-hidden="true"></span>
                     </button>
                 </header>
+                <span
+                    class="divider-line"
+                    aria-hidden="true"
+                    inner_html=divider_art("playlist-")
+                ></span>
             </div>
         </dialog>
     }
