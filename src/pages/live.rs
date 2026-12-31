@@ -255,42 +255,12 @@ fn playlist_key(id: &str) -> String {
     format!("playlist-{id}")
 }
 
-/// The playlists: a card for each, which opens the playlist in one player
-/// above them all, by going to its address (`/live?playlist=…`). The
-/// address says which playlist is open, so Back closes it and the address
-/// can be shared. `opened_here` is set when a card is pressed, so the
-/// overlay knows the visitor opened it on this page.
+/// The playlists: a card for each, which opens the playlist's overlay by
+/// going to its address (`PlaylistOverlay`). `opened_here` is set when a
+/// card is pressed, so the overlay knows the visitor opened it on this page.
 fn playlists_view(playlists: Vec<Playlist>, opened_here: StoredValue<bool>) -> impl IntoView {
     let Playing(playing) = expect_context::<Playing>();
-    let wanted = use_query_map();
     let count = playlists.len();
-    // The playlist that's open: the address's, when the page has it.
-    let open = {
-        let playlists = playlists.clone();
-        move || {
-            let id = wanted.read().get(live::PLAYLIST_KEY)?;
-            playlists.iter().find(|playlist| playlist.id == id).cloned()
-        }
-    };
-    let stage = move || {
-        open().map(|playlist| {
-            view! {
-                <div class="live-stage" id="live-stage" tabindex="-1">
-                    <Player
-                        key=playlist_key(&playlist.id)
-                        address=live::playlist_player_address(&playlist.id)
-                        title=playlist.title.clone()
-                        picture=playlist.picture.clone()
-                    />
-                    <div class="live-details">
-                        <h3 class="live-title">{playlist.title.clone()}</h3>
-                        <p class="live-when">{videos(playlist.videos)}</p>
-                        {on_youtube(live::playlist_address(&playlist.id), "Watch on YouTube")}
-                    </div>
-                </div>
-            }
-        })
-    };
     let cards = playlists
         .into_iter()
         .map(|playlist| {
@@ -315,7 +285,7 @@ fn playlists_view(playlists: Vec<Playlist>, opened_here: StoredValue<bool>) -> i
             // link, as a link's own words can't be.
             let name = view! { <span class="live-card-name">{playlist.title.clone()}</span> };
             let title = match address {
-                // Opening the playlist leaves the page where it is.
+                // Opening the overlay leaves the page where it is.
                 Some(address) => view! {
                     <a class="live-card-open" href=address data-noscroll=true on:click=pressed>
                         {name}
@@ -343,7 +313,6 @@ fn playlists_view(playlists: Vec<Playlist>, opened_here: StoredValue<bool>) -> i
                 <h2 id="live-playlists-title">"Playlists"</h2>
                 <span class="count">{count}</span>
             </header>
-            {stage}
             <ul class="live-cards">{cards}</ul>
         </section>
     }
