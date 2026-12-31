@@ -311,21 +311,12 @@
   overflow: hidden;
 }
 
-// The whole card opens the playlist: the title's button reaches over all
+// The whole card opens the playlist: the title's link reaches over all
 // of it, and its focus ring goes round the card.
 .live-card-open {
-  appearance: none;
   display: block;
-  width: 100%;
-  padding: 0;
-  border: 0;
-  background: none;
   color: inherit;
-  font: inherit;
-  letter-spacing: inherit;
-  line-height: inherit;
-  text-align: left;
-  cursor: pointer;
+  text-decoration: none;
 }
 
 .live-card-open::after {
