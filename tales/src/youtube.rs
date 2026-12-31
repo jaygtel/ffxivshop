@@ -15,12 +15,12 @@
 //! Only the channel's own videos are shown. A public playlist can hold
 //! anyone's videos, such as a playlist of favourite songs, and the site
 //! shouldn't play other people's work, so a playlist is only passed on when
-//! every video in it was uploaded by the channel (`all_its_own`).
+//! every video in it was uploaded by the channel (`its_own_videos`).
 //!
 //! Until both settings are there, the page gets `sample`: made-up content,
 //! so the page's layout can be seen before the channel is connected.
 
-use crate::live::{self, Channel, Live, Playlist, State, Stream, Video};
+use crate::live::{self, Channel, Live, Playlist, PlaylistVideo, State, Stream, Video};
 use serde::Deserialize;
 use serde::de::DeserializeOwned;
 use std::time::Duration;
@@ -77,6 +77,9 @@ struct List<T> {
 struct Snippet {
     #[serde(default)]
     title: String,
+    /// What the video's description says, as plain text.
+    #[serde(default)]
+    description: String,
     #[serde(default)]
     thumbnails: Thumbnails,
     /// "live", "upcoming" or "none".
@@ -324,13 +327,18 @@ impl YouTube {
         Ok(choose(videos, now))
     }
 
-    /// Whether every video in a playlist was uploaded by `channel`, so the
-    /// site only plays the channel's own videos. Videos that are private or
-    /// deleted don't count either way, as nobody can play them. A playlist
-    /// with nothing of the channel's own to play, or too long to check to
-    /// its end, doesn't pass.
-    fn all_its_own(&self, playlist: &str, channel: &str) -> Result<bool, String> {
-        let mut own = 0;
+    /// A playlist's videos, in the playlist's own order, when every one of
+    /// them was uploaded by `channel`, so the site only plays the channel's
+    /// own videos. Videos that are private or deleted are left out and don't
+    /// count either way, as nobody can play them. None for a playlist with
+    /// anyone else's video in it, with nothing of the channel's own to
+    /// play, or too long to read to its end.
+    fn its_own_videos(
+        &self,
+        playlist: &str,
+        channel: &str,
+    ) -> Result<Option<Vec<PlaylistVideo>>, String> {
+        let mut own = Vec::new();
         let mut next: Option<String> = None;
         for _ in 0..MOST_VIDEO_PAGES {
             let mut query = vec![
@@ -342,26 +350,45 @@ impl YouTube {
                 query.push(("pageToken", token));
             }
             let Some(list) = self.read::<Entry>("playlistItems", &query)? else {
-                return Ok(false);
+                return Ok(None);
             };
             for entry in list.items {
-                match entry.snippet.owner {
-                    Some(owner) if owner == channel => own += 1,
-                    Some(_) => return Ok(false),
+                let Snippet {
+                    title,
+                    description,
+                    thumbnails,
+                    resource,
+                    owner,
+                    ..
+                } = entry.snippet;
+                match owner {
+                    Some(owner) if owner == channel => {
+                        if live::is_id(&resource.video) {
+                            own.push(PlaylistVideo {
+                                video: Video {
+                                    id: resource.video,
+                                    title,
+                                    picture: thumbnails.best(),
+                                },
+                                description,
+                            });
+                        }
+                    }
+                    Some(_) => return Ok(None),
                     None => {}
                 }
             }
             next = list.next;
             if next.is_none() {
-                return Ok(own > 0);
+                return Ok((!own.is_empty()).then_some(own));
             }
         }
-        Ok(false)
+        Ok(None)
     }
 
     /// Every public playlist of the channel's own videos, newest first.
     /// (With a key alone, YouTube only lists the public ones.) A playlist
-    /// with anyone else's video in it is left out: see `all_its_own`.
+    /// with anyone else's video in it is left out: see `its_own_videos`.
     pub fn playlists(&self, channel: &str) -> Result<Vec<Playlist>, String> {
         let mut playlists = Vec::new();
         let mut next: Option<String> = None;
@@ -396,7 +423,8 @@ impl YouTube {
         }
         let mut own = Vec::with_capacity(playlists.len());
         for playlist in playlists {
-            if self.all_its_own(&playlist.id, channel)? {
+            // The videos themselves aren't passed on yet.
+            if self.its_own_videos(&playlist.id, channel)?.is_some() {
                 own.push(playlist);
             }
         }
