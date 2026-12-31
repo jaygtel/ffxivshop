@@ -9,7 +9,7 @@
 //! without a reload. Beneath it are the channel's playlists, then its
 //! Shorts.
 //!
-//! A playlist opens in the theatre, over the whole site (`PlaylistOverlay`),
+//! A playlist opens in the theatre, over the whole site (`PlaylistTheatre`),
 //! and the address says which one is open, so Back closes it and the address
 //! can be shared.
 //!
@@ -255,7 +255,7 @@ fn playlist_key(id: &str) -> String {
 }
 
 /// The playlists: a card for each, which opens the playlist in the theatre by
-/// going to its address (`PlaylistOverlay`). The theatre is told when a card
+/// going to its address (`PlaylistTheatre`). The theatre is told when a card
 /// is pressed, so it knows the visitor opened it on this page.
 fn playlists_view(playlists: Vec<Playlist>, theatre: TheatreAddress) -> impl IntoView {
     let Playing(playing) = expect_context::<Playing>();
@@ -329,7 +329,7 @@ fn playlists_view(playlists: Vec<Playlist>, theatre: TheatreAddress) -> impl Int
 /// whenever the playlists change: the theatre has to stay open and keep
 /// playing then.
 #[component]
-fn PlaylistOverlay(playlists: Memo<Vec<Playlist>>, address: TheatreAddress) -> impl IntoView {
+fn PlaylistTheatre(playlists: Memo<Vec<Playlist>>, address: TheatreAddress) -> impl IntoView {
     let Playing(playing) = expect_context::<Playing>();
     let open = Memo::new(move |_| {
         let id = address.wanted.get()?;
@@ -359,35 +359,35 @@ fn PlaylistOverlay(playlists: Memo<Vec<Playlist>>, address: TheatreAddress) -> i
     });
     view! {
         <Theatre name address>
-                {move || {
-                    open_id
-                        .get()
-                        .map(|id| {
-                            let playlist = open.get_untracked().unwrap_or_default();
-                            view! {
-                                <Player
-                                    key=playlist_key(&id)
-                                    address=live::playlist_player_address(&id)
-                                    title=playlist.title
-                                    picture=playlist.picture
-                                />
-                            }
-                        })
-                }}
-                {move || {
-                    open.get()
-                        .map(|playlist| {
-                            view! {
-                                <div class="live-details">
-                                    <p class="live-when">{videos(playlist.videos)}</p>
-                                    {on_youtube(
-                                        live::playlist_address(&playlist.id),
-                                        "Watch on YouTube",
-                                    )}
-                                </div>
-                            }
-                        })
-                }}
+            {move || {
+                open_id
+                    .get()
+                    .map(|id| {
+                        let playlist = open.get_untracked().unwrap_or_default();
+                        view! {
+                            <Player
+                                key=playlist_key(&id)
+                                address=live::playlist_player_address(&id)
+                                title=playlist.title
+                                picture=playlist.picture
+                            />
+                        }
+                    })
+            }}
+            {move || {
+                open.get()
+                    .map(|playlist| {
+                        view! {
+                            <div class="live-details">
+                                <p class="live-when">{videos(playlist.videos)}</p>
+                                {on_youtube(
+                                    live::playlist_address(&playlist.id),
+                                    "Watch on YouTube",
+                                )}
+                            </div>
+                        }
+                    })
+            }}
         </Theatre>
     }
 }
@@ -556,7 +556,7 @@ pub fn LivePage(shop: &'static Shop) -> impl IntoView {
                     (!shorts.is_empty()).then(|| shorts_view(shorts))
                 }}
             </main>
-            <PlaylistOverlay playlists address=theatre />
+            <PlaylistTheatre playlists address=theatre />
         </div>
         <Footer shop />
     }
