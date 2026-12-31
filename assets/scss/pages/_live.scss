@@ -360,32 +360,56 @@
 // ---------------------------------------------------------------- theatre
 
 // A playlist plays in the theatre (assets/scss/components/_theatre.scss),
-// which never scrolls. So the player's width follows the window's height as
-// well as its width: the player is 16 by 9, and --theatre-rest is the height
-// of everything else in the theatre. That height is the panel's padding, its
-// head, the divider, the line under the player and the room between them:
-// change it when any of those change.
-.theatre {
-  --theatre-rest: 190px;
+// which never scrolls. The page measures the room the theatre has left and
+// works out how wide the player can be, --player-width (PlaylistTheatre in
+// src/pages/live.rs, with lay_out_playlist in core/src/live.rs). The sizes
+// below that it counts on are written in core/src/live.rs too (sizes):
+// change them together.
+.live-playlist {
+  flex: 1;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  align-content: start;
+  justify-items: center;
+  gap: 14px;
+  min-width: 0;
+  min-height: 0;
 }
 
-// The player is as wide as the height left for it allows, however wide the
-// screen, and sits in the middle of what's left over. The line under it is
-// as wide as the player.
-.theatre .live-player,
-.theatre .live-details {
-  width: min(100%, calc((100dvh - var(--theatre-rest)) * 16 / 9));
-  margin-inline: auto;
+// The player, and the line under it, which is as wide as the player.
+.live-playlist .live-player,
+.live-playlist .live-details {
+  width: min(100%, var(--player-width));
 }
 
-// Under the player: how many videos on one side, the way to YouTube on the
-// other.
-.theatre .live-details {
+// Under the player: which video, or how many, on one side, the way to
+// YouTube on the other. 34px tall (LINE).
+.live-playlist .live-details {
   display: flex;
   flex-wrap: wrap;
   align-items: center;
   justify-content: space-between;
   gap: 10px 16px;
+  min-height: 34px;
+}
+
+// Where the screen is wide enough, the player is the full height, and the
+// rest sits in a column beside it, 24px away (BESIDE).
+.live-playlist.beside {
+  grid-template-columns: var(--player-width) minmax(0, 1fr);
+  column-gap: 24px;
+  justify-items: stretch;
+}
+
+.live-playlist.beside .live-player {
+  grid-column: 1;
+  grid-row: 1 / span 2;
+  width: 100%;
+}
+
+.live-playlist.beside > :not(.live-player) {
+  grid-column: 2;
+  width: auto;
 }
 
 // One above the other once the windows stack: the player, then its words.
@@ -416,22 +440,12 @@
   .live-short {
     scroll-snap-align: start;
   }
-
-  // The theatre's padding is less on a phone.
-  .theatre {
-    --theatre-rest: 182px;
-  }
 }
 
 // On a short screen, such as a phone on its side, there's only room for
-// the player: the line under it isn't shown. All that's left beside the
-// player is the panel's padding, its head and the gap under it.
+// the player: the line under it isn't shown.
 @include media.phone-on-side {
-  .theatre {
-    --theatre-rest: 80px;
-  }
-
-  .theatre .live-details {
+  .live-playlist .live-details {
     display: none;
   }
 }

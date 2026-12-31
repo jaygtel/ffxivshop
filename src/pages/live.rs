@@ -390,6 +390,9 @@ fn playlists_view(playlists: Vec<Playlist>, theatre: TheatreAddress) -> impl Int
 /// pressed nothing, and a browser won't start a video's sound for them, so
 /// they get the playlist's picture and the play button.
 ///
+/// The theatre never scrolls. `live::lay_out_playlist` works out, from the
+/// room there is, how big the player is.
+///
 /// It's drawn once, outside the playlists' own view, which is drawn again
 /// whenever the playlists change: the theatre has to stay open and keep
 /// playing then.
@@ -404,6 +407,9 @@ fn PlaylistTheatre(playlists: Memo<Vec<Playlist>>, address: TheatreAddress) -> i
     // when only the playlist's videos or count change.
     let open_id =
         Memo::new(move |_| open.with(|open| open.as_ref().map(|playlist| playlist.id.clone())));
+    let videos_in = Memo::new(move |_| {
+        open.with(|open| open.as_ref().map_or(0, |playlist| playlist.entries.len()))
+    });
 
     // Which of the open playlist's videos the player is on, counted from 0,
     // once the player has said. It moves on by itself, so the page listens.
@@ -424,6 +430,25 @@ fn PlaylistTheatre(playlists: Memo<Vec<Playlist>>, address: TheatreAddress) -> i
             now_playing.set(place);
         }
     };
+    // The room the theatre has for the playlist, measured, and how the
+    // playlist is laid out in it.
+    let room = RwSignal::new((0.0_f64, 0.0_f64));
+    let watch = StoredValue::new_local(None::<browser::SizeWatch>);
+    Effect::new(move |_| {
+        let measure = move || {
+            if let Some(rect) = browser::rect(".live-playlist") {
+                let now = (rect.width(), rect.height());
+                if room.get_untracked() != now {
+                    room.set(now);
+                }
+            }
+        };
+        watch.set_value(browser::watch_size(".live-playlist", measure));
+    });
+    let laid = Memo::new(move |_| {
+        let (width, height) = room.get();
+        live::lay_out_playlist(width, height, videos_in.get())
+    });
 
     // Nothing goes on playing where it can't be seen, and another playlist
     // starts from its own first video.
@@ -445,47 +470,50 @@ fn PlaylistTheatre(playlists: Memo<Vec<Playlist>>, address: TheatreAddress) -> i
     let name = Signal::derive(move || {
         open.with(|open| open.as_ref().map(|playlist| playlist.title.clone()))
     });
+    let sizes = move || format!("--player-width: {:.0}px;", laid.get().player_width);
     view! {
         <Theatre name address>
-            {move || {
-                open_id
-                    .get()
-                    .map(|id| {
-                        let playlist = open.get_untracked().unwrap_or_default();
-                        // The player is handed the page's own list of the
-                        // playlist's videos, not the playlist on YouTube.
-                        let ids: Vec<&str> =
-                            playlist.entries.iter().map(|entry| entry.video.id.as_str()).collect();
-                        view! {
-                            <Player
-                                key=playlist_key(&id)
-                                address=live::list_player_address(&ids, &browser::site())
-                                title=playlist.title.clone()
-                                picture=playlist.picture.clone()
-                                heard
-                            />
-                        }
-                    })
-            }}
-            {move || {
-                open.get()
-                    .map(|playlist| {
-                        view! {
-                            <div class="live-details">
-                                <p class="live-when">
-                                    {move || match now_playing.get() {
-                                        Some(place) => at_video(place, playlist.videos),
-                                        None => videos(playlist.videos),
-                                    }}
-                                </p>
-                                {on_youtube(
-                                    live::playlist_address(&playlist.id),
-                                    "Watch on YouTube",
-                                )}
-                            </div>
-                        }
-                    })
-            }}
+            <div class="live-playlist" class:beside=move || laid.get().beside style=sizes>
+                {move || {
+                    open_id
+                        .get()
+                        .map(|id| {
+                            let playlist = open.get_untracked().unwrap_or_default();
+                            // The player is handed the page's own list of the
+                            // playlist's videos, not the playlist on YouTube.
+                            let ids: Vec<&str> =
+                                playlist.entries.iter().map(|entry| entry.video.id.as_str()).collect();
+                            view! {
+                                <Player
+                                    key=playlist_key(&id)
+                                    address=live::list_player_address(&ids, &browser::site())
+                                    title=playlist.title.clone()
+                                    picture=playlist.picture.clone()
+                                    heard
+                                />
+                            }
+                        })
+                }}
+                {move || {
+                    open.get()
+                        .map(|playlist| {
+                            view! {
+                                <div class="live-details">
+                                    <p class="live-when">
+                                        {move || match now_playing.get() {
+                                            Some(place) => at_video(place, playlist.videos),
+                                            None => videos(playlist.videos),
+                                        }}
+                                    </p>
+                                    {on_youtube(
+                                        live::playlist_address(&playlist.id),
+                                        "Watch on YouTube",
+                                    )}
+                                </div>
+                            }
+                        })
+                }}
+            </div>
         </Theatre>
     }
 }
