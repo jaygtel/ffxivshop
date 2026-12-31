@@ -57,7 +57,7 @@ pub struct Channel {
     /// The channel's ID, which starts "UC".
     pub id: String,
     pub name: String,
-    /// The channel's handle, with its @, such as "@jaycattv".
+    /// The channel's handle, with its @, such as "@yourchannel".
     pub handle: String,
 }
 
@@ -176,8 +176,8 @@ mod tests {
         Live {
             channel: Channel {
                 id: "UCabcdefghijklmnopqrstuv".into(),
-                name: "Jaycat TV".into(),
-                handle: "@jaycattv".into(),
+                name: "Your Channel".into(),
+                handle: "@yourchannel".into(),
             },
             sample: false,
             feature: Some(Stream {
@@ -211,7 +211,7 @@ mod tests {
         let json = serde_json::to_string(&live()).unwrap();
         assert_eq!(
             json,
-            r#"{"channel":{"id":"UCabcdefghijklmnopqrstuv","name":"Jaycat TV","handle":"@jaycattv"},"feature":{"id":"x1Y2z3A4b5C","title":"Into Evercold","picture":"https://i.ytimg.com/vi/x1Y2z3A4b5C/maxresdefault.jpg","state":"upcoming","starts":"2026-12-12T19:00:00Z"},"playlists":[{"id":"PLabc_123-xyz","title":"Evercold","videos":4}],"shorts":[{"id":"abc123DEF45","title":"A short"}]}"#
+            r#"{"channel":{"id":"UCabcdefghijklmnopqrstuv","name":"Your Channel","handle":"@yourchannel"},"feature":{"id":"x1Y2z3A4b5C","title":"Into Evercold","picture":"https://i.ytimg.com/vi/x1Y2z3A4b5C/maxresdefault.jpg","state":"upcoming","starts":"2026-12-12T19:00:00Z"},"playlists":[{"id":"PLabc_123-xyz","title":"Evercold","videos":4}],"shorts":[{"id":"abc123DEF45","title":"A short"}]}"#
         );
         assert_eq!(serde_json::from_str::<Live>(&json).unwrap(), live());
         // The least an answer can hold.
@@ -257,17 +257,17 @@ mod tests {
         let mut channel = live().channel;
         assert_eq!(
             channel_address(&channel).as_deref(),
-            Some("https://www.youtube.com/@jaycattv")
+            Some("https://www.youtube.com/@yourchannel")
         );
-        channel.handle = "jaycattv".into();
+        channel.handle = "yourchannel".into();
         assert_eq!(
             channel_address(&channel).as_deref(),
             Some("https://www.youtube.com/channel/UCabcdefghijklmnopqrstuv")
         );
         channel.id = String::new();
         assert_eq!(channel_address(&channel), None);
-        assert!(is_handle("@jay.cat_tv-2"));
-        for bad in ["", "@", "jaycattv", "@jay cat", "@jay/cat"] {
+        assert!(is_handle("@your.channel_tv-2"));
+        for bad in ["", "@", "yourchannel", "@your channel", "@your/channel"] {
             assert!(!is_handle(bad), "{bad}");
         }
     }
