@@ -386,6 +386,7 @@ impl YouTube {
                         title: item.snippet.title,
                         picture: item.snippet.thumbnails.best(),
                         videos: item.details.count,
+                        entries: Vec::new(),
                     }),
             );
             next = list.next;
@@ -605,6 +606,7 @@ pub fn sample(now: i64) -> Live {
         title: title.to_string(),
         picture: None,
         videos,
+        entries: Vec::new(),
     };
     Live {
         channel: Channel {

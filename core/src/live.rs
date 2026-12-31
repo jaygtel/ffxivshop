@@ -86,7 +86,7 @@ pub struct Stream {
     pub starts: Option<String>,
 }
 
-/// A video: a livestream or a Short.
+/// A video: a livestream, a Short or a video in a playlist.
 #[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
 pub struct Video {
     pub id: String,
@@ -106,6 +106,21 @@ pub struct Playlist {
     pub picture: Option<String>,
     /// How many videos it holds.
     pub videos: u32,
+    /// Its videos, in the playlist's own order, for the page to list and
+    /// play one after another. Empty from a service older than the list.
+    #[serde(default)]
+    pub entries: Vec<PlaylistVideo>,
+}
+
+/// A video in a playlist.
+#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
+pub struct PlaylistVideo {
+    #[serde(flatten)]
+    pub video: Video,
+    /// What the video's description on YouTube says, as plain text. Empty
+    /// when it has none.
+    #[serde(default, skip_serializing_if = "String::is_empty")]
+    pub description: String,
 }
 
 fn is_false(value: &bool) -> bool {
@@ -194,6 +209,24 @@ mod tests {
                 title: "Evercold".into(),
                 picture: None,
                 videos: 4,
+                entries: vec![
+                    PlaylistVideo {
+                        video: Video {
+                            id: "p1Q2r3S4t5U".into(),
+                            title: "The first step".into(),
+                            picture: None,
+                        },
+                        description: "Where the road begins.".into(),
+                    },
+                    PlaylistVideo {
+                        video: Video {
+                            id: "v6W7x8Y9z0A".into(),
+                            title: "The second step".into(),
+                            picture: None,
+                        },
+                        description: String::new(),
+                    },
+                ],
             }],
             shorts: vec![Video {
                 id: "abc123DEF45".into(),
@@ -211,7 +244,7 @@ mod tests {
         let json = serde_json::to_string(&live()).unwrap();
         assert_eq!(
             json,
-            r#"{"channel":{"id":"UCabcdefghijklmnopqrstuv","name":"Your Channel","handle":"@yourchannel"},"feature":{"id":"x1Y2z3A4b5C","title":"Into Evercold","picture":"https://i.ytimg.com/vi/x1Y2z3A4b5C/maxresdefault.jpg","state":"upcoming","starts":"2026-12-12T19:00:00Z"},"playlists":[{"id":"PLabc_123-xyz","title":"Evercold","videos":4}],"shorts":[{"id":"abc123DEF45","title":"A short"}]}"#
+            r#"{"channel":{"id":"UCabcdefghijklmnopqrstuv","name":"Your Channel","handle":"@yourchannel"},"feature":{"id":"x1Y2z3A4b5C","title":"Into Evercold","picture":"https://i.ytimg.com/vi/x1Y2z3A4b5C/maxresdefault.jpg","state":"upcoming","starts":"2026-12-12T19:00:00Z"},"playlists":[{"id":"PLabc_123-xyz","title":"Evercold","videos":4,"entries":[{"id":"p1Q2r3S4t5U","title":"The first step","description":"Where the road begins."},{"id":"v6W7x8Y9z0A","title":"The second step"}]}],"shorts":[{"id":"abc123DEF45","title":"A short"}]}"#
         );
         assert_eq!(serde_json::from_str::<Live>(&json).unwrap(), live());
         // The least an answer can hold.
@@ -221,6 +254,11 @@ mod tests {
         assert!(least.sample);
         assert_eq!(least.feature, None);
         assert!(least.playlists.is_empty() && least.shorts.is_empty());
+        // A playlist from a service older than the list of videos.
+        let older: Playlist =
+            serde_json::from_str(r#"{"id":"PLabc_123-xyz","title":"Evercold","videos":4}"#)
+                .unwrap();
+        assert!(older.entries.is_empty());
     }
 
     #[test]
