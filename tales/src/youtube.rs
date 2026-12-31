@@ -818,6 +818,67 @@ pub mod tests {
     }
 
     #[test]
+    fn a_stream_stays_out_of_its_playlists_until_it_is_over() {
+        let videos = videos(&[
+            video_json(
+                "soon",
+                "upcoming",
+                r#""scheduledStartTime":"2026-12-13T19:00:00Z""#,
+            ),
+            video_json(
+                "onair",
+                "live",
+                r#""actualStartTime":"2026-12-12T11:02:10Z""#,
+            ),
+            video_json(
+                "ended",
+                "none",
+                r#""actualStartTime":"2026-12-05T19:01:00Z""#,
+            ),
+            video_json("upload", "none", ""),
+        ]);
+        let waiting = not_over(&videos);
+        assert_eq!(waiting, ["soon", "onair"]);
+
+        let entry = |id: &str| PlaylistVideo {
+            video: Video {
+                id: id.to_string(),
+                title: id.to_string(),
+                picture: None,
+            },
+            description: String::new(),
+        };
+        let playlist = |id: &str, ids: &[&str]| Playlist {
+            id: id.to_string(),
+            title: id.to_string(),
+            picture: None,
+            videos: ids.len() as u32,
+            entries: ids.iter().map(|id| entry(id)).collect(),
+        };
+        let playlists = [
+            playlist("PLmixed", &["upload", "soon", "ended", "onair"]),
+            playlist("PLwaiting", &["soon"]),
+            playlist("PLover", &["ended"]),
+        ];
+        let shown = over_only(&playlists, &waiting);
+        // The streams still to come and on air are gone, and the count with
+        // them. The one that ended stays, in its place.
+        assert_eq!(shown.len(), 2);
+        assert_eq!(shown[0].id, "PLmixed");
+        assert_eq!(shown[0].videos, 2);
+        let ids: Vec<&str> = shown[0]
+            .entries
+            .iter()
+            .map(|entry| entry.video.id.as_str())
+            .collect();
+        assert_eq!(ids, ["upload", "ended"]);
+        // A playlist with only a stream that isn't over isn't shown.
+        assert_eq!(shown[1], playlists[2]);
+        // With no stream waiting, every playlist is as it was.
+        assert_eq!(over_only(&playlists, &[]), playlists);
+    }
+
+    #[test]
     fn then_the_next_one_scheduled() {
         let list = || {
             videos(&[
