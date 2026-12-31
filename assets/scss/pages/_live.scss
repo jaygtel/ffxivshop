@@ -360,35 +360,23 @@
 // ---------------------------------------------------------------- overlay
 
 // A playlist's overlay (PlaylistOverlay in src/pages/live.rs): a dialog the
-// browser draws above everything, the navigation bar included, and dims the
-// rest behind (::backdrop). The dialog is only the space its panel fills, so
-// a press beside the panel lands on the dimmed screen and closes it.
-//
-// It fills the screen, less a gap all round, up to 1600px wide: the widest
-// the site is laid out for. It never scrolls, so its width follows the
-// window's height as well as its width: the player is 16 by 9, and
-// --live-overlay-rest is the height of everything else in the panel, so the
-// whole of it fits a short screen. That height is the panel's border and
-// padding, its head, the divider, the line under the player and the room
-// between them: change it when any of those change.
+// browser draws above everything, the navigation bar included. It's the
+// whole screen at every size, with no frame to round off, so everything in
+// it has the most room there can be. It never scrolls.
 .live-overlay {
-  --live-overlay-gap: 24px;
-  --live-overlay-rest: 192px;
-  width: min(
-    1600px,
-    calc(100vw - 2 * var(--live-overlay-gap)),
-    calc((100dvh - 2 * var(--live-overlay-gap) - var(--live-overlay-rest)) * 16 / 9)
-  );
+  width: 100vw;
   max-width: none;
+  height: 100dvh;
   max-height: none;
-  margin: auto;
+  margin: 0;
   padding: 0;
   border: 0;
   background: none;
   color: inherit;
-  overflow: visible;
+  overflow: hidden;
 }
 
+// What's behind the panel's glass: the page, dimmed.
 .live-overlay::backdrop {
   background: rgba(4, 7, 18, 0.82);
 }
@@ -412,8 +400,18 @@ html.overlay-open {
 
 .live-overlay-panel {
   display: grid;
+  align-content: start;
   gap: 14px;
+  min-height: 100%;
   padding: 16px 18px 20px;
+  border: 0;
+  border-radius: 0;
+  box-shadow: none;
+}
+
+// A window's corner pieces sit outside its edge, which is off the screen.
+.live-overlay-panel::before {
+  display: none;
 }
 
 // The playlist's name, centred, with the close button at its right. The
