@@ -37,9 +37,9 @@ pub(super) fn emblem_art(prefix: &str) -> String {
         .replace("url(#f", &format!("url(#{prefix}f"))
 }
 
-/// The divider, for another copy on the same page (the menu's, or a
-/// playlist's overlay's), renamed in the same way.
-pub fn divider_art(prefix: &str) -> String {
+/// The divider, for another copy on the same page (the menu's, or the
+/// theatre's), renamed in the same way.
+pub(super) fn divider_art(prefix: &str) -> String {
     DIVIDER
         .replace("id=\"d", &format!("id=\"{prefix}d"))
         .replace("url(#d", &format!("url(#{prefix}d"))
