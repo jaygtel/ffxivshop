@@ -337,6 +337,9 @@ mod sizes {
     /// At this height and under there's only room for the player: a phone on
     /// its side (media.phone-on-side, less the theatre's own parts).
     pub const SHORT: f64 = 420.0;
+    /// The player is no narrower than this, which YouTube recommends (480 by
+    /// 270), unless the screen is: the grid gives way first.
+    pub const PLAYER: f64 = 480.0;
 }
 
 /// Lays a playlist of `videos` videos out in a space `width` by `height`
@@ -347,6 +350,11 @@ mod sizes {
 /// height, being as wide as the space already. There are as many videos
 /// across as fit at one size (`sizes::VIDEO`), so they look the same on
 /// every screen.
+///
+/// The grid gives way to the player. Where a row under the player would
+/// leave the player smaller than `sizes::PLAYER`, as in a wide window that
+/// isn't tall, the grid goes in a column beside it, and where that doesn't
+/// fit either there's no grid.
 pub fn lay_out_playlist(width: f64, height: f64, videos: usize) -> PlaylistLayout {
     use sizes::*;
     if width <= 0.0 || height <= 0.0 {
@@ -368,19 +376,20 @@ pub fn lay_out_playlist(width: f64, height: f64, videos: usize) -> PlaylistLayou
         };
     }
     // The player and the line under it.
+    let alone = PlaylistLayout {
+        player_width: width.min(wide(height - GAP - LINE)),
+        line: true,
+        ..PlaylistLayout::default()
+    };
     if videos <= 1 {
-        return PlaylistLayout {
-            player_width: width.min(wide(height - GAP - LINE)),
-            line: true,
-            ..PlaylistLayout::default()
-        };
+        return alone;
     }
-    // Beside the player, where a player of the full height leaves a column.
-    let column = width - wide(height) - BESIDE;
-    if column >= COLUMN {
+    // Beside a player `player_width` wide: the grid in the column that's
+    // left, under the line and the divider, with the diamonds under it.
+    let beside = |player_width: f64| {
+        let column = width - player_width - BESIDE;
         let across = across(column);
         let each = tall(column, across);
-        // In the column: the line, the divider, the grid, the diamonds.
         let room = height - LINE - GAP - DIVIDER - GAP;
         let all = rows(room, each);
         let rows = if videos > across * all {
@@ -388,13 +397,17 @@ pub fn lay_out_playlist(width: f64, height: f64, videos: usize) -> PlaylistLayou
         } else {
             all
         };
-        return PlaylistLayout {
+        PlaylistLayout {
             beside: true,
-            player_width: wide(height),
+            player_width,
             line: true,
             across,
             rows: rows.min(videos.div_ceil(across)),
-        };
+        }
+    };
+    // Where a player of the full height leaves a column.
+    if width - wide(height) - BESIDE >= COLUMN {
+        return beside(wide(height));
     }
     // Under the player: the line, the divider, the grid, the diamonds.
     let across = across(width);
@@ -402,6 +415,15 @@ pub fn lay_out_playlist(width: f64, height: f64, videos: usize) -> PlaylistLayou
     let rest = GAP + LINE + GAP + DIVIDER + GAP;
     let diamonds = if videos > across { DIAMONDS } else { 0.0 };
     let player_width = width.min(wide(height - rest - each - diamonds));
+    if player_width < PLAYER.min(width) {
+        // The player comes first: the narrowest column, or no grid.
+        let player_width = width - BESIDE - COLUMN;
+        return if player_width >= PLAYER {
+            beside(player_width)
+        } else {
+            alone
+        };
+    }
     // What the player can't use goes to more rows.
     let room = height - rest - player_width * 9.0 / 16.0;
     let all = rows(room, each);
@@ -650,6 +672,16 @@ mod tests {
         let short = laid(820.0, 310.0);
         assert_eq!((short.across, short.rows), (0, 0));
         assert_eq!(player(short), (551.0, 310.0));
+
+        // A laptop's window with the browser's own bars, 1366 by 650: a row
+        // under the player would leave it 215 tall, so the grid goes
+        // beside it. A narrower one, 860 by 650: no room for that either.
+        let window = laid(1330.0, 508.0);
+        assert_eq!((window.beside, window.across, window.rows), (true, 2, 2));
+        assert_eq!(player(window), (886.0, 498.0));
+        let narrow = laid(824.0, 508.0);
+        assert_eq!((narrow.across, narrow.rows, narrow.line), (0, 0, true));
+        assert_eq!(player(narrow), (818.0, 460.0));
 
         // The line shows wherever there's more than the player.
         assert!(laptop.line && wide.line && phone.line && one.line);
