@@ -18,6 +18,10 @@
 //! every video in it was uploaded by the channel (`its_own_videos`), and it's
 //! passed on with those videos, for the page to list and play.
 //!
+//! A livestream can be put in a playlist as soon as it's scheduled. Until
+//! it's over there's nothing in it to watch there, so it stays out of the
+//! playlists and only leads the page (`not_over`, `over_only`).
+//!
 //! Until both settings are there, the page gets `sample`: made-up content,
 //! so the page's layout can be seen before the channel is connected.
 
@@ -63,6 +67,15 @@ pub struct Found {
     /// The playlist YouTube keeps of everything the channel has uploaded,
     /// newest first: its livestreams are in it.
     pub uploads: String,
+}
+
+/// The channel's livestreams, among its newest uploads.
+#[derive(Debug, Clone, Default, PartialEq)]
+pub struct Streams {
+    /// The stream that leads the Live page: see `choose`.
+    pub leads: Option<Stream>,
+    /// The videos that are live now, or scheduled and not yet started.
+    pub not_over: Vec<String>,
 }
 
 /// A list from YouTube.
@@ -293,9 +306,10 @@ impl YouTube {
         })
     }
 
-    /// The stream that leads the page (see `choose`), from the channel's 50
-    /// newest uploads. `now` is the time, in seconds since 1970.
-    pub fn feature(&self, uploads: &str, now: i64) -> Result<Option<Stream>, String> {
+    /// The channel's livestreams among its 50 newest uploads: the one that
+    /// leads the page (see `choose`), and the ones that aren't over yet
+    /// (`not_over`). `now` is the time, in seconds since 1970.
+    pub fn streams(&self, uploads: &str, now: i64) -> Result<Streams, String> {
         let newest: Option<List<Entry>> = self.read(
             "playlistItems",
             &[
@@ -312,7 +326,7 @@ impl YouTube {
             .filter(|id| live::is_id(id))
             .collect();
         if ids.is_empty() {
-            return Ok(None);
+            return Ok(Streams::default());
         }
         let videos: Option<List<Item>> = self.read(
             "videos",
@@ -325,7 +339,10 @@ impl YouTube {
         let mut videos = videos.map(|list| list.items).unwrap_or_default();
         // YouTube answers in its own order: back to newest first.
         videos.sort_by_key(|video| ids.iter().position(|id| *id == video.id));
-        Ok(choose(videos, now))
+        Ok(Streams {
+            not_over: not_over(&videos),
+            leads: choose(videos, now),
+        })
     }
 
     /// A playlist's videos, in the playlist's own order, when every one of
@@ -506,6 +523,16 @@ fn reason(body: &[u8]) -> Option<String> {
                 && reason.len() <= 64
                 && reason.bytes().all(|b| b.is_ascii_alphanumeric())
         })
+}
+
+/// Which of `videos` are livestreams that are on air or still to come.
+pub fn not_over(videos: &[Item]) -> Vec<String> {
+    videos
+        .iter()
+        .filter(|video| video.streaming.is_some())
+        .filter(|video| matches!(video.snippet.broadcast.as_str(), "live" | "upcoming"))
+        .map(|video| video.id.clone())
+        .collect()
 }
 
 /// The playlists as the page is sent them: without the streams that aren't

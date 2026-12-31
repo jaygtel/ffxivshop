@@ -97,8 +97,9 @@ struct Service {
     youtube: Option<Arc<YouTube>>,
     /// The channel, once its handle has been looked up.
     channel: Kept<youtube::Found>,
-    /// The stream that leads the Live page.
-    feature: Kept<Option<live::Stream>>,
+    /// The channel's livestreams: the one that leads the Live page, and
+    /// which of them aren't over.
+    streams: Kept<youtube::Streams>,
     /// The channel's playlists and Shorts.
     shelves: Kept<(Vec<live::Playlist>, Vec<live::Video>)>,
 }
@@ -421,7 +422,7 @@ impl Service {
             pictures: Semaphore::new(PICTURES_AT_ONCE),
             youtube,
             channel: Kept::new(FRESH_SHELVES, "the YouTube channel"),
-            feature: Kept::new(FRESH, "the livestreams"),
+            streams: Kept::new(FRESH, "the livestreams"),
             shelves: Kept::new(FRESH_SHELVES, "the playlists and Shorts"),
         }
     }
@@ -438,9 +439,9 @@ impl Service {
             .get("channel", now, move || asked.channel())
             .await?;
         let (asked, uploads) = (youtube.clone(), found.uploads.clone());
-        let feature = self
-            .feature
-            .get("feature", now, move || asked.feature(&uploads, seconds))
+        let streams = self
+            .streams
+            .get("streams", now, move || asked.streams(&uploads, seconds))
             .await?;
         let (asked, channel) = (youtube, found.channel.id.clone());
         let shelves = self
@@ -452,9 +453,10 @@ impl Service {
         Ok(live::Live {
             channel: found.channel.clone(),
             sample: false,
-            feature: feature.as_ref().clone(),
-            // No stream is named yet, so every playlist goes as it is.
-            playlists: youtube::over_only(&shelves.0, &[]),
+            feature: streams.leads.clone(),
+            // The playlists are kept for longer than the streams, so a
+            // stream is taken out, or put back, here each time.
+            playlists: youtube::over_only(&shelves.0, &streams.not_over),
             shorts: shelves.1.clone(),
         })
     }
