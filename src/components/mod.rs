@@ -22,5 +22,5 @@ pub use hero::name_words;
 pub use order_slip::OrderSlip;
 pub use site_nav::{MenuOpen, SiteNav};
 pub use sky::AetherSky;
-pub use theatre::Theatre;
+pub use theatre::{Theatre, TheatreAddress};
 pub use wares::Wares;

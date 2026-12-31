@@ -9,7 +9,7 @@
 //! without a reload. Beneath it are the channel's playlists, then its
 //! Shorts.
 //!
-//! A playlist opens in an overlay over the whole site (`PlaylistOverlay`),
+//! A playlist opens in the theatre, over the whole site (`PlaylistOverlay`),
 //! and the address says which one is open, so Back closes it and the address
 //! can be shared.
 //!
@@ -19,12 +19,10 @@
 
 use crate::api::Shop;
 use crate::browser;
-use crate::components::{Footer, Theatre};
+use crate::components::{Footer, Theatre, TheatreAddress};
 use crate::live::{self, Live, Playlist, State, Video};
 use leptos::prelude::*;
 use leptos::task::spawn_local;
-use leptos_router::NavigateOptions;
-use leptos_router::hooks::{use_navigate, use_query_map};
 use std::time::Duration;
 
 /// How long the page waits for the tales service.
@@ -256,10 +254,10 @@ fn playlist_key(id: &str) -> String {
     format!("playlist-{id}")
 }
 
-/// The playlists: a card for each, which opens the playlist's overlay by
-/// going to its address (`PlaylistOverlay`). `opened_here` is set when a
-/// card is pressed, so the overlay knows the visitor opened it on this page.
-fn playlists_view(playlists: Vec<Playlist>, opened_here: StoredValue<bool>) -> impl IntoView {
+/// The playlists: a card for each, which opens the playlist in the theatre by
+/// going to its address (`PlaylistOverlay`). The theatre is told when a card
+/// is pressed, so it knows the visitor opened it on this page.
+fn playlists_view(playlists: Vec<Playlist>, theatre: TheatreAddress) -> impl IntoView {
     let Playing(playing) = expect_context::<Playing>();
     let count = playlists.len();
     let cards = playlists
@@ -279,14 +277,14 @@ fn playlists_view(playlists: Vec<Playlist>, opened_here: StoredValue<bool>) -> i
                 {
                     return;
                 }
-                opened_here.set_value(true);
+                theatre.pressed();
                 playing.set(Some(key.clone()));
             };
             // The name is cut short after two lines (the styles), inside the
             // link, as a link's own words can't be.
             let name = view! { <span class="live-card-name">{playlist.title.clone()}</span> };
             let title = match address {
-                // Opening the overlay leaves the page where it is.
+                // Opening the theatre leaves the page where it is.
                 Some(address) => view! {
                     <a class="live-card-open" href=address data-noscroll=true on:click=pressed>
                         {name}
@@ -320,31 +318,21 @@ fn playlists_view(playlists: Vec<Playlist>, opened_here: StoredValue<bool>) -> i
 }
 
 /// A playlist in the theatre (`Theatre`): its player, and under it how many
-/// videos it has and the way to YouTube.
+/// videos it has and the way to YouTube. The playlist that's open is the one
+/// the address asks for (`/live?playlist=…`), when the page has it.
 ///
-/// The address says which playlist is open (`/live?playlist=…`): the theatre
-/// opens and closes as the address changes, so Back closes it. Pressing a
-/// card plays at once. Someone arriving by the address has pressed nothing,
-/// and a browser won't start a video's sound for them, so they get the
-/// playlist's picture and the play button.
+/// Pressing a card plays at once. Someone arriving by the address has
+/// pressed nothing, and a browser won't start a video's sound for them, so
+/// they get the playlist's picture and the play button.
 ///
 /// It's drawn once, outside the playlists' own view, which is drawn again
 /// whenever the playlists change: the theatre has to stay open and keep
 /// playing then.
 #[component]
-fn PlaylistOverlay(
-    playlists: Memo<Vec<Playlist>>,
-    opened_here: StoredValue<bool>,
-) -> impl IntoView {
+fn PlaylistOverlay(playlists: Memo<Vec<Playlist>>, address: TheatreAddress) -> impl IntoView {
     let Playing(playing) = expect_context::<Playing>();
-    let wanted = use_query_map();
-    let navigate = use_navigate();
-    // Whether the page was arrived at with a playlist already in its address.
-    let arrived_open =
-        StoredValue::new(wanted.with_untracked(|wanted| wanted.get(live::PLAYLIST_KEY).is_some()));
-    // The playlist that's open: the address's, when the page has it.
     let open = Memo::new(move |_| {
-        let id = wanted.read().get(live::PLAYLIST_KEY)?;
+        let id = address.wanted.get()?;
         playlists.with(|playlists| playlists.iter().find(|playlist| playlist.id == id).cloned())
     });
     // Its ID alone, so the player isn't drawn again under someone watching
@@ -352,20 +340,9 @@ fn PlaylistOverlay(
     let open_id =
         Memo::new(move |_| open.with(|open| open.as_ref().map(|playlist| playlist.id.clone())));
 
+    // Nothing goes on playing where it can't be seen.
     Effect::new(move |_| {
-        let id = open_id.get();
-        // A visitor who arrived by a playlist's address has no step on this
-        // site to go back to. The Live page is put under the theatre for
-        // them, once, so Back closes it and stays here, as it does for one
-        // who pressed a card.
-        if id.is_some() && arrived_open.get_value() {
-            arrived_open.set_value(false);
-            if browser::put_under(live::ADDRESS) {
-                opened_here.set_value(true);
-            }
-        }
-        if id.is_none() {
-            // Nothing goes on playing where it can't be seen.
+        if open_id.with(Option::is_none) {
             playing.update(|playing| {
                 if playing
                     .as_deref()
@@ -377,32 +354,11 @@ fn PlaylistOverlay(
         }
     });
 
-    // Closing takes the playlist out of the address. That's a step back, so
-    // Back doesn't open it again: to the page the visitor opened it on, or
-    // to the one put under it when they arrived by its address. Where the
-    // browser wouldn't put one there, the address is changed where it is.
-    let leave = move || {
-        if open_id.get_untracked().is_none() {
-            return;
-        }
-        if opened_here.get_value() {
-            browser::back();
-        } else {
-            navigate(
-                live::ADDRESS,
-                NavigateOptions {
-                    replace: true,
-                    scroll: false,
-                    ..NavigateOptions::default()
-                },
-            );
-        }
-    };
     let name = Signal::derive(move || {
         open.with(|open| open.as_ref().map(|playlist| playlist.title.clone()))
     });
     view! {
-        <Theatre name on_close=move |()| leave()>
+        <Theatre name address>
                 {move || {
                     open_id
                         .get()
@@ -472,8 +428,8 @@ pub fn LivePage(shop: &'static Shop) -> impl IntoView {
     let failed = RwSignal::new(false);
     let now = RwSignal::new(browser::now());
     provide_context(Playing(RwSignal::new(None)));
-    // Whether the open playlist was opened on this page, by its card.
-    let opened_here = StoredValue::new(false);
+    // Which playlist is open in the theatre, kept in the address.
+    let theatre = TheatreAddress::new(live::ADDRESS, live::PLAYLIST_KEY);
 
     // Asks the service. A later answer that fails leaves the page as it is:
     // only the first has nothing to fall back on.
@@ -593,14 +549,14 @@ pub fn LivePage(shop: &'static Shop) -> impl IntoView {
                 {move || video.get().map(|video| feature_view(video, life, now))}
                 {move || {
                     let playlists = playlists.get();
-                    (!playlists.is_empty()).then(|| playlists_view(playlists, opened_here))
+                    (!playlists.is_empty()).then(|| playlists_view(playlists, theatre))
                 }}
                 {move || {
                     let shorts = shorts.get();
                     (!shorts.is_empty()).then(|| shorts_view(shorts))
                 }}
             </main>
-            <PlaylistOverlay playlists opened_here />
+            <PlaylistOverlay playlists address=theatre />
         </div>
         <Footer shop />
     }
