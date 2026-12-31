@@ -6,7 +6,8 @@
 // below it; then the channel's playlists and its Shorts, each a row of
 // cards under a heading. Everything that plays is YouTube's player, which
 // only loads once the visitor presses play: until then each is its picture
-// with a play button over it.
+// with a play button over it. A playlist opens in the theatre, over the whole
+// site (assets/scss/components/_theatre.scss).
 //
 // The playlists' cards are set like the tales' (their picture, title and
 // line come from assets/scss/components/_tale-picture.scss and
@@ -115,10 +116,9 @@
 
 // ----------------------------------------------------------------- feature
 
-// The stream that leads the page, and the playlist that's playing: the
-// player with its title, time and link beside it where there's room.
-.live-feature .window-body,
-.live-stage {
+// The stream that leads the page: the player with its title, time and link
+// beside it where there's room.
+.live-feature .window-body {
   display: grid;
   grid-template-columns: minmax(0, 1.9fr) minmax(0, 1fr);
   align-items: center;
@@ -258,16 +258,6 @@
   font-variant-numeric: tabular-nums lining-nums;
 }
 
-// The playlist that's playing sits above the cards. Choosing a playlist
-// moves keyboard focus here, which needs no ring of its own.
-.live-stage {
-  scroll-margin-top: 16px;
-}
-
-.live-stage:focus {
-  outline: none;
-}
-
 .live-cards,
 .live-shorts {
   display: grid;
@@ -311,21 +301,12 @@
   overflow: hidden;
 }
 
-// The whole card opens the playlist: the title's button reaches over all
+// The whole card opens the playlist: the title's link reaches over all
 // of it, and its focus ring goes round the card.
 .live-card-open {
-  appearance: none;
   display: block;
-  width: 100%;
-  padding: 0;
-  border: 0;
-  background: none;
   color: inherit;
-  font: inherit;
-  letter-spacing: inherit;
-  line-height: inherit;
-  text-align: left;
-  cursor: pointer;
+  text-decoration: none;
 }
 
 .live-card-open::after {
@@ -376,10 +357,40 @@
   overflow-wrap: anywhere;
 }
 
+// ---------------------------------------------------------------- theatre
+
+// A playlist plays in the theatre (assets/scss/components/_theatre.scss),
+// which never scrolls. So the player's width follows the window's height as
+// well as its width: the player is 16 by 9, and --theatre-rest is the height
+// of everything else in the theatre. That height is the panel's padding, its
+// head, the divider, the line under the player and the room between them:
+// change it when any of those change.
+.theatre {
+  --theatre-rest: 190px;
+}
+
+// The player is as wide as the height left for it allows, however wide the
+// screen, and sits in the middle of what's left over. The line under it is
+// as wide as the player.
+.theatre .live-player,
+.theatre .live-details {
+  width: min(100%, calc((100dvh - var(--theatre-rest)) * 16 / 9));
+  margin-inline: auto;
+}
+
+// Under the player: how many videos on one side, the way to YouTube on the
+// other.
+.theatre .live-details {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px 16px;
+}
+
 // One above the other once the windows stack: the player, then its words.
 @include media.stacked {
-  .live-feature .window-body,
-  .live-stage {
+  .live-feature .window-body {
     grid-template-columns: minmax(0, 1fr);
   }
 }
@@ -404,6 +415,24 @@
 
   .live-short {
     scroll-snap-align: start;
+  }
+
+  // The theatre's padding is less on a phone.
+  .theatre {
+    --theatre-rest: 182px;
+  }
+}
+
+// On a short screen, such as a phone on its side, there's only room for
+// the player: the line under it isn't shown. All that's left beside the
+// player is the panel's padding, its head and the gap under it.
+@include media.phone-on-side {
+  .theatre {
+    --theatre-rest: 80px;
+  }
+
+  .theatre .live-details {
+    display: none;
   }
 }
 

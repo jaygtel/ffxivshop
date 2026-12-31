@@ -9,13 +9,17 @@
 //! without a reload. Beneath it are the channel's playlists, then its
 //! Shorts.
 //!
-//! Nothing loads from YouTube's player until the visitor presses play: each
-//! video is its picture and a play button until then. Only one plays at a
-//! time. Each can be opened on YouTube instead.
+//! A playlist opens in the theatre, over the whole site (`PlaylistTheatre`),
+//! and the address says which one is open, so Back closes it and the address
+//! can be shared.
+//!
+//! Nothing loads from YouTube's player until the visitor presses play, or
+//! opens a playlist: each video is its picture and a play button until then.
+//! Only one plays at a time. Each can be opened on YouTube instead.
 
 use crate::api::Shop;
 use crate::browser;
-use crate::components::Footer;
+use crate::components::{Footer, Theatre, TheatreAddress};
 use crate::live::{self, Live, Playlist, State, Video};
 use leptos::prelude::*;
 use leptos::task::spawn_local;
@@ -245,60 +249,49 @@ fn feature_view(
     }
 }
 
-/// The playlists: a card for each, which opens the playlist in one player
-/// above them all.
-fn playlists_view(playlists: Vec<Playlist>) -> impl IntoView {
+/// A playlist's own player: no two share one.
+fn playlist_key(id: &str) -> String {
+    format!("playlist-{id}")
+}
+
+/// The playlists: a card for each, which opens the playlist in the theatre by
+/// going to its address (`PlaylistTheatre`). The theatre is told when a card
+/// is pressed, so it knows the visitor opened it on this page.
+fn playlists_view(playlists: Vec<Playlist>, theatre: TheatreAddress) -> impl IntoView {
     let Playing(playing) = expect_context::<Playing>();
-    let chosen = RwSignal::new(None::<Playlist>);
     let count = playlists.len();
-    let stage = move || {
-        chosen.get().map(|playlist| {
-            let key = format!("playlist-{}", playlist.id);
-            view! {
-                <div class="live-stage" id="live-stage" tabindex="-1">
-                    <Player
-                        key=key
-                        address=live::playlist_player_address(&playlist.id)
-                        title=playlist.title.clone()
-                        picture=playlist.picture.clone()
-                    />
-                    <div class="live-details">
-                        <h3 class="live-title">{playlist.title.clone()}</h3>
-                        <p class="live-when">{videos(playlist.videos)}</p>
-                        {on_youtube(live::playlist_address(&playlist.id), "Watch on YouTube")}
-                    </div>
-                </div>
-            }
-        })
-    };
     let cards = playlists
         .into_iter()
         .map(|playlist| {
-            let playable = live::playlist_player_address(&playlist.id).is_some();
-            let open = {
-                let playlist = playlist.clone();
-                move |_| {
-                    playing.set(Some(format!("playlist-{}", playlist.id)));
-                    chosen.set(Some(playlist.clone()));
-                    // Up to the player once it shows, for the keyboard too.
-                    request_animation_frame(|| {
-                        browser::scroll_to("live-stage");
-                        browser::focus_quietly("live-stage");
-                    });
+            let address = live::playlist_page_address(&playlist.id);
+            let key = playlist_key(&playlist.id);
+            // The press itself is what lets its video start with sound. One
+            // that opens the playlist somewhere else, such as in a new tab,
+            // starts nothing here.
+            let pressed = move |event: leptos::ev::MouseEvent| {
+                if event.button() != 0
+                    || event.ctrl_key()
+                    || event.meta_key()
+                    || event.shift_key()
+                    || event.alt_key()
+                {
+                    return;
                 }
+                theatre.pressed();
+                playing.set(Some(key.clone()));
             };
             // The name is cut short after two lines (the styles), inside the
-            // button, as a button's own words can't be.
+            // link, as a link's own words can't be.
             let name = view! { <span class="live-card-name">{playlist.title.clone()}</span> };
-            let title = if playable {
-                view! {
-                    <button type="button" class="live-card-open" on:click=open>
+            let title = match address {
+                // Opening the theatre leaves the page where it is.
+                Some(address) => view! {
+                    <a class="live-card-open" href=address data-noscroll=true on:click=pressed>
                         {name}
-                    </button>
+                    </a>
                 }
-                .into_any()
-            } else {
-                name.into_any()
+                .into_any(),
+                None => name.into_any(),
             };
             view! {
                 <li class="window live-card">
@@ -319,9 +312,83 @@ fn playlists_view(playlists: Vec<Playlist>) -> impl IntoView {
                 <h2 id="live-playlists-title">"Playlists"</h2>
                 <span class="count">{count}</span>
             </header>
-            {stage}
             <ul class="live-cards">{cards}</ul>
         </section>
+    }
+}
+
+/// A playlist in the theatre (`Theatre`): its player, and under it how many
+/// videos it has and the way to YouTube. The playlist that's open is the one
+/// the address asks for (`/live?playlist=…`), when the page has it.
+///
+/// Pressing a card plays at once. Someone arriving by the address has
+/// pressed nothing, and a browser won't start a video's sound for them, so
+/// they get the playlist's picture and the play button.
+///
+/// It's drawn once, outside the playlists' own view, which is drawn again
+/// whenever the playlists change: the theatre has to stay open and keep
+/// playing then.
+#[component]
+fn PlaylistTheatre(playlists: Memo<Vec<Playlist>>, address: TheatreAddress) -> impl IntoView {
+    let Playing(playing) = expect_context::<Playing>();
+    let open = Memo::new(move |_| {
+        let id = address.wanted.get()?;
+        playlists.with(|playlists| playlists.iter().find(|playlist| playlist.id == id).cloned())
+    });
+    // Its ID alone, so the player isn't drawn again under someone watching
+    // when only the playlist's videos or count change.
+    let open_id =
+        Memo::new(move |_| open.with(|open| open.as_ref().map(|playlist| playlist.id.clone())));
+
+    // Nothing goes on playing where it can't be seen.
+    Effect::new(move |_| {
+        if open_id.with(Option::is_none) {
+            playing.update(|playing| {
+                if playing
+                    .as_deref()
+                    .is_some_and(|key| key.starts_with("playlist-"))
+                {
+                    *playing = None;
+                }
+            });
+        }
+    });
+
+    let name = Signal::derive(move || {
+        open.with(|open| open.as_ref().map(|playlist| playlist.title.clone()))
+    });
+    view! {
+        <Theatre name address>
+            {move || {
+                open_id
+                    .get()
+                    .map(|id| {
+                        let playlist = open.get_untracked().unwrap_or_default();
+                        view! {
+                            <Player
+                                key=playlist_key(&id)
+                                address=live::playlist_player_address(&id)
+                                title=playlist.title
+                                picture=playlist.picture
+                            />
+                        }
+                    })
+            }}
+            {move || {
+                open.get()
+                    .map(|playlist| {
+                        view! {
+                            <div class="live-details">
+                                <p class="live-when">{videos(playlist.videos)}</p>
+                                {on_youtube(
+                                    live::playlist_address(&playlist.id),
+                                    "Watch on YouTube",
+                                )}
+                            </div>
+                        }
+                    })
+            }}
+        </Theatre>
     }
 }
 
@@ -361,6 +428,8 @@ pub fn LivePage(shop: &'static Shop) -> impl IntoView {
     let failed = RwSignal::new(false);
     let now = RwSignal::new(browser::now());
     provide_context(Playing(RwSignal::new(None)));
+    // Which playlist is open in the theatre, kept in the address.
+    let theatre = TheatreAddress::new(live::ADDRESS, live::PLAYLIST_KEY);
 
     // Asks the service. A later answer that fails leaves the page as it is:
     // only the first has nothing to fall back on.
@@ -480,13 +549,14 @@ pub fn LivePage(shop: &'static Shop) -> impl IntoView {
                 {move || video.get().map(|video| feature_view(video, life, now))}
                 {move || {
                     let playlists = playlists.get();
-                    (!playlists.is_empty()).then(|| playlists_view(playlists))
+                    (!playlists.is_empty()).then(|| playlists_view(playlists, theatre))
                 }}
                 {move || {
                     let shorts = shorts.get();
                     (!shorts.is_empty()).then(|| shorts_view(shorts))
                 }}
             </main>
+            <PlaylistTheatre playlists address=theatre />
         </div>
         <Footer shop />
     }

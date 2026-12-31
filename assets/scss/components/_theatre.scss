@@ -1,0 +1,177 @@
+@use '../abstracts/media';
+@use '../abstracts/supports';
+
+// The theatre: a whole-screen place where something plays, such as a
+// playlist on the Live page. It's a dialog the browser draws above
+// everything, the navigation bar included, and it's the whole screen at
+// every size, with no frame to round off, so what's in it has the most room
+// there can be. It never scrolls.
+//
+// These are its own parts: the panel, its name, the close button and the
+// divider. What plays in it is styled by the page that puts it there
+// (assets/scss/pages/_live.scss).
+.theatre {
+  width: 100vw;
+  max-width: none;
+  height: 100dvh;
+  max-height: none;
+  margin: 0;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: inherit;
+  overflow: hidden;
+}
+
+// What's behind the panel's glass: the page, dimmed.
+.theatre::backdrop {
+  background: rgba(4, 7, 18, 0.82);
+}
+
+// It comes in with a short fade, and the dimming with it.
+.theatre[open],
+.theatre[open]::backdrop {
+  animation: theatre-in 0.18s ease-out;
+}
+
+@keyframes theatre-in {
+  from {
+    opacity: 0;
+  }
+}
+
+// While it's open, the page behind doesn't scroll.
+html.theatre-open {
+  overflow: hidden;
+}
+
+.theatre-panel {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  align-content: start;
+  gap: 14px;
+  min-height: 100%;
+  padding: 16px 18px 20px;
+  border: 0;
+  border-radius: 0;
+  box-shadow: none;
+}
+
+// A window's corner pieces sit outside its edge, which is off the screen.
+.theatre-panel::before {
+  display: none;
+}
+
+// Its name, centred, with the close button at its right. The
+// same room is kept clear at its left, so the name stays in the middle.
+.theatre-head {
+  position: relative;
+  display: grid;
+  align-items: center;
+  min-height: 42px;
+  padding-inline: 52px;
+}
+
+.theatre-name {
+  margin: 0;
+  color: var(--gold-2);
+  font-family: var(--font-display);
+  font-size: 1.25rem;
+  font-weight: 600;
+  letter-spacing: 0.05em;
+  line-height: 1.3;
+  text-align: center;
+  overflow-wrap: anywhere;
+}
+
+// In the title's gold where the browser can fill text with a gradient, as a
+// window's title is (components/_window.scss).
+@include supports.text-clip {
+  .theatre-name {
+    background: var(--gold-text) 50% 50% / 240% 100%;
+    -webkit-background-clip: text;
+    background-clip: text;
+    -webkit-text-fill-color: transparent;
+    color: transparent;
+  }
+}
+
+// Held in the middle of the head's height by its margins, not by moving it,
+// so the small step down every button takes when pressed still shows.
+.btn.theatre-close {
+  position: absolute;
+  top: 0;
+  right: 0;
+  bottom: 0;
+  margin-block: auto;
+}
+
+// The close button's cross: two strokes in the button's own colour.
+.theatre-cross {
+  position: relative;
+  width: 14px;
+  height: 14px;
+}
+
+.theatre-cross::before,
+.theatre-cross::after {
+  content: "";
+  position: absolute;
+  top: 50%;
+  left: 0;
+  width: 100%;
+  height: 1.5px;
+  margin-top: -0.75px;
+  background: currentColor;
+}
+
+.theatre-cross::before {
+  rotate: 45deg;
+}
+
+.theatre-cross::after {
+  rotate: -45deg;
+}
+
+// The divider under the name, sized as the menu's is. It belongs to the
+// name, so there's twice the room under it that there is above: the panel's
+// own gap, and as much again.
+.theatre .divider-line {
+  display: block;
+  margin-bottom: 14px;
+}
+
+.theatre .divider {
+  display: block;
+  width: min(300px, 78%);
+  height: 22px;
+  margin: 0 auto;
+  overflow: visible;
+}
+
+// A phone's theatre has less padding, for the sake of what plays in it.
+@include media.phone {
+  .theatre-panel {
+    padding: 12px 12px 16px;
+  }
+}
+
+// On a short screen, such as a phone on its side, there's only room for
+// what plays: its name and the close button are above it, and the divider
+// isn't shown.
+@include media.phone-on-side {
+  .theatre-panel {
+    padding: 12px;
+  }
+
+  .theatre .divider-line {
+    display: none;
+  }
+}
+
+@include media.reduced-motion {
+  .theatre[open],
+  .theatre[open]::backdrop {
+    animation: none;
+  }
+}

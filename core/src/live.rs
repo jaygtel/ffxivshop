@@ -24,6 +24,10 @@ pub const ADDRESS: &str = "/live";
 /// tales service, behind the site's own web server (see deploy/nginx.conf).
 pub const API_ADDRESS: &str = "/api/live";
 
+/// What names the open playlist in the Live page's address, after the `?`:
+/// `/live?playlist=…`.
+pub const PLAYLIST_KEY: &str = "playlist";
+
 /// The browser tab's title on the Live page.
 pub fn title(shop_name: &str) -> String {
     format!("{NAME} – {shop_name}")
@@ -151,6 +155,12 @@ pub fn is_handle(text: &str) -> bool {
     })
 }
 
+/// The Live page with a playlist open, on the site itself. Back then closes
+/// the playlist, and the address can be shared.
+pub fn playlist_page_address(id: &str) -> Option<String> {
+    is_id(id).then(|| format!("{ADDRESS}?{PLAYLIST_KEY}={id}"))
+}
+
 /// A video's own page on YouTube.
 pub fn watch_address(id: &str) -> Option<String> {
     is_id(id).then(|| format!("https://www.youtube.com/watch?v={id}"))
@@ -273,6 +283,10 @@ mod tests {
             Some("https://www.youtube.com/playlist?list=PLabc_123-xyz")
         );
         assert_eq!(
+            playlist_page_address("PLabc_123-xyz").as_deref(),
+            Some("/live?playlist=PLabc_123-xyz")
+        );
+        assert_eq!(
             player_address("x1Y2z3A4b5C").as_deref(),
             Some("https://www.youtube-nocookie.com/embed/x1Y2z3A4b5C?autoplay=1&rel=0")
         );
@@ -286,6 +300,7 @@ mod tests {
             assert!(!is_id(bad), "{bad}");
             assert_eq!(watch_address(bad), None);
             assert_eq!(playlist_address(bad), None);
+            assert_eq!(playlist_page_address(bad), None);
             assert_eq!(player_address(bad), None);
             assert_eq!(playlist_player_address(bad), None);
         }
