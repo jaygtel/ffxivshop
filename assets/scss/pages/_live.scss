@@ -6,7 +6,8 @@
 // below it; then the channel's playlists and its Shorts, each a row of
 // cards under a heading. Everything that plays is YouTube's player, which
 // only loads once the visitor presses play: until then each is its picture
-// with a play button over it.
+// with a play button over it. A playlist opens in an overlay over the whole
+// site (the last block here).
 //
 // The playlists' cards are set like the tales' (their picture, title and
 // line come from assets/scss/components/_tale-picture.scss and
@@ -115,10 +116,9 @@
 
 // ----------------------------------------------------------------- feature
 
-// The stream that leads the page, and the playlist that's playing: the
-// player with its title, time and link beside it where there's room.
-.live-feature .window-body,
-.live-stage {
+// The stream that leads the page: the player with its title, time and link
+// beside it where there's room.
+.live-feature .window-body {
   display: grid;
   grid-template-columns: minmax(0, 1.9fr) minmax(0, 1fr);
   align-items: center;
@@ -256,16 +256,6 @@
   color: var(--muted);
   font-size: var(--step--1);
   font-variant-numeric: tabular-nums lining-nums;
-}
-
-// The playlist that's playing sits above the cards. Choosing a playlist
-// moves keyboard focus here, which needs no ring of its own.
-.live-stage {
-  scroll-margin-top: 16px;
-}
-
-.live-stage:focus {
-  outline: none;
 }
 
 .live-cards,
@@ -518,8 +508,7 @@ html.overlay-open {
 
 // One above the other once the windows stack: the player, then its words.
 @include media.stacked {
-  .live-feature .window-body,
-  .live-stage {
+  .live-feature .window-body {
     grid-template-columns: minmax(0, 1fr);
   }
 }
