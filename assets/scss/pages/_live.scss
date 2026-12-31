@@ -364,14 +364,16 @@
 // rest behind (::backdrop). The dialog is only the space its panel fills, so
 // a press beside the panel lands on the dimmed screen and closes it.
 //
-// It never scrolls, so its width follows the window's height as well as its
-// width: the player is 16 by 9, and --live-overlay-rest is the height of
-// everything else in the panel, so the whole of it fits a short screen.
+// It fills the screen, less a gap all round, up to 1600px wide: the widest
+// the site is laid out for. It never scrolls, so its width follows the
+// window's height as well as its width: the player is 16 by 9, and
+// --live-overlay-rest is the height of everything else in the panel, so the
+// whole of it fits a short screen.
 .live-overlay {
   --live-overlay-gap: 24px;
   --live-overlay-rest: 210px;
   width: min(
-    1000px,
+    1600px,
     calc(100vw - 2 * var(--live-overlay-gap)),
     calc((100dvh - 2 * var(--live-overlay-gap) - var(--live-overlay-rest)) * 16 / 9)
   );
