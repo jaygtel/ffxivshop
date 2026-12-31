@@ -19,6 +19,7 @@ use crate::components::Footer;
 use crate::live::{self, Live, Playlist, State, Video};
 use leptos::prelude::*;
 use leptos::task::spawn_local;
+use leptos_router::hooks::use_query_map;
 use std::time::Duration;
 
 /// How long the page waits for the tales service.
@@ -245,19 +246,33 @@ fn feature_view(
     }
 }
 
+/// A playlist's own player: no two share one.
+fn playlist_key(id: &str) -> String {
+    format!("playlist-{id}")
+}
+
 /// The playlists: a card for each, which opens the playlist in one player
-/// above them all.
+/// above them all, by going to its address (`/live?playlist=…`). The
+/// address says which playlist is open, so Back closes it and the address
+/// can be shared.
 fn playlists_view(playlists: Vec<Playlist>) -> impl IntoView {
     let Playing(playing) = expect_context::<Playing>();
-    let chosen = RwSignal::new(None::<Playlist>);
+    let wanted = use_query_map();
     let count = playlists.len();
+    // The playlist that's open: the address's, when the page has it.
+    let open = {
+        let playlists = playlists.clone();
+        move || {
+            let id = wanted.read().get(live::PLAYLIST_KEY)?;
+            playlists.iter().find(|playlist| playlist.id == id).cloned()
+        }
+    };
     let stage = move || {
-        chosen.get().map(|playlist| {
-            let key = format!("playlist-{}", playlist.id);
+        open().map(|playlist| {
             view! {
                 <div class="live-stage" id="live-stage" tabindex="-1">
                     <Player
-                        key=key
+                        key=playlist_key(&playlist.id)
                         address=live::playlist_player_address(&playlist.id)
                         title=playlist.title.clone()
                         picture=playlist.picture.clone()
@@ -274,31 +289,34 @@ fn playlists_view(playlists: Vec<Playlist>) -> impl IntoView {
     let cards = playlists
         .into_iter()
         .map(|playlist| {
-            let playable = live::playlist_player_address(&playlist.id).is_some();
-            let open = {
-                let playlist = playlist.clone();
-                move |_| {
-                    playing.set(Some(format!("playlist-{}", playlist.id)));
-                    chosen.set(Some(playlist.clone()));
-                    // Up to the player once it shows, for the keyboard too.
-                    request_animation_frame(|| {
-                        browser::scroll_to("live-stage");
-                        browser::focus_quietly("live-stage");
-                    });
+            let address = live::playlist_page_address(&playlist.id);
+            let key = playlist_key(&playlist.id);
+            // The press itself is what lets its video start with sound. One
+            // that opens the playlist somewhere else, such as in a new tab,
+            // starts nothing here.
+            let pressed = move |event: leptos::ev::MouseEvent| {
+                if event.button() != 0
+                    || event.ctrl_key()
+                    || event.meta_key()
+                    || event.shift_key()
+                    || event.alt_key()
+                {
+                    return;
                 }
+                playing.set(Some(key.clone()));
             };
             // The name is cut short after two lines (the styles), inside the
-            // button, as a button's own words can't be.
+            // link, as a link's own words can't be.
             let name = view! { <span class="live-card-name">{playlist.title.clone()}</span> };
-            let title = if playable {
-                view! {
-                    <button type="button" class="live-card-open" on:click=open>
+            let title = match address {
+                // Opening the playlist leaves the page where it is.
+                Some(address) => view! {
+                    <a class="live-card-open" href=address data-noscroll=true on:click=pressed>
                         {name}
-                    </button>
+                    </a>
                 }
-                .into_any()
-            } else {
-                name.into_any()
+                .into_any(),
+                None => name.into_any(),
             };
             view! {
                 <li class="window live-card">
