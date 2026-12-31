@@ -545,6 +545,27 @@ html.overlay-open {
   .live-short {
     scroll-snap-align: start;
   }
+
+  // On a phone the overlay is the whole screen, with no dimmed page showing
+  // and no frame to round off: every pixel of width goes to the player.
+  .live-overlay {
+    width: 100vw;
+    height: 100dvh;
+    margin: 0;
+  }
+
+  .live-overlay-panel {
+    align-content: start;
+    min-height: 100%;
+    padding: 12px 12px 16px;
+    border: 0;
+    border-radius: 0;
+    box-shadow: none;
+  }
+
+  .live-overlay-panel::before {
+    display: none;
+  }
 }
 
 @include media.reduced-motion {
@@ -555,5 +576,10 @@ html.overlay-open {
   .live-play-mark,
   .live-card {
     transition: none;
+  }
+
+  .live-overlay[open],
+  .live-overlay[open]::backdrop {
+    animation: none;
   }
 }
