@@ -368,10 +368,12 @@
 // the site is laid out for. It never scrolls, so its width follows the
 // window's height as well as its width: the player is 16 by 9, and
 // --live-overlay-rest is the height of everything else in the panel, so the
-// whole of it fits a short screen.
+// whole of it fits a short screen. That height is the panel's border and
+// padding, its head, the divider, the line under the player and the room
+// between them: change it when any of those change.
 .live-overlay {
   --live-overlay-gap: 24px;
-  --live-overlay-rest: 210px;
+  --live-overlay-rest: 192px;
   width: min(
     1600px,
     calc(100vw - 2 * var(--live-overlay-gap)),
@@ -485,9 +487,12 @@ html.overlay-open {
   rotate: -45deg;
 }
 
-// The divider under the name, sized as the menu's is.
+// The divider under the name, sized as the menu's is. It belongs to the
+// name, so there's twice the room under it that there is above: the panel's
+// own gap, and as much again.
 .live-overlay .divider-line {
   display: block;
+  margin-bottom: 14px;
 }
 
 .live-overlay .divider {
