@@ -345,6 +345,9 @@ fn PlaylistOverlay(
     let wanted = use_query_map();
     let navigate = use_navigate();
     let dialog = NodeRef::<leptos::html::Dialog>::new();
+    // Whether the page was arrived at with a playlist already in its address.
+    let arrived_open =
+        StoredValue::new(wanted.with_untracked(|wanted| wanted.get(live::PLAYLIST_KEY).is_some()));
     // The playlist that's open: the address's, when the page has it.
     let open = Memo::new(move |_| {
         let id = wanted.read().get(live::PLAYLIST_KEY)?;
@@ -360,6 +363,16 @@ fn PlaylistOverlay(
     Effect::new(move |_| {
         let id = open_id.get();
         browser::set_root_class("overlay-open", id.is_some());
+        // A visitor who arrived by a playlist's address has no step on this
+        // site to go back to. The Live page is put under the overlay for
+        // them, once, so Back closes it and stays here, as it does for one
+        // who pressed a card.
+        if id.is_some() && arrived_open.get_value() {
+            arrived_open.set_value(false);
+            if browser::put_under(live::ADDRESS) {
+                opened_here.set_value(true);
+            }
+        }
         if id.is_none() {
             // Nothing goes on playing where it can't be seen.
             playing.update(|playing| {
@@ -384,10 +397,10 @@ fn PlaylistOverlay(
     });
     on_cleanup(|| browser::set_root_class("overlay-open", false));
 
-    // Closing takes the playlist out of the address. For a visitor who
-    // opened it on this page that's a step back, so Back doesn't open it
-    // again. For one who arrived by its address, there's no step back on
-    // this site to take, so the address is changed where it is.
+    // Closing takes the playlist out of the address. That's a step back, so
+    // Back doesn't open it again: to the page the visitor opened it on, or
+    // to the one put under it when they arrived by its address. Where the
+    // browser wouldn't put one there, the address is changed where it is.
     let leave = move || {
         if open_id.get_untracked().is_none() {
             return;

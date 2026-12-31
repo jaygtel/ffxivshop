@@ -111,6 +111,31 @@ pub fn back() {
     }
 }
 
+/// Puts `under` into the tab's history beneath the address the tab is at, so
+/// Back goes to it and not off the site. The page doesn't load again and the
+/// address doesn't change. False when the browser wouldn't do it.
+pub fn put_under(under: &str) -> bool {
+    let Some(window) = web_sys::window() else {
+        return false;
+    };
+    let Ok(history) = window.history() else {
+        return false;
+    };
+    let location = window.location();
+    let here = format!(
+        "{}{}{}",
+        location.pathname().unwrap_or_default(),
+        location.search().unwrap_or_default(),
+        location.hash().unwrap_or_default()
+    );
+    // Both steps keep what the router has stored with this one.
+    let state = history.state().unwrap_or(JsValue::NULL);
+    history
+        .replace_state_with_url(&state, "", Some(under))
+        .is_ok()
+        && history.push_state_with_url(&state, "", Some(&here)).is_ok()
+}
+
 /// Loads the page again, at the address it's at.
 pub fn reload() {
     if let Some(window) = web_sys::window() {
