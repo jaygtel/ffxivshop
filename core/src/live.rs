@@ -187,13 +187,6 @@ pub fn player_address(id: &str) -> Option<String> {
     is_id(id).then(|| format!("https://www.youtube-nocookie.com/embed/{id}?autoplay=1&rel=0"))
 }
 
-/// YouTube's player for a whole playlist, in the same way.
-pub fn playlist_player_address(id: &str) -> Option<String> {
-    is_id(id).then(|| {
-        format!("https://www.youtube-nocookie.com/embed/videoseries?list={id}&autoplay=1&rel=0")
-    })
-}
-
 /// Where YouTube's player is. The page sends its messages to the player
 /// here and nowhere else, and takes the player's messages only from here.
 pub const PLAYER_ORIGIN: &str = "https://www.youtube-nocookie.com";
@@ -380,19 +373,12 @@ mod tests {
             player_address("x1Y2z3A4b5C").as_deref(),
             Some("https://www.youtube-nocookie.com/embed/x1Y2z3A4b5C?autoplay=1&rel=0")
         );
-        assert_eq!(
-            playlist_player_address("PLabc_123-xyz").as_deref(),
-            Some(
-                "https://www.youtube-nocookie.com/embed/videoseries?list=PLabc_123-xyz&autoplay=1&rel=0"
-            )
-        );
         for bad in ["", "a b", "x?y=z", "../x", "a/b", "é", &"a".repeat(65)] {
             assert!(!is_id(bad), "{bad}");
             assert_eq!(watch_address(bad), None);
             assert_eq!(playlist_address(bad), None);
             assert_eq!(playlist_page_address(bad), None);
             assert_eq!(player_address(bad), None);
-            assert_eq!(playlist_player_address(bad), None);
         }
     }
 
