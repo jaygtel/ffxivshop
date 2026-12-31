@@ -19,7 +19,7 @@
 
 use crate::api::Shop;
 use crate::browser;
-use crate::components::{Footer, divider_art};
+use crate::components::{Footer, Theatre};
 use crate::live::{self, Live, Playlist, State, Video};
 use leptos::prelude::*;
 use leptos::task::spawn_local;
@@ -40,9 +40,6 @@ const COUNT_EVERY: Duration = Duration::from_secs(20);
 const CANNOT_LOAD: &str = "The livestreams cannot be loaded right now. Please try again later.";
 const NO_STREAMS: &str = "There are no livestreams yet.";
 const SAMPLE: &str = " The stream, playlists and Shorts here are examples, and nothing plays. Set YOUTUBE_CHANNEL and YOUTUBE_API_KEY in .env to show your own channel.";
-
-/// The id of the overlay's heading, which names the overlay.
-const OVERLAY_TITLE: &str = "theatre-title";
 
 /// What YouTube's player may do inside the page.
 const PLAYER_MAY: &str = "accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture; web-share";
@@ -322,19 +319,17 @@ fn playlists_view(playlists: Vec<Playlist>, opened_here: StoredValue<bool>) -> i
     }
 }
 
-/// A playlist's overlay: its name, the divider and its player, over the
-/// whole site. It's a dialog, opened as the browser's own modal, so the
-/// browser draws it above everything, keeps what's behind it out of reach,
-/// closes it on Escape and puts keyboard focus back on the playlist's card.
+/// A playlist in the theatre (`Theatre`): its player, and under it how many
+/// videos it has and the way to YouTube.
 ///
-/// The address says which playlist is open (`/live?playlist=…`): the overlay
+/// The address says which playlist is open (`/live?playlist=…`): the theatre
 /// opens and closes as the address changes, so Back closes it. Pressing a
 /// card plays at once. Someone arriving by the address has pressed nothing,
 /// and a browser won't start a video's sound for them, so they get the
 /// playlist's picture and the play button.
 ///
 /// It's drawn once, outside the playlists' own view, which is drawn again
-/// whenever the playlists change: the overlay has to stay open and keep
+/// whenever the playlists change: the theatre has to stay open and keep
 /// playing then.
 #[component]
 fn PlaylistOverlay(
@@ -344,7 +339,6 @@ fn PlaylistOverlay(
     let Playing(playing) = expect_context::<Playing>();
     let wanted = use_query_map();
     let navigate = use_navigate();
-    let dialog = NodeRef::<leptos::html::Dialog>::new();
     // Whether the page was arrived at with a playlist already in its address.
     let arrived_open =
         StoredValue::new(wanted.with_untracked(|wanted| wanted.get(live::PLAYLIST_KEY).is_some()));
@@ -358,13 +352,10 @@ fn PlaylistOverlay(
     let open_id =
         Memo::new(move |_| open.with(|open| open.as_ref().map(|playlist| playlist.id.clone())));
 
-    // Opens and closes with the address. While it's open the page behind
-    // doesn't scroll (assets/scss/pages/_live.scss).
     Effect::new(move |_| {
         let id = open_id.get();
-        browser::set_root_class("theatre-open", id.is_some());
         // A visitor who arrived by a playlist's address has no step on this
-        // site to go back to. The Live page is put under the overlay for
+        // site to go back to. The Live page is put under the theatre for
         // them, once, so Back closes it and stays here, as it does for one
         // who pressed a card.
         if id.is_some() && arrived_open.get_value() {
@@ -384,18 +375,7 @@ fn PlaylistOverlay(
                 }
             });
         }
-        let Some(dialog) = dialog.get() else {
-            return;
-        };
-        match id {
-            Some(_) if !dialog.open() => {
-                let _ = dialog.show_modal();
-            }
-            None if dialog.open() => dialog.close(),
-            _ => {}
-        }
     });
-    on_cleanup(|| browser::set_root_class("theatre-open", false));
 
     // Closing takes the playlist out of the address. That's a step back, so
     // Back doesn't open it again: to the page the visitor opened it on, or
@@ -418,39 +398,11 @@ fn PlaylistOverlay(
             );
         }
     };
-    let close = move |_| {
-        if let Some(dialog) = dialog.get_untracked() {
-            dialog.close();
-        }
-    };
+    let name = Signal::derive(move || {
+        open.with(|open| open.as_ref().map(|playlist| playlist.title.clone()))
+    });
     view! {
-        // The browser says when it has closed, however that happened: the
-        // button or Escape.
-        <dialog
-            class="theatre"
-            node_ref=dialog
-            aria-labelledby=OVERLAY_TITLE
-            on:close=move |_| leave()
-        >
-            <div class="window theatre-panel">
-                <header class="theatre-head">
-                    <h2 id=OVERLAY_TITLE class="theatre-name">
-                        {move || open.with(|open| open.as_ref().map(|playlist| playlist.title.clone()))}
-                    </h2>
-                    <button
-                        type="button"
-                        class="btn btn-round theatre-close"
-                        aria-label="Close"
-                        on:click=close
-                    >
-                        <span class="theatre-cross" aria-hidden="true"></span>
-                    </button>
-                </header>
-                <span
-                    class="divider-line"
-                    aria-hidden="true"
-                    inner_html=divider_art("playlist-")
-                ></span>
+        <Theatre name on_close=move |()| leave()>
                 {move || {
                     open_id
                         .get()
@@ -480,8 +432,7 @@ fn PlaylistOverlay(
                             }
                         })
                 }}
-            </div>
-        </dialog>
+        </Theatre>
     }
 }
 
