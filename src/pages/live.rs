@@ -364,12 +364,16 @@ fn PlaylistTheatre(playlists: Memo<Vec<Playlist>>, address: TheatreAddress) -> i
                     .get()
                     .map(|id| {
                         let playlist = open.get_untracked().unwrap_or_default();
+                        // The player is handed the page's own list of the
+                        // playlist's videos, not the playlist on YouTube.
+                        let ids: Vec<&str> =
+                            playlist.entries.iter().map(|entry| entry.video.id.as_str()).collect();
                         view! {
                             <Player
                                 key=playlist_key(&id)
-                                address=live::playlist_player_address(&id)
-                                title=playlist.title
-                                picture=playlist.picture
+                                address=live::list_player_address(&ids, &browser::site())
+                                title=playlist.title.clone()
+                                picture=playlist.picture.clone()
                             />
                         }
                     })

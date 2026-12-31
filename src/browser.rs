@@ -136,6 +136,13 @@ pub fn put_under(under: &str) -> bool {
         && history.push_state_with_url(&state, "", Some(&here)).is_ok()
 }
 
+/// The site's own address, without a path: `https://aetherandallure.com`.
+pub fn site() -> String {
+    web_sys::window()
+        .and_then(|w| w.location().origin().ok())
+        .unwrap_or_default()
+}
+
 /// Loads the page again, at the address it's at.
 pub fn reload() {
     if let Some(window) = web_sys::window() {
