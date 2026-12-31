@@ -277,6 +277,142 @@ impl PlayerSaid {
     }
 }
 
+/// How a playlist is laid out in the theatre: the player, and the grid of
+/// the playlist's videos. The theatre never scrolls, so the grid shows the
+/// videos that fit, and the rest are on further panels.
+#[derive(Debug, Clone, Copy, Default, PartialEq)]
+pub struct PlaylistLayout {
+    /// Whether the grid sits in a column beside the player, as it does where
+    /// the screen is wide enough to leave one beside a player of the full
+    /// height. Otherwise it's under the player.
+    pub beside: bool,
+    /// How wide the player is, in pixels. It's 16 by 9.
+    pub player_width: f64,
+    /// How many videos sit across the grid, and how many rows of them show.
+    /// Both are 0 where there's no grid: a playlist of one video, or a
+    /// screen too short for anything but the player.
+    pub across: usize,
+    pub rows: usize,
+}
+
+impl PlaylistLayout {
+    /// How many videos show at once.
+    pub fn on_a_panel(&self) -> usize {
+        self.across * self.rows
+    }
+
+    /// How many panels `videos` videos fill. One where there's no grid.
+    pub fn panels(&self, videos: usize) -> usize {
+        match self.on_a_panel() {
+            0 => 1,
+            each => videos.div_ceil(each).max(1),
+        }
+    }
+}
+
+/// The sizes `lay_out_playlist` works from, in pixels. They're the Live
+/// page's own, set in assets/scss/pages/_live.scss: change them together.
+mod sizes {
+    /// The room between the parts of the theatre, and between the videos.
+    pub const GAP: f64 = 14.0;
+    /// The line under the player.
+    pub const LINE: f64 = 34.0;
+    /// The divider over the grid.
+    pub const DIVIDER: f64 = 22.0;
+    /// The diamonds under the grid, which show when there's more than one
+    /// panel.
+    pub const DIAMONDS: f64 = 44.0;
+    /// About how wide a video in the grid is: there are as many across as
+    /// come nearest to it, and never fewer than two.
+    pub const VIDEO: f64 = 250.0;
+    /// A video's title under its picture, two lines of it.
+    pub const TITLE: f64 = 52.0;
+    /// The narrowest column worth putting beside the player, and the room
+    /// between the two.
+    pub const COLUMN: f64 = 420.0;
+    pub const BESIDE: f64 = 24.0;
+    /// At this height and under there's only room for the player: a phone on
+    /// its side (media.phone-on-side, less the theatre's own parts).
+    pub const SHORT: f64 = 420.0;
+}
+
+/// Lays a playlist of `videos` videos out in a space `width` by `height`
+/// pixels: what the theatre has left under its name and divider.
+///
+/// The player comes first. It gets all the height it can with one row of
+/// videos showing, and more rows show only where the player can't use the
+/// height, being as wide as the space already. There are as many videos
+/// across as fit at one size (`sizes::VIDEO`), so they look the same on
+/// every screen.
+pub fn lay_out_playlist(width: f64, height: f64, videos: usize) -> PlaylistLayout {
+    use sizes::*;
+    if width <= 0.0 || height <= 0.0 {
+        return PlaylistLayout::default();
+    }
+    let wide = |height: f64| (height * 16.0 / 9.0).max(0.0);
+    let across = |width: f64| (((width + GAP) / (VIDEO + GAP)).round() as usize).max(2);
+    // A video in the grid: its picture, 16 by 9, and its title.
+    let tall = |width: f64, across: usize| {
+        (width - GAP * (across as f64 - 1.0)) / across as f64 * 9.0 / 16.0 + TITLE
+    };
+    let rows = |height: f64, each: f64| (((height + GAP) / (each + GAP)).floor() as usize).max(1);
+
+    // Nothing but the player.
+    if height <= SHORT {
+        return PlaylistLayout {
+            player_width: width.min(wide(height)),
+            ..PlaylistLayout::default()
+        };
+    }
+    // The player and the line under it.
+    if videos <= 1 {
+        return PlaylistLayout {
+            player_width: width.min(wide(height - GAP - LINE)),
+            ..PlaylistLayout::default()
+        };
+    }
+    // Beside the player, where a player of the full height leaves a column.
+    let column = width - wide(height) - BESIDE;
+    if column >= COLUMN {
+        let across = across(column);
+        let each = tall(column, across);
+        // In the column: the line, the divider, the grid, the diamonds.
+        let room = height - LINE - GAP - DIVIDER - GAP;
+        let all = rows(room, each);
+        let rows = if videos > across * all {
+            rows(room - DIAMONDS, each)
+        } else {
+            all
+        };
+        return PlaylistLayout {
+            beside: true,
+            player_width: wide(height),
+            across,
+            rows: rows.min(videos.div_ceil(across)),
+        };
+    }
+    // Under the player: the line, the divider, the grid, the diamonds.
+    let across = across(width);
+    let each = tall(width, across);
+    let rest = GAP + LINE + GAP + DIVIDER + GAP;
+    let diamonds = if videos > across { DIAMONDS } else { 0.0 };
+    let player_width = width.min(wide(height - rest - each - diamonds));
+    // What the player can't use goes to more rows.
+    let room = height - rest - player_width * 9.0 / 16.0;
+    let all = rows(room, each);
+    let rows = if videos > across * all {
+        rows(room - DIAMONDS, each)
+    } else {
+        all
+    };
+    PlaylistLayout {
+        beside: false,
+        player_width,
+        across,
+        rows: rows.min(videos.div_ceil(across)),
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -451,6 +587,66 @@ mod tests {
             serde_json::from_str::<PlayerSaid>(r#"{"event":"onStateChange","info":1}"#).is_err()
         );
         assert!(serde_json::from_str::<PlayerSaid>("not json").is_err());
+    }
+
+    #[test]
+    fn a_playlist_is_laid_out_to_fit_the_screen() {
+        // What the theatre has left on each screen, and twelve videos.
+        let laid = |width: f64, height: f64| lay_out_playlist(width, height, 12);
+        let player = |laid: PlaylistLayout| {
+            (
+                laid.player_width.round(),
+                (laid.player_width * 9.0 / 16.0).round(),
+            )
+        };
+
+        // A laptop, 1366 by 768: five across in one row, and the player no
+        // smaller than YouTube recommends, 480 by 270.
+        let laptop = laid(1330.0, 626.0);
+        assert_eq!((laptop.beside, laptop.across, laptop.rows), (false, 5, 1));
+        assert_eq!(player(laptop), (513.0, 289.0));
+        assert_eq!(laptop.panels(12), 3);
+
+        // A desktop, 1920 by 1080: seven across, still one row, as the
+        // player uses the height.
+        let desktop = laid(1884.0, 938.0);
+        assert_eq!(
+            (desktop.beside, desktop.across, desktop.rows),
+            (false, 7, 1)
+        );
+        assert!(desktop.player_width > 1000.0);
+
+        // A very wide screen, 2560 by 1267: the player is the full height,
+        // and the grid is in a column beside it, two across.
+        let wide = laid(2524.0, 1125.0);
+        assert_eq!((wide.beside, wide.across), (true, 2));
+        assert_eq!(player(wide), (2000.0, 1125.0));
+        assert_eq!((wide.rows, wide.on_a_panel(), wide.panels(12)), (4, 8, 2));
+
+        // A tablet, 768 by 1024: three across, and the player the full
+        // width. A phone, 390 by 844: two across, in two rows, as the
+        // player can't use the height.
+        let tablet = laid(732.0, 882.0);
+        assert_eq!((tablet.beside, tablet.across), (false, 3));
+        assert_eq!(tablet.player_width, 732.0);
+        let phone = laid(366.0, 716.0);
+        assert_eq!((phone.across, phone.rows, phone.panels(12)), (2, 2, 3));
+        assert_eq!(phone.player_width, 366.0);
+
+        // Fewer videos than fit: no more rows than they fill.
+        assert_eq!(lay_out_playlist(366.0, 716.0, 2).rows, 1);
+        assert_eq!(lay_out_playlist(366.0, 716.0, 2).panels(2), 1);
+
+        // One video, or a screen too short: the player and no grid.
+        let one = lay_out_playlist(1330.0, 626.0, 1);
+        assert_eq!((one.across, one.rows, one.panels(1)), (0, 0, 1));
+        assert_eq!(player(one), (1028.0, 578.0));
+        let short = laid(820.0, 310.0);
+        assert_eq!((short.across, short.rows), (0, 0));
+        assert_eq!(player(short), (551.0, 310.0));
+
+        // Before the theatre has been measured.
+        assert_eq!(laid(0.0, 0.0), PlaylistLayout::default());
     }
 
     #[test]
