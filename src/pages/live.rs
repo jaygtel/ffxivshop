@@ -19,7 +19,8 @@ use crate::components::Footer;
 use crate::live::{self, Live, Playlist, State, Video};
 use leptos::prelude::*;
 use leptos::task::spawn_local;
-use leptos_router::hooks::use_query_map;
+use leptos_router::NavigateOptions;
+use leptos_router::hooks::{use_navigate, use_query_map};
 use std::time::Duration;
 
 /// How long the page waits for the tales service.
@@ -35,6 +36,9 @@ const COUNT_EVERY: Duration = Duration::from_secs(20);
 const CANNOT_LOAD: &str = "The livestreams cannot be loaded right now. Please try again later.";
 const NO_STREAMS: &str = "There are no livestreams yet.";
 const SAMPLE: &str = " The stream, playlists and Shorts here are examples, and nothing plays. Set YOUTUBE_CHANNEL and YOUTUBE_API_KEY in .env to show your own channel.";
+
+/// The id of the overlay's heading, which names the overlay.
+const OVERLAY_TITLE: &str = "live-overlay-title";
 
 /// What YouTube's player may do inside the page.
 const PLAYER_MAY: &str = "accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture; web-share";
@@ -343,6 +347,83 @@ fn playlists_view(playlists: Vec<Playlist>) -> impl IntoView {
     }
 }
 
+/// A playlist's overlay, over the whole site. It's a dialog, opened as the
+/// browser's own modal, so the browser draws it above everything, keeps
+/// what's behind it out of reach, closes it on Escape and puts keyboard
+/// focus back on the playlist's card.
+///
+/// The address says which playlist is open (`/live?playlist=…`): the overlay
+/// opens and closes as the address changes, so Back closes it.
+///
+/// It's drawn once, outside the playlists' own view, which is drawn again
+/// whenever the playlists change: the overlay has to stay open then.
+#[component]
+fn PlaylistOverlay(playlists: Memo<Vec<Playlist>>) -> impl IntoView {
+    let wanted = use_query_map();
+    let navigate = use_navigate();
+    let dialog = NodeRef::<leptos::html::Dialog>::new();
+    // The playlist that's open: the address's, when the page has it.
+    let open = Memo::new(move |_| {
+        let id = wanted.read().get(live::PLAYLIST_KEY)?;
+        playlists.with(|playlists| playlists.iter().find(|playlist| playlist.id == id).cloned())
+    });
+    // Its ID alone, so nothing opens or closes again when only the
+    // playlist's videos or count change.
+    let open_id =
+        Memo::new(move |_| open.with(|open| open.as_ref().map(|playlist| playlist.id.clone())));
+
+    // Opens and closes with the address. While it's open the page behind
+    // doesn't scroll (assets/scss/pages/_live.scss).
+    Effect::new(move |_| {
+        let id = open_id.get();
+        browser::set_root_class("overlay-open", id.is_some());
+        let Some(dialog) = dialog.get() else {
+            return;
+        };
+        match id {
+            Some(_) if !dialog.open() => {
+                let _ = dialog.show_modal();
+            }
+            None if dialog.open() => dialog.close(),
+            _ => {}
+        }
+    });
+    on_cleanup(|| browser::set_root_class("overlay-open", false));
+
+    // Closing takes the playlist out of the address, where it is.
+    let leave = move || {
+        if open_id.get_untracked().is_none() {
+            return;
+        }
+        navigate(
+            live::ADDRESS,
+            NavigateOptions {
+                replace: true,
+                scroll: false,
+                ..NavigateOptions::default()
+            },
+        );
+    };
+
+    view! {
+        // The browser says when it has closed, as it does on Escape.
+        <dialog
+            class="live-overlay"
+            node_ref=dialog
+            aria-labelledby=OVERLAY_TITLE
+            on:close=move |_| leave()
+        >
+            <div class="window live-overlay-panel">
+                <header class="live-overlay-head">
+                    <h2 id=OVERLAY_TITLE class="live-overlay-name">
+                        {move || open.with(|open| open.as_ref().map(|playlist| playlist.title.clone()))}
+                    </h2>
+                </header>
+            </div>
+        </dialog>
+    }
+}
+
 /// The Shorts: each in its own upright frame, playing where it is.
 fn shorts_view(shorts: Vec<Video>) -> impl IntoView {
     let cards = shorts
@@ -505,6 +586,7 @@ pub fn LivePage(shop: &'static Shop) -> impl IntoView {
                     (!shorts.is_empty()).then(|| shorts_view(shorts))
                 }}
             </main>
+            <PlaylistOverlay playlists />
         </div>
         <Footer shop />
     }
