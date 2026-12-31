@@ -194,6 +194,43 @@ pub fn playlist_player_address(id: &str) -> Option<String> {
     })
 }
 
+/// Where YouTube's player is. The page sends its messages to the player
+/// here and nowhere else, and takes the player's messages only from here.
+pub const PLAYER_ORIGIN: &str = "https://www.youtube-nocookie.com";
+
+/// YouTube's player for a list of videos, which plays them in the order
+/// given and stops after the last. It's handed the page's own list, so it
+/// plays what the page shows and nothing else: a playlist on YouTube can
+/// hold videos the page leaves out.
+///
+/// `site` is the site's own address without a path, such as
+/// `https://aetherandallure.com`: the player answers the page's messages
+/// about what it is playing, and only a page at that address.
+pub fn list_player_address(ids: &[&str], site: &str) -> Option<String> {
+    let first = ids.first()?;
+    (ids.iter().all(|id| is_id(id)) && is_site(site)).then(|| {
+        format!(
+            "{PLAYER_ORIGIN}/embed/{first}?playlist={}&enablejsapi=1&origin={}&autoplay=1&rel=0",
+            ids.join(","),
+            site.replace(':', "%3A").replace('/', "%2F")
+        )
+    })
+}
+
+/// Whether `text` could be a site's address without a path: http or https,
+/// then a name or number, and perhaps a port.
+fn is_site(text: &str) -> bool {
+    text.strip_prefix("https://")
+        .or_else(|| text.strip_prefix("http://"))
+        .is_some_and(|host| {
+            !host.is_empty()
+                && host.len() <= 255
+                && host
+                    .bytes()
+                    .all(|b| b.is_ascii_alphanumeric() || matches!(b, b'.' | b'-' | b':'))
+        })
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -303,6 +340,37 @@ mod tests {
             assert_eq!(playlist_page_address(bad), None);
             assert_eq!(player_address(bad), None);
             assert_eq!(playlist_player_address(bad), None);
+        }
+    }
+
+    #[test]
+    fn a_list_plays_from_the_pages_own_videos() {
+        assert_eq!(
+            list_player_address(&["x1Y2z3A4b5C", "d6E7f8G9h0I"], "https://shop.example").as_deref(),
+            Some(
+                "https://www.youtube-nocookie.com/embed/x1Y2z3A4b5C?playlist=x1Y2z3A4b5C,d6E7f8G9h0I&enablejsapi=1&origin=https%3A%2F%2Fshop.example&autoplay=1&rel=0"
+            )
+        );
+        // On the computer the site is built on, it has a port.
+        assert!(
+            list_player_address(&["x1Y2z3A4b5C"], "http://127.0.0.1:8080")
+                .is_some_and(|address| address.contains("origin=http%3A%2F%2F127.0.0.1%3A8080&"))
+        );
+        // Nothing to play, an ID that isn't one, or a site that isn't one.
+        assert_eq!(list_player_address(&[], "https://shop.example"), None);
+        assert_eq!(
+            list_player_address(&["x1Y2z3A4b5C", "a b"], "https://shop.example"),
+            None
+        );
+        for bad in [
+            "",
+            "shop.example",
+            "https://",
+            "https://shop.example/live",
+            "https://a b",
+            "ftp://x",
+        ] {
+            assert_eq!(list_player_address(&["x1Y2z3A4b5C"], bad), None, "{bad}");
         }
     }
 
