@@ -508,6 +508,30 @@ fn reason(body: &[u8]) -> Option<String> {
         })
 }
 
+/// The playlists as the page is sent them: without the streams that aren't
+/// over yet, which only lead the page until they are. Each playlist's count
+/// follows, and one left with nothing to list isn't shown until then.
+pub fn over_only(playlists: &[Playlist], not_over: &[String]) -> Vec<Playlist> {
+    playlists
+        .iter()
+        .filter_map(|playlist| {
+            let entries: Vec<PlaylistVideo> = playlist
+                .entries
+                .iter()
+                .filter(|entry| !not_over.contains(&entry.video.id))
+                .cloned()
+                .collect();
+            (!entries.is_empty()).then(|| Playlist {
+                id: playlist.id.clone(),
+                title: playlist.title.clone(),
+                picture: playlist.picture.clone(),
+                videos: u32::try_from(entries.len()).unwrap_or(u32::MAX),
+                entries,
+            })
+        })
+        .collect()
+}
+
 /// The stream that leads the page, from the channel's uploads, newest first:
 /// the one that's live now; or else the next one scheduled; or else the
 /// newest one that has ended. None when none of them was a livestream.

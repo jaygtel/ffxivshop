@@ -453,7 +453,8 @@ impl Service {
             channel: found.channel.clone(),
             sample: false,
             feature: feature.as_ref().clone(),
-            playlists: shelves.0.clone(),
+            // No stream is named yet, so every playlist goes as it is.
+            playlists: youtube::over_only(&shelves.0, &[]),
             shorts: shelves.1.clone(),
         })
     }
