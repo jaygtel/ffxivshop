@@ -71,6 +71,19 @@ impl TheatreAddress {
     }
 }
 
+/// The site's divider for a page to draw between the parts of what it puts
+/// in the theatre, as the theatre draws one under its name.
+#[component]
+pub fn TheatreDivider() -> impl IntoView {
+    view! {
+        <span
+            class="divider-line"
+            aria-hidden="true"
+            inner_html=divider_art("theatre-part-")
+        ></span>
+    }
+}
+
 /// The theatre. It's open while `name` is something, and shut while it's
 /// nothing: the page works that out from `address`, which says what the
 /// page's address asks for.

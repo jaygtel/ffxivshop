@@ -19,8 +19,8 @@
 
 use crate::api::Shop;
 use crate::browser;
-use crate::components::{Footer, Theatre, TheatreAddress};
-use crate::live::{self, Live, Playlist, State, Video};
+use crate::components::{Footer, Theatre, TheatreAddress, TheatreDivider};
+use crate::live::{self, Live, Playlist, PlaylistVideo, State, Video};
 use leptos::prelude::*;
 use leptos::task::spawn_local;
 use std::time::Duration;
@@ -382,16 +382,16 @@ fn playlists_view(playlists: Vec<Playlist>, theatre: TheatreAddress) -> impl Int
     }
 }
 
-/// A playlist in the theatre (`Theatre`): its player, and under it how many
-/// videos it has and the way to YouTube. The playlist that's open is the one
-/// the address asks for (`/live?playlist=…`), when the page has it.
+/// A playlist in the theatre (`Theatre`): its player, the line under it, and
+/// a grid of every video in it. The playlist that's open is the one the
+/// address asks for (`/live?playlist=…`), when the page has it.
 ///
 /// Pressing a card plays at once. Someone arriving by the address has
 /// pressed nothing, and a browser won't start a video's sound for them, so
 /// they get the playlist's picture and the play button.
 ///
 /// The theatre never scrolls. `live::lay_out_playlist` works out, from the
-/// room there is, how big the player is.
+/// room there is, how big the player is and how many videos the grid shows.
 ///
 /// It's drawn once, outside the playlists' own view, which is drawn again
 /// whenever the playlists change: the theatre has to stay open and keep
@@ -470,7 +470,14 @@ fn PlaylistTheatre(playlists: Memo<Vec<Playlist>>, address: TheatreAddress) -> i
     let name = Signal::derive(move || {
         open.with(|open| open.as_ref().map(|playlist| playlist.title.clone()))
     });
-    let sizes = move || format!("--player-width: {:.0}px;", laid.get().player_width);
+    let sizes = move || {
+        let laid = laid.get();
+        format!(
+            "--player-width: {:.0}px; --across: {};",
+            laid.player_width,
+            laid.across.max(1)
+        )
+    };
     view! {
         <Theatre name address>
             <div
@@ -518,8 +525,35 @@ fn PlaylistTheatre(playlists: Memo<Vec<Playlist>>, address: TheatreAddress) -> i
                             }
                         })
                 }}
+                // The grid: as many of the playlist's videos as fit. A playlist
+                // of one video, and a screen with room only for the player,
+                // have none.
+                {move || {
+                    let each = laid.get().on_a_panel();
+                    let entries = open.with(|open| {
+                        open.as_ref().map(|playlist| playlist.entries.clone()).unwrap_or_default()
+                    });
+                    (each > 0 && entries.len() > 1)
+                        .then(|| {
+                            let cards = entries.into_iter().take(each).map(grid_card).collect_view();
+                            view! {
+                                <TheatreDivider />
+                                <ul class="live-grid">{cards}</ul>
+                            }
+                        })
+                }}
             </div>
         </Theatre>
+    }
+}
+
+/// A video in a playlist's grid: its picture and title.
+fn grid_card(entry: PlaylistVideo) -> impl IntoView {
+    view! {
+        <li class="live-grid-card">
+            <span class="tale-picture">{picture_view(entry.video.picture)}</span>
+            <span class="live-card-name">{entry.video.title}</span>
+        </li>
     }
 }
 

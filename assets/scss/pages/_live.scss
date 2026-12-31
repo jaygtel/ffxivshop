@@ -361,10 +361,11 @@
 
 // A playlist plays in the theatre (assets/scss/components/_theatre.scss),
 // which never scrolls. The page measures the room the theatre has left and
-// works out how wide the player can be, --player-width (PlaylistTheatre in
-// src/pages/live.rs, with lay_out_playlist in core/src/live.rs). The sizes
-// below that it counts on are written in core/src/live.rs too (sizes):
-// change them together.
+// works out what fits (PlaylistTheatre in src/pages/live.rs, with
+// lay_out_playlist in core/src/live.rs): how wide the player is
+// (--player-width), how many videos sit across the grid (--across) and how
+// many rows of them show. The sizes below that it counts on are written in
+// core/src/live.rs too (sizes): change them together.
 .live-playlist {
   flex: 1;
   display: grid;
@@ -393,6 +394,45 @@
   min-height: 34px;
 }
 
+// The divider over the grid has the panel's own gap on both sides: the
+// theatre gives its dividers more room beneath.
+.live-playlist .divider-line {
+  margin-bottom: 0;
+}
+
+// The grid: the videos of the panel that shows, --across of them in a row,
+// 14px apart (GAP).
+.live-grid {
+  display: grid;
+  grid-template-columns: repeat(var(--across), minmax(0, 1fr));
+  gap: 14px;
+  width: 100%;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+// A video in the grid: its picture, 16 by 9, and two lines of title, 52px
+// with its frame (TITLE).
+.live-grid-card {
+  min-width: 0;
+  border: 1px solid var(--gold-line);
+  border-radius: var(--radius);
+  background: linear-gradient(180deg, var(--glass-top), var(--glass-bottom));
+}
+
+.live-grid-card .tale-picture {
+  display: block;
+}
+
+.live-grid-card .live-card-name {
+  min-height: 2.6em;
+  margin: 6px 8px;
+  font-size: 0.9rem;
+  line-height: 1.3;
+  overflow-wrap: anywhere;
+}
+
 // Where there's only room for the player, such as a phone on its side, the
 // page leaves the line out (class bare).
 .live-playlist.bare .live-details {
@@ -409,7 +449,7 @@
 
 .live-playlist.beside .live-player {
   grid-column: 1;
-  grid-row: 1 / span 2;
+  grid-row: 1 / span 4;
   width: 100%;
 }
 
