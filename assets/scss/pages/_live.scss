@@ -6,8 +6,8 @@
 // below it; then the channel's playlists and its Shorts, each a row of
 // cards under a heading. Everything that plays is YouTube's player, which
 // only loads once the visitor presses play: until then each is its picture
-// with a play button over it. A playlist opens in an overlay over the whole
-// site (the last block here).
+// with a play button over it. A playlist opens in the theatre, over the whole
+// site (assets/scss/components/_theatre.scss).
 //
 // The playlists' cards are set like the tales' (their picture, title and
 // line come from assets/scss/components/_tale-picture.scss and
@@ -357,69 +357,16 @@
   overflow-wrap: anywhere;
 }
 
-// ---------------------------------------------------------------- overlay
+// ---------------------------------------------------------------- theatre
 
-// A playlist's overlay (PlaylistOverlay in src/pages/live.rs): a dialog the
-// browser draws above everything, the navigation bar included. It's the
-// whole screen at every size, with no frame to round off, so everything in
-// it has the most room there can be.
-//
-// It never scrolls, so the player's width follows the window's height as
-// well as its width: the player is 16 by 9, and --theatre-rest is the
-// height of everything else in the panel. That height is the panel's
-// padding, its head, the divider, the line under the player and the room
-// between them: change it when any of those change.
+// A playlist plays in the theatre (assets/scss/components/_theatre.scss),
+// which never scrolls. So the player's width follows the window's height as
+// well as its width: the player is 16 by 9, and --theatre-rest is the height
+// of everything else in the theatre. That height is the panel's padding, its
+// head, the divider, the line under the player and the room between them:
+// change it when any of those change.
 .theatre {
   --theatre-rest: 190px;
-  width: 100vw;
-  max-width: none;
-  height: 100dvh;
-  max-height: none;
-  margin: 0;
-  padding: 0;
-  border: 0;
-  background: none;
-  color: inherit;
-  overflow: hidden;
-}
-
-// What's behind the panel's glass: the page, dimmed.
-.theatre::backdrop {
-  background: rgba(4, 7, 18, 0.82);
-}
-
-// It comes in with a short fade, and the dimming with it.
-.theatre[open],
-.theatre[open]::backdrop {
-  animation: theatre-in 0.18s ease-out;
-}
-
-@keyframes theatre-in {
-  from {
-    opacity: 0;
-  }
-}
-
-// While it's open, the page behind doesn't scroll.
-html.theatre-open {
-  overflow: hidden;
-}
-
-.theatre-panel {
-  display: grid;
-  grid-template-columns: minmax(0, 1fr);
-  align-content: start;
-  gap: 14px;
-  min-height: 100%;
-  padding: 16px 18px 20px;
-  border: 0;
-  border-radius: 0;
-  box-shadow: none;
-}
-
-// A window's corner pieces sit outside its edge, which is off the screen.
-.theatre-panel::before {
-  display: none;
 }
 
 // The player is as wide as the height left for it allows, however wide the
@@ -429,93 +376,6 @@ html.theatre-open {
 .theatre .live-details {
   width: min(100%, calc((100dvh - var(--theatre-rest)) * 16 / 9));
   margin-inline: auto;
-}
-
-// The playlist's name, centred, with the close button at its right. The
-// same room is kept clear at its left, so the name stays in the middle.
-.theatre-head {
-  position: relative;
-  display: grid;
-  align-items: center;
-  min-height: 42px;
-  padding-inline: 52px;
-}
-
-.theatre-name {
-  margin: 0;
-  color: var(--gold-2);
-  font-family: var(--font-display);
-  font-size: 1.25rem;
-  font-weight: 600;
-  letter-spacing: 0.05em;
-  line-height: 1.3;
-  text-align: center;
-  overflow-wrap: anywhere;
-}
-
-// In the title's gold where the browser can fill text with a gradient, as a
-// window's title is (components/_window.scss).
-@include supports.text-clip {
-  .theatre-name {
-    background: var(--gold-text) 50% 50% / 240% 100%;
-    -webkit-background-clip: text;
-    background-clip: text;
-    -webkit-text-fill-color: transparent;
-    color: transparent;
-  }
-}
-
-// Held in the middle of the head's height by its margins, not by moving it,
-// so the small step down every button takes when pressed still shows.
-.btn.theatre-close {
-  position: absolute;
-  top: 0;
-  right: 0;
-  bottom: 0;
-  margin-block: auto;
-}
-
-// The close button's cross: two strokes in the button's own colour.
-.theatre-cross {
-  position: relative;
-  width: 14px;
-  height: 14px;
-}
-
-.theatre-cross::before,
-.theatre-cross::after {
-  content: "";
-  position: absolute;
-  top: 50%;
-  left: 0;
-  width: 100%;
-  height: 1.5px;
-  margin-top: -0.75px;
-  background: currentColor;
-}
-
-.theatre-cross::before {
-  rotate: 45deg;
-}
-
-.theatre-cross::after {
-  rotate: -45deg;
-}
-
-// The divider under the name, sized as the menu's is. It belongs to the
-// name, so there's twice the room under it that there is above: the panel's
-// own gap, and as much again.
-.theatre .divider-line {
-  display: block;
-  margin-bottom: 14px;
-}
-
-.theatre .divider {
-  display: block;
-  width: min(300px, 78%);
-  height: 22px;
-  margin: 0 auto;
-  overflow: visible;
 }
 
 // Under the player: how many videos on one side, the way to YouTube on the
@@ -557,30 +417,20 @@ html.theatre-open {
     scroll-snap-align: start;
   }
 
-  // The overlay's padding is less on a phone, for the player's sake.
+  // The theatre's padding is less on a phone.
   .theatre {
     --theatre-rest: 182px;
-  }
-
-  .theatre-panel {
-    padding: 12px 12px 16px;
   }
 }
 
 // On a short screen, such as a phone on its side, there's only room for
-// the player: the playlist's name and the close button are above it and
-// nothing else is shown. All that's left beside the player is the panel's
-// padding, its head and the gap under it.
+// the player: the line under it isn't shown. All that's left beside the
+// player is the panel's padding, its head and the gap under it.
 @include media.phone-on-side {
   .theatre {
     --theatre-rest: 80px;
   }
 
-  .theatre-panel {
-    padding: 12px;
-  }
-
-  .theatre .divider-line,
   .theatre .live-details {
     display: none;
   }
@@ -594,10 +444,5 @@ html.theatre-open {
   .live-play-mark,
   .live-card {
     transition: none;
-  }
-
-  .theatre[open],
-  .theatre[open]::backdrop {
-    animation: none;
   }
 }
