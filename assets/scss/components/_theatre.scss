@@ -7,8 +7,8 @@
 // every size, with no frame to round off, so what's in it has the most room
 // there can be. It never scrolls.
 //
-// These are its own parts: the panel, its name, the close button and the
-// divider. What plays in it is styled by the page that puts it there
+// These are its own parts: the panel, its name and the close button. What
+// plays in it is styled by the page that puts it there
 // (assets/scss/pages/_live.scss).
 .theatre {
   width: 100vw;
@@ -64,12 +64,14 @@ html.theatre-open {
 }
 
 // Its name, centred, with the close button at its right. The
-// same room is kept clear at its left, so the name stays in the middle.
+// same room is kept clear at its left, so the name stays in the middle. It's
+// taller than its button, so the name has room around it and isn't pressed
+// against what plays.
 .theatre-head {
   position: relative;
   display: grid;
   align-items: center;
-  min-height: 42px;
+  min-height: 92px;
   padding-inline: 52px;
 }
 
@@ -147,22 +149,6 @@ html.theatre-open {
   rotate: -45deg;
 }
 
-// The divider under the name, sized as the menu's is. It belongs to the
-// name, so there's twice the room under it that there is above: the panel's
-// own gap, and as much again.
-.theatre .divider-line {
-  display: block;
-  margin-bottom: 14px;
-}
-
-.theatre .divider {
-  display: block;
-  width: min(300px, 78%);
-  height: 22px;
-  margin: 0 auto;
-  overflow: visible;
-}
-
 // A phone's theatre has less padding, for the sake of what plays in it.
 @include media.phone {
   .theatre-panel {
@@ -171,15 +157,15 @@ html.theatre-open {
 }
 
 // On a short screen, such as a phone on its side, there's only room for
-// what plays: its name and the close button are above it, and the divider
-// isn't shown.
+// what plays: its name and the close button are above it, in a head no
+// taller than the button.
 @include media.phone-on-side {
   .theatre-panel {
     padding: 12px;
   }
 
-  .theatre .divider-line {
-    display: none;
+  .theatre-head {
+    min-height: 42px;
   }
 }
 

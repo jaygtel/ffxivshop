@@ -1,7 +1,6 @@
 //! The theatre: a whole-screen place where something plays, such as a
 //! playlist on the Live page. It has the name of what's playing at its top,
-//! with a close button, then the site's divider, then whatever the page puts
-//! in it.
+//! with a close button, then whatever the page puts in it.
 //!
 //! It's a dialog, opened as the browser's own modal, so the browser draws it
 //! above everything, keeps what's behind it out of reach, closes it on
@@ -12,7 +11,6 @@
 //! What's open in it is said by the page's address (`TheatreAddress`), so
 //! Back closes it and the address can be shared.
 
-use super::hero::divider_art;
 use crate::browser;
 use leptos::prelude::*;
 use leptos_router::NavigateOptions;
@@ -160,11 +158,6 @@ pub fn Theatre(
                         <span class="theatre-cross" aria-hidden="true"></span>
                     </button>
                 </header>
-                <span
-                    class="divider-line"
-                    aria-hidden="true"
-                    inner_html=divider_art("theatre-")
-                ></span>
                 {children()}
             </div>
         </dialog>

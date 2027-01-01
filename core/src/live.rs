@@ -389,7 +389,7 @@ mod sizes {
 }
 
 /// Lays a playlist of `videos` videos out in a space `width` by `height`
-/// pixels: what the theatre has left under its name and divider.
+/// pixels: what the theatre has left under its name.
 ///
 /// The player comes first. The grid goes wherever leaves the player bigger:
 /// in a column beside it, which a screen wider than it's tall has room for,
