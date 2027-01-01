@@ -122,7 +122,9 @@ const LISTEN_TRIES: u32 = 20;
 /// With `heard`, the page follows the player: once the player has loaded
 /// it's asked to say what it's doing (`live::PLAYER_LISTEN`), and `heard`
 /// gets each thing it says, as JSON (`live::PlayerSaid`). The player's
-/// address has to allow that (`live::list_player_address`).
+/// address has to allow that (`live::list_player_address`). With `ask`, the
+/// page directs the player: whatever is put there is said to the player
+/// (`live::player_play_at`), once, and taken out again.
 #[component]
 fn Player(
     key: String,
@@ -130,9 +132,21 @@ fn Player(
     title: String,
     picture: Option<String>,
     #[prop(optional, into)] heard: Option<Callback<String>>,
+    #[prop(optional)] ask: Option<RwSignal<Option<String>>>,
 ) -> impl IntoView {
     let Playing(playing) = expect_context::<Playing>();
     let frame = NodeRef::<leptos::html::Iframe>::new();
+    if let Some(ask) = ask {
+        Effect::new(move |_| {
+            let Some(message) = ask.get() else {
+                return;
+            };
+            if let Some(frame) = frame.get_untracked() {
+                browser::tell_frame(&frame, &message, live::PLAYER_ORIGIN);
+            }
+            ask.set(None);
+        });
+    }
     // Whether the player has said anything yet, and the asking until it has.
     let answered = StoredValue::new(false);
     let asking = StoredValue::new(None::<IntervalHandle>);
