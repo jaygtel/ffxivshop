@@ -394,12 +394,6 @@
   min-height: 34px;
 }
 
-// The divider over the grid has the panel's own gap on both sides: the
-// theatre gives its dividers more room beneath.
-.live-playlist .divider-line {
-  margin-bottom: 0;
-}
-
 // The grid: the videos of the panel that shows, --across of them in a row,
 // 14px apart (GAP).
 .live-grid {

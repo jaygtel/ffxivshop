@@ -320,8 +320,9 @@ mod sizes {
     pub const GAP: f64 = 14.0;
     /// The line under the player.
     pub const LINE: f64 = 34.0;
-    /// The divider over the grid.
-    pub const DIVIDER: f64 = 22.0;
+    /// The divider over the grid, 22px, and the room the theatre gives its
+    /// dividers beneath, 14px more than the gap.
+    pub const DIVIDER: f64 = 36.0;
     /// The diamonds under the grid, which show when there's more than one
     /// panel.
     pub const DIAMONDS: f64 = 44.0;
@@ -632,7 +633,7 @@ mod tests {
         // smaller than YouTube recommends, 480 by 270.
         let laptop = laid(1330.0, 626.0);
         assert_eq!((laptop.beside, laptop.across, laptop.rows), (false, 5, 1));
-        assert_eq!(player(laptop), (513.0, 289.0));
+        assert_eq!(player(laptop), (488.0, 275.0));
         assert_eq!(laptop.panels(12), 3);
 
         // A desktop, 1920 by 1080: seven across, still one row, as the
