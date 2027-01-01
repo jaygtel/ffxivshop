@@ -291,6 +291,12 @@ pub struct PlaylistLayout {
     /// Whether the line under the player shows. It doesn't where there's
     /// only room for the player.
     pub line: bool,
+    /// Whether, in place of a grid that doesn't fit, there's a row under the
+    /// player to step to the video before and the next one.
+    pub steps: bool,
+    /// Whether there's room under that row to say what's playing: its title
+    /// and a little of its description.
+    pub about: bool,
     /// How many videos sit across the grid, and how many rows of them show.
     /// Both are 0 where there's no grid: a playlist of one video, or a
     /// screen too short for anything but the player.
@@ -341,6 +347,13 @@ mod sizes {
     /// At this height and under there's only room for the player: a phone on
     /// its side (media.phone-on-side, less the theatre's own parts).
     pub const SHORT: f64 = 420.0;
+    /// The row of steps that stands in for a grid that doesn't fit, as tall
+    /// as its round buttons, and the room over it.
+    pub const STEPS: f64 = 42.0;
+    pub const OVER_STEPS: f64 = 24.0;
+    /// What's playing, under the steps: 24px over it, a title of two lines,
+    /// its line, 20px, and three lines of description.
+    pub const ABOUT: f64 = 160.0;
     /// The player is no narrower than this, which YouTube recommends (480 by
     /// 270), unless the screen is: the grid gives way first.
     pub const PLAYER: f64 = 480.0;
@@ -358,7 +371,9 @@ mod sizes {
 /// there are as many videos across as fit at one size (`sizes::VIDEO`).
 ///
 /// Where neither way leaves the player at least `sizes::PLAYER` wide, or as
-/// wide as the screen, there's no grid.
+/// wide as the screen, there's no grid. A row of steps under the player
+/// stands in for it, to go to the video before and the next one, and where
+/// the player leaves room under that, what's playing is named and described.
 pub fn lay_out_playlist(width: f64, height: f64, videos: usize) -> PlaylistLayout {
     use sizes::*;
     if width <= 0.0 || height <= 0.0 {
@@ -388,6 +403,18 @@ pub fn lay_out_playlist(width: f64, height: f64, videos: usize) -> PlaylistLayou
     if videos <= 1 {
         return alone;
     }
+    // The player and the steps, where a grid doesn't fit, and what's playing
+    // under them where the player leaves the room.
+    let stepped = {
+        let player_width = width.min(wide(height - OVER_STEPS - STEPS));
+        let left = height - player_width * 9.0 / 16.0 - OVER_STEPS - STEPS;
+        PlaylistLayout {
+            player_width,
+            steps: true,
+            about: left >= ABOUT,
+            ..PlaylistLayout::default()
+        }
+    };
     // Beside a player `player_width` wide: the grid in the column that's
     // left, under its heading, with the diamonds under it.
     let beside = |player_width: f64| {
@@ -407,6 +434,7 @@ pub fn lay_out_playlist(width: f64, height: f64, videos: usize) -> PlaylistLayou
             line: true,
             across,
             rows: rows.min(videos.div_ceil(across)),
+            ..PlaylistLayout::default()
         }
     };
     // The biggest player there can be beside the narrowest column.
@@ -423,7 +451,7 @@ pub fn lay_out_playlist(width: f64, height: f64, videos: usize) -> PlaylistLayou
         return beside(by_column);
     }
     if player_width < PLAYER.min(width) {
-        return alone;
+        return stepped;
     }
     // What the player can't use goes to more rows.
     let room = height - rest - player_width * 9.0 / 16.0;
@@ -439,6 +467,7 @@ pub fn lay_out_playlist(width: f64, height: f64, videos: usize) -> PlaylistLayou
         line: true,
         across,
         rows: rows.min(videos.div_ceil(across)),
+        ..PlaylistLayout::default()
     }
 }
 
@@ -676,11 +705,23 @@ mod tests {
         assert_eq!((window.beside, window.across, window.rows), (true, 2, 2));
         assert_eq!(player(window), (886.0, 498.0));
         let narrow = laid(824.0, 508.0);
-        assert_eq!((narrow.across, narrow.rows, narrow.line), (0, 0, true));
-        assert_eq!(player(narrow), (818.0, 460.0));
+        assert_eq!((narrow.across, narrow.rows, narrow.line), (0, 0, false));
+        assert_eq!((narrow.steps, narrow.about), (true, false));
+        assert_eq!(player(narrow), (786.0, 442.0));
+
+        // The smallest phones, 320 by 568: no grid fits either, and the
+        // player is as wide as the screen, which leaves room under the steps
+        // to say what's playing.
+        let smallest = laid(296.0, 424.0);
+        assert_eq!(
+            (smallest.across, smallest.steps, smallest.about),
+            (0, true, true)
+        );
+        assert_eq!(smallest.player_width, 296.0);
 
         // The line shows wherever there's more than the player.
         assert!(laptop.line && wide.line && phone.line && one.line);
+        assert!(!one.steps && !laptop.steps);
         assert!(!short.line);
 
         // Before the theatre has been measured.
