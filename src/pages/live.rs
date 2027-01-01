@@ -417,7 +417,8 @@ fn playlists_view(playlists: Vec<Playlist>, theatre: TheatreAddress) -> impl Int
 /// video playing.
 ///
 /// Where no grid fits, a row under the player steps to the video before and
-/// the next one (`steps_view`).
+/// the next one, and where there's room under it, the video playing is named
+/// and described (`steps_view`).
 ///
 /// It's drawn once, outside the playlists' own view, which is drawn again
 /// whenever the playlists change: the theatre has to stay open and keep
@@ -616,7 +617,8 @@ fn PlaylistTheatre(playlists: Memo<Vec<Playlist>>, address: TheatreAddress) -> i
                                 None => videos(playlist.videos),
                             };
                             if laid.get().steps {
-                                steps_view(playlist, now_playing, play).into_any()
+                                let about = laid.get().about;
+                                steps_view(playlist, now_playing, about, play).into_any()
                             } else if gridded.get() {
                                 view! {
                                     <header class="live-shelf-title live-grid-title">
@@ -711,12 +713,14 @@ fn PlaylistTheatre(playlists: Memo<Vec<Playlist>>, address: TheatreAddress) -> i
 /// What stands in for a playlist's grid where none fits: a row under the
 /// player with a round button to the video before, which video this is, and
 /// a round button to the next. A button shows only when there's a video to
-/// go to.
+/// go to. With `about`, there's room under the row to name and describe the
+/// video: its title, and the start of its description when it has one.
 ///
 /// Before the player has started, the first video is the one it will play.
 fn steps_view(
     playlist: Playlist,
     now_playing: RwSignal<Option<usize>>,
+    about: bool,
     play: impl Fn(usize) + Copy + Send + Sync + 'static,
 ) -> impl IntoView {
     let count = playlist.entries.len();
@@ -743,13 +747,27 @@ fn steps_view(
             })
         }
     };
+    let entries = StoredValue::new(playlist.entries);
     let videos = playlist.videos;
+    let said = move || {
+        let entry =
+            about.then(|| entries.with_value(|entries| entries.get(place()).cloned()))??;
+        let described = (!entry.description.is_empty())
+            .then(|| view! { <p class="live-about-words">{entry.description}</p> });
+        Some(view! {
+            <div class="live-about">
+                <h3 class="live-about-title">{entry.video.title}</h3>
+                {described}
+            </div>
+        })
+    };
     view! {
         <div class="live-steps">
             <span class="live-step-place">{step(true)}</span>
             <p class="live-when">{move || at_video(place(), videos)}</p>
             <span class="live-step-place">{step(false)}</span>
         </div>
+        {said}
     }
 }
 
