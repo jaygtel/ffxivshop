@@ -317,6 +317,15 @@ impl PlaylistLayout {
             each => videos.div_ceil(each).max(1),
         }
     }
+
+    /// How far in from the sides of a space `width` wide the steps sit, in
+    /// pixels. The theatre's close button moves in as far, to stay over the
+    /// step to the next video. Nothing where there are no steps.
+    pub fn inset(&self, width: f64) -> f64 {
+        let spare = width - self.player_width;
+        let inset = if self.steps { spare / 2.0 } else { 0.0 };
+        inset.max(0.0)
+    }
 }
 
 /// The sizes `lay_out_playlist` works from, in pixels. They're the Live
@@ -705,6 +714,9 @@ mod tests {
         let window = laid(1330.0, 508.0);
         assert_eq!((window.beside, window.across, window.rows), (true, 2, 2));
         assert_eq!(player(window), (886.0, 498.0));
+        // The steps are as far in as the player is, and so the close button.
+        assert_eq!(laid(824.0, 508.0).inset(824.0).round(), 19.0);
+        assert_eq!(laid(1330.0, 626.0).inset(1330.0), 0.0);
         let narrow = laid(824.0, 508.0);
         assert_eq!((narrow.across, narrow.rows, narrow.line), (0, 0, false));
         assert_eq!((narrow.steps, narrow.about), (true, false));
