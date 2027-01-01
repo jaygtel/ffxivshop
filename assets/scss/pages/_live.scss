@@ -407,13 +407,42 @@
   margin-top: 10px;
 }
 
+// Which video this is, between the two buttons. It's the one place a
+// playlist says how many videos it has and which of them is playing, so
+// it's drawn as the page's headings are, in the display face and in gold,
+// and not as small print. It's smaller than the video's title: 15px on a
+// phone and 17px on a wider screen.
+//
 // The words sit 1px lower than the middle of their line, so that the letters
-// themselves, which have little under their baseline, are level with the
+// themselves, which have nothing under their baseline, are level with the
 // middle of the arrows.
 .live-steps .live-when {
   position: relative;
   top: 1px;
+  color: var(--gold-2);
+  font-family: var(--font-display);
+  font-size: 0.9375rem;
+  font-weight: 600;
+  letter-spacing: 0.05em;
+  line-height: 1;
   text-align: center;
+  text-transform: capitalize;
+}
+
+@include supports.text-clip {
+  .live-steps .live-when {
+    background: var(--gold-text) 50% 50% / 240% 100%;
+    -webkit-background-clip: text;
+    background-clip: text;
+    -webkit-text-fill-color: transparent;
+    color: transparent;
+  }
+}
+
+@media (width > media.$phone-width) {
+  .live-steps .live-when {
+    font-size: 1.0625rem;
+  }
 }
 
 // Each button's place.
