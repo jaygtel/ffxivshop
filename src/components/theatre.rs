@@ -84,6 +84,10 @@ pub fn Theatre(
     /// line with them.
     #[prop(optional, into)]
     inset: Signal<f64>,
+    /// Whether the name is at its biggest: the page says so on the widest
+    /// windows, where what plays is at its biggest too.
+    #[prop(optional, into)]
+    big: Signal<bool>,
     children: Children,
 ) -> impl IntoView {
     let navigate = use_navigate();
@@ -144,6 +148,7 @@ pub fn Theatre(
             <div class="window theatre-panel">
                 <header
                     class="theatre-head"
+                    class:big=move || big.get()
                     style=move || format!("--theatre-inset: {:.0}px;", inset.get())
                 >
                     <h2 id=TITLE class="theatre-name">

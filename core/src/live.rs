@@ -358,8 +358,9 @@ pub enum Shape {
     /// tablet on its side.
     Column,
     /// The player at the left, as tall as the space allows, and everything
-    /// else in a column at its right: the words in a box, then the videos.
-    /// A window much wider than it's tall, with more room around its parts.
+    /// else in a column at its right: the words in a box, then the videos,
+    /// then the steps. A window much wider than it's tall, with more room
+    /// around its parts.
     Wide,
     /// Only the player, with a step at each side of it: a phone held
     /// sideways.
@@ -399,6 +400,15 @@ pub struct Arrangement {
     /// share it, and each picture takes what its title leaves. Otherwise
     /// each video is as tall as its picture, 16 by 9, and its title.
     pub fitted: bool,
+    /// In the wide arrangement, how tall the box the words are in is: its
+    /// own height and as many more whole lines of description as the column
+    /// has height left for. It goes by the window alone, so nothing under
+    /// the box moves as the video changes.
+    pub box_height: f64,
+    /// In the wide arrangement, the room kept above and below its parts.
+    /// It's more than the room at their sides where the player has given up
+    /// width to its column, and so is shorter than the space.
+    pub edge: f64,
     /// Whether there are steps to the video before and the next one: there
     /// are wherever there's more than one video.
     pub steps: bool,
@@ -411,6 +421,17 @@ impl Arrangement {
     /// How many videos show at once.
     pub fn shown(&self) -> usize {
         self.across * self.rows
+    }
+
+    /// How far in from the theatre's sides the arrangement's parts sit: only
+    /// the wide arrangement's do. The theatre moves its close button in as
+    /// far, so it stays over the step to the next video.
+    pub fn side(&self) -> f64 {
+        if self.shape == Shape::Wide {
+            sizes::EDGE
+        } else {
+            0.0
+        }
     }
 
     /// Which of a playlist's videos show while the one at `place` plays,
@@ -508,12 +529,18 @@ mod sizes {
     /// at each edge, and this much between the player and the column.
     pub const EDGE: f64 = 24.0;
     pub const WIDE_BESIDE: f64 = 48.0;
-    /// In its column, the box the words are in, and what's around the
-    /// videos: the room over the box, the line under it and the room either
-    /// side of that; then the room between the videos and the steps.
+    /// In its column, the box the words are in: a title of one line, eight
+    /// lines of description and the button under them, at their biggest.
+    /// Then what's around the videos: 6px over the box, 35px under it, a
+    /// line, and 39px; and under the videos 21px, the line over the steps,
+    /// and 12px.
     pub const BOX: f64 = 299.0;
-    pub const AROUND_BOX: f64 = 82.0;
-    pub const UNDER_VIDEOS: f64 = 41.0;
+    pub const AROUND_BOX: f64 = 81.0;
+    pub const UNDER_VIDEOS: f64 = 34.0;
+    /// A line of the description in the box, at its biggest and otherwise:
+    /// the box grows by whole lines.
+    pub const BOX_LINE_BIG: f64 = 23.2;
+    pub const BOX_LINE: f64 = 20.88;
     /// From this width the theatre's name, the video's title and the place
     /// are at their biggest: a window 2000px wide, less the theatre's
     /// padding.
@@ -550,9 +577,14 @@ mod sizes {
 ///
 /// A window so wide that a player of nearly its full height still leaves a
 /// column (`sizes::COLUMN`) gets the wide arrangement instead: everything
-/// but the player is in that column, the words in a box and the videos
-/// under it, and there's more room around the parts. One video has no use
-/// for it, and gets the column.
+/// but the player is in that column, the words in a box, the videos under
+/// it and the steps at its foot, and there's more room around the parts.
+/// A window a little too tall for that gets it too, where the column
+/// arrangement would have no height under its player for the videos: the
+/// player gives up width to leave the column its own, and the arrangement
+/// sits in the middle of the height. The box takes the height the rows of
+/// videos leave, a whole line of description at a time. One video has no
+/// use for the wide arrangement, and gets the column.
 ///
 /// The videos never take more room than there are videos to fill it. A row
 /// has no more across than there are videos, where cards that wide still
@@ -582,18 +614,46 @@ pub fn arrange_playlist(width: f64, height: f64, videos: usize) -> Arrangement {
         tall((row - GAP * (across as f64 - 1.0)) / across as f64) + ONE_LINE
     };
 
+    // With a column: the player beside the narrowest column there can be.
+    // That's COLUMN, unless it leaves the player under COMFORT, when the
+    // column gives up width, as far as NARROW_COLUMN, to bring it up. The
+    // videos are in the band under the player, in rows as wide as it is.
+    let beside = {
+        let player = width - BESIDE - COLUMN;
+        let player = if player >= COMFORT {
+            player
+        } else {
+            COMFORT.min(width - BESIDE - NARROW_COLUMN)
+        };
+        player.min(wide(height))
+    };
+    let column_fits = width > height && beside >= PLAYER;
+    let band = height - tall(beside) - OVER_VIDEOS;
+
     // Wide: the player as tall as the space, less the room at the edges,
     // where that leaves a column beside it with room for a row of videos
-    // between the box and the steps. The videos are two across, each with
-    // two lines of title.
+    // between the box and the steps. Where it would leave the column under
+    // COLUMN, and the column arrangement has no height for the videos, the
+    // player gives up width to leave the column that much. The videos are
+    // two across, each with two lines of title, in as many rows as fit.
+    // What the rows leave goes to the box, a whole line at a time.
     if steps {
-        let inside = height - 2.0 * EDGE;
-        let player_width = wide(inside);
-        let column = width - 2.0 * EDGE - WIDE_BESIDE - player_width;
+        let shared = width - 2.0 * EDGE - WIDE_BESIDE;
+        let full = wide(height - 2.0 * EDGE);
+        let gives_way = column_fits && band < PICTURES && shared - full < COLUMN;
+        let (player_width, column) = if gives_way {
+            (shared - COLUMN, COLUMN)
+        } else {
+            (full, shared - full)
+        };
+        let inside = tall(player_width);
         let each = tall((column - GAP) / 2.0) + TITLE;
         let room = inside - BOX - AROUND_BOX - UNDER_VIDEOS - STEPS;
         let rows = ((room + GAP) / (each + GAP)).floor();
         if column >= COLUMN && rows >= 1.0 {
+            let big = width >= BIG;
+            let line = if big { BOX_LINE_BIG } else { BOX_LINE };
+            let left = room - rows * each - (rows - 1.0) * GAP;
             return Arrangement {
                 shape: Shape::Wide,
                 player_width,
@@ -601,8 +661,10 @@ pub fn arrange_playlist(width: f64, height: f64, videos: usize) -> Arrangement {
                 across: 2,
                 rows: rows as usize,
                 fitted: false,
+                box_height: BOX + (left / line).floor() * line,
+                edge: (height - inside) / 2.0,
                 steps,
-                big: width >= BIG,
+                big,
             };
         }
     }
@@ -634,21 +696,9 @@ pub fn arrange_playlist(width: f64, height: f64, videos: usize) -> Arrangement {
         (Videos::Cards, across, rows, fitted)
     };
 
-    // With a column: the player beside the narrowest column there can be.
-    // That's COLUMN, unless it leaves the player under COMFORT, when the
-    // column gives up width, as far as NARROW_COLUMN, to bring it up. The
-    // videos are in the band under the player, in rows as wide as it is.
-    let beside = {
-        let player = width - BESIDE - COLUMN;
-        let player = if player >= COMFORT {
-            player
-        } else {
-            COMFORT.min(width - BESIDE - NARROW_COLUMN)
-        };
-        player.min(wide(height))
-    };
-    if width > height && beside >= PLAYER {
-        let band = height - tall(beside) - OVER_VIDEOS;
+    // The column: the videos are in the band under the player, in rows as
+    // wide as it is.
+    if column_fits {
         let (kind, across, rows, fitted) = banded(beside, band);
         return Arrangement {
             shape: Shape::Column,
@@ -704,6 +754,16 @@ pub fn arrange_playlist(width: f64, height: f64, videos: usize) -> Arrangement {
         steps,
         ..Arrangement::default()
     }
+}
+
+/// Whether a description has more than the wide arrangement's box shows,
+/// so the box offers the rest. It has where it's in more than one paragraph,
+/// as the box shows only the first, or where that paragraph is taller
+/// (`whole`) than the room the box has for it (`room`): both in pixels, as
+/// the page measured them, and nothing until it has.
+pub fn more_to_read(paragraphs: usize, whole: Option<f64>, room: Option<f64>) -> bool {
+    let too_tall = matches!((whole, room), (Some(whole), Some(room)) if whole > room + 0.5);
+    paragraphs > 1 || too_tall
 }
 
 /// Lays a playlist of `videos` videos out in a space `width` by `height`
@@ -1237,18 +1297,48 @@ mod tests {
 
         // A very wide window, 2560 by 1267: the wide arrangement. The
         // player is 48px short of the full height, the column is 513px, and
-        // three rows of two cards fit between its box and its steps.
+        // three rows of two cards fit between its box and its steps. They
+        // leave under a line of description, so the box is its own height.
         let wide = arranged(2524.0, 1125.0);
         assert_eq!(wide.shape, Shape::Wide);
         assert_eq!(player(wide), (1915.0, 1077.0));
         assert_eq!(videos(wide), (Videos::Cards, 2, 3));
         assert_eq!(wide.showing(6, 12), (6, 12));
         assert!(wide.big && wide.steps);
+        assert_eq!(
+            (wide.box_height, wide.edge, wide.side()),
+            (299.0, 24.0, 24.0)
+        );
+        // The same screen with the browser at its full size, 2560 by 1322:
+        // a player that tall would leave the column 416px, and the column
+        // arrangement has no height under its player for the videos. So the
+        // player gives up 4px of width, the column is 420px, and there's a
+        // little more room above and below. Its three rows of smaller cards
+        // leave the box six more lines.
+        let taller = arranged(2524.0, 1180.0);
+        assert_eq!(taller.shape, Shape::Wide);
+        assert_eq!(player(taller), (2008.0, 1130.0));
+        assert_eq!(videos(taller), (Videos::Cards, 2, 3));
+        assert_eq!(taller.edge, 25.25);
+        assert!((taller.box_height - (299.0 + 6.0 * 23.2)).abs() < 0.001);
+        // Taller again, 2560 by 1440: the column arrangement has the height
+        // for a row of pictures under its player, so it's that.
+        let tallest = arranged(2524.0, 1298.0);
+        assert_eq!(tallest.shape, Shape::Column);
+        assert_eq!(videos(tallest).0, Videos::Pictures);
         // A narrower window of the same shape, 1920 by 950: wide, but its
-        // name and titles aren't at their biggest.
+        // name and titles aren't at their biggest, and the lines its box
+        // grows by are the smaller ones.
         let narrower = arranged(1884.0, 808.0);
         assert_eq!((narrower.shape, narrower.big), (Shape::Wide, false));
         assert_eq!(videos(narrower), (Videos::Cards, 2, 1));
+        assert!((narrower.box_height - (299.0 + 6.0 * 20.88)).abs() < 0.001);
+        // A 1920 by 1080 screen with the browser at its full size, about
+        // 1920 by 969: the player gives up width there too.
+        let full_hd = arranged(1884.0, 827.0);
+        assert_eq!((full_hd.shape, full_hd.big), (Shape::Wide, false));
+        assert_eq!(player(full_hd), (1368.0, 770.0));
+        assert_eq!(videos(full_hd), (Videos::Cards, 2, 1));
         // The low, wide window above has a column beside a full-height
         // player too, but no room in it for a row of videos.
         assert_eq!(low.shape, Shape::Column);
@@ -1272,10 +1362,32 @@ mod tests {
         assert!(short.steps);
         assert!(!arrange_playlist(820.0, 310.0, 1).steps);
 
-        // No other screen here is one of the widest.
+        // No other screen here is one of the widest, and only the wide
+        // arrangement's parts sit in from the theatre's sides.
         assert!(!tablet.big && !phone.big && !short.big && !desktop.big);
+        assert_eq!(
+            (desktop.side(), desktop.box_height, desktop.edge),
+            (0.0, 0.0, 0.0)
+        );
         // Before the theatre has been measured.
         assert_eq!(arranged(0.0, 0.0), Arrangement::default());
+    }
+
+    #[test]
+    fn the_box_offers_the_rest_of_a_long_description() {
+        // One paragraph that fits the room the box has for it: nothing more.
+        assert!(!more_to_read(1, Some(139.0), Some(238.0)));
+        // One that's taller than its room, by more than the rounding of the
+        // browser's whole pixels.
+        assert!(more_to_read(1, Some(325.0), Some(238.0)));
+        assert!(!more_to_read(1, Some(238.0), Some(238.0)));
+        // More paragraphs than the first, however short that one is, and
+        // before the page has measured anything.
+        assert!(more_to_read(2, Some(23.0), Some(238.0)));
+        assert!(more_to_read(3, None, None));
+        // Nothing measured yet, or no description at all.
+        assert!(!more_to_read(1, None, None));
+        assert!(!more_to_read(0, None, Some(238.0)));
     }
 
     #[test]

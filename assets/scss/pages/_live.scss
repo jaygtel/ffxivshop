@@ -707,8 +707,11 @@
 // How a playlist is arranged now (arrange_playlist in core/src/live.rs, and
 // its sizes): the player, the playlist's videos, and what's playing, in
 // words. The page says which arrangement the screen gets (classes upright,
-// tall, column and sides), how wide the player is (--player-width), and how
-// many videos sit across and in how many rows (--across, --rows).
+// tall, column, wide and sides), how wide the player is (--player-width),
+// and how many videos sit across and in how many rows (--across, --rows).
+// For a very wide window it also says how tall the box of words is and how
+// much room is kept above and below (--box, --edge), and whether the sizes
+// are at their biggest (class big).
 
 // Upright, on a tablet or a phone: the player, a row of videos under it, and
 // the words under them with all the height that's left.
@@ -768,6 +771,32 @@
 .live-playlist.tall .live-words {
   grid-area: 2 / 2;
   align-self: stretch;
+}
+
+// Wide, in a window so wide that a player of nearly its full height leaves
+// a column beside it: the player at the left, and everything else in the
+// column, 48px away (WIDE_BESIDE). There's 24px more room at each side
+// (EDGE), and as much above and below, or more where the page says so
+// (--edge). The column's three rows are the box of words, the videos with
+// all the height the others leave, and the steps. The words' own element
+// steps aside for that, so its box and its steps are the column's rows.
+.live-playlist.wide {
+  grid-template-columns: var(--player-width) minmax(0, 1fr);
+  grid-template-rows: auto minmax(0, 1fr) auto;
+  align-content: stretch;
+  justify-items: stretch;
+  gap: 0 48px;
+  padding: var(--edge) 24px;
+}
+
+.live-playlist.wide .live-player {
+  grid-area: 1 / 1 / -1 / 2;
+  align-self: start;
+  width: 100%;
+}
+
+.live-playlist.wide .live-words {
+  display: contents;
 }
 
 // The playlist's videos that show: --across of them in a row, 14px apart
@@ -939,6 +968,106 @@
   border-top: 1px solid var(--gold-faint);
   border-image: linear-gradient(90deg, rgba(217, 180, 90, 0) 0%, rgba(217, 180, 90, 0.36) 14%,
     rgba(217, 180, 90, 0.36) 86%, rgba(217, 180, 90, 0)) 1;
+}
+
+// The wide arrangement's box: the title, the first paragraph of the
+// description, and a button where there's more to read. It starts 6px under
+// the column's top, and it's one height for every video (--box: 299px, and
+// whole lines more where the column has height to spare), so the videos
+// under it don't move as the video changes.
+.live-box {
+  grid-area: 1 / 2;
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  min-height: 0;
+  height: var(--box);
+  margin-top: 6px;
+}
+
+// The description's part of the box has the height the title leaves.
+.live-about {
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  min-height: 0;
+  margin-top: 14px;
+}
+
+// The first paragraph, pulled in from the right as the title is.
+.live-start {
+  flex: 0 1 auto;
+  min-height: 0;
+  margin: 0;
+  padding-right: 7%;
+  overflow: hidden;
+  font-size: 0.9rem;
+  line-height: 1.45;
+  overflow-wrap: anywhere;
+}
+
+// Where there's more than fits (class more), it's cut to as many whole
+// lines as leave room for the button, 18px under it and 34px tall.
+.live-about.more .live-start {
+  max-height: round(down, calc(100% - 52px), 1lh);
+}
+
+.live-more {
+  flex: none;
+  margin-top: 18px;
+}
+
+// The videos there: 35px under the box is a line, and the videos start 39px
+// under that. The rows share the height as far as 21px over the steps'
+// line: each card is its own height from its top, and what's left of its
+// row is under its title. That's little more than a line of the description
+// at most, as the box has taken every whole line.
+.live-playlist.wide .live-videos {
+  grid-area: 2 / 2;
+  grid-template-rows: repeat(var(--rows), minmax(0, 1fr));
+  align-self: stretch;
+  min-height: 0;
+  margin: 35px 0 21px;
+  padding-top: 39px;
+  border-top: 1px solid var(--gold-faint);
+  border-image: linear-gradient(90deg, rgba(217, 180, 90, 0) 0%, rgba(217, 180, 90, 0.36) 14%,
+    rgba(217, 180, 90, 0.36) 86%, rgba(217, 180, 90, 0)) 1;
+}
+
+// Two across, a card there has the width for two lines of title (TITLE):
+// it's the card's own look, which a row under the player cuts to one line.
+.live-playlist.wide .live-videos .live-card-name {
+  display: -webkit-box;
+  min-height: 2.6em;
+  margin: 6px 8px;
+  font-size: 0.9rem;
+  line-height: 1.3;
+  white-space: normal;
+}
+
+// The steps there end level with the player's bottom, 12px under their
+// line.
+.live-playlist.wide .live-steps {
+  grid-area: 3 / 2;
+  align-self: end;
+  margin-top: 0;
+  padding-top: 12px;
+}
+
+// On the widest windows (class big) the video's title, the description in
+// the box and the place between the steps are at their biggest: 29px, 16px
+// and 20px, under a name of 44px.
+.live-playlist.big .live-words-title h3 {
+  font-size: 1.8125rem;
+}
+
+.live-playlist.big .live-start {
+  font-size: 1rem;
+}
+
+.live-playlist.big .live-steps .live-when {
+  font-size: 1.25rem;
 }
 
 // On a phone everything else in the theatre is centred, so the title is

@@ -415,9 +415,10 @@ fn playlists_view(playlists: Vec<Playlist>, theatre: TheatreAddress) -> impl Int
 ///
 /// The words are the video's title, its description, and the steps to the
 /// video before and the next one (`words_view`). The description is the one
-/// part that scrolls, and the steps stay at the foot of the words. On a
-/// short screen, a phone held sideways, there are only the two steps, at the
-/// player's sides.
+/// part that scrolls, and the steps stay at the foot of the words. A very
+/// wide window has the start of the description in a box instead, over the
+/// videos (`box_view`). On a short screen, a phone held sideways, there are
+/// only the two steps, at the player's sides.
 ///
 /// It's drawn once, outside the playlists' own view, which is drawn again
 /// whenever the playlists change: the theatre has to stay open and keep
@@ -523,36 +524,41 @@ fn PlaylistTheatre(playlists: Memo<Vec<Playlist>>, address: TheatreAddress) -> i
     let name = Signal::derive(move || {
         open.with(|open| open.as_ref().map(|playlist| playlist.title.clone()))
     });
-    // On a short screen the steps sit in from the theatre's sides, and the
-    // close button moves in to stay in line with them.
+    // On a short screen the steps sit in from the theatre's sides, and in a
+    // very wide window everything does. The close button moves in to stay
+    // in line with them.
     let inset = Signal::derive(move || {
         let (width, height) = room.get();
-        if arranged.get().shape == live::Shape::Sideways {
+        let arranged = arranged.get();
+        if arranged.shape == live::Shape::Sideways {
             live::lay_out_playlist(width, height, videos_in.get()).inset(width)
         } else {
-            0.0
+            arranged.side()
         }
     });
+    // On the widest windows the theatre's name is at its biggest, as the
+    // video's title and the place are (class big).
+    let big = Signal::derive(move || arranged.get().big);
     let sizes = move || {
         let arranged = arranged.get();
         format!(
-            "--player-width: {:.0}px; --across: {}; --rows: {};",
+            "--player-width: {:.0}px; --across: {}; --rows: {}; --box: {:.2}px; --edge: {:.2}px;",
             arranged.player_width,
             arranged.across.max(1),
-            arranged.rows.max(1)
+            arranged.rows.max(1),
+            arranged.box_height,
+            arranged.edge
         )
     };
     view! {
-        <Theatre name address inset>
+        <Theatre name address inset big>
             <div
                 class="live-playlist"
                 class:upright=move || arranged.get().shape == live::Shape::Upright
                 class:tall=move || arranged.get().shape == live::Shape::Tall
-                // A very wide window is drawn with a column until its own
-                // arrangement is.
-                class:column=move || {
-                    matches!(arranged.get().shape, live::Shape::Column | live::Shape::Wide)
-                }
+                class:column=move || arranged.get().shape == live::Shape::Column
+                class:wide=move || arranged.get().shape == live::Shape::Wide
+                class:big=move || arranged.get().big
                 class:sides=move || {
                     let arranged = arranged.get();
                     arranged.shape == live::Shape::Sideways && arranged.steps
@@ -585,7 +591,7 @@ fn PlaylistTheatre(playlists: Memo<Vec<Playlist>>, address: TheatreAddress) -> i
                 {move || {
                     let arranged = arranged.get();
                     let (first, end) = showing.get();
-                    (end > first && arranged.shape != live::Shape::Wide)
+                    (end > first)
                         .then(|| {
                             let entries = open.with(|open| {
                                 open.as_ref().map(|playlist| playlist.entries.clone()).unwrap_or_default()
@@ -632,6 +638,8 @@ fn PlaylistTheatre(playlists: Memo<Vec<Playlist>>, address: TheatreAddress) -> i
                                         )
                                     })
                                     .into_any()
+                            } else if arranged.shape == live::Shape::Wide {
+                                box_view(playlist, now_playing, play).into_any()
                             } else {
                                 words_view(playlist, now_playing, arranged.steps, play).into_any()
                             }
@@ -705,6 +713,102 @@ fn words_view(
                 </h3>
             </div>
             {described}
+            {row}
+        </div>
+    }
+}
+
+/// What's playing in a very wide window, in words: a box with the video's
+/// title over a line of its own and the first paragraph of its description,
+/// and the steps. The styles put the playlist's videos between the two.
+///
+/// The box is one height for every video (`Arrangement::box_height`), so
+/// nothing under it moves as the video changes. Where the description has
+/// more than the box shows, there's a button under it for the rest: the
+/// page measures whether the first paragraph fits
+/// (`live::more_to_read`), once it's drawn and whenever the title takes
+/// more or fewer lines, as it can when its font arrives.
+///
+/// Before the player has started, the first video is the one it will play.
+fn box_view(
+    playlist: Playlist,
+    now_playing: RwSignal<Option<usize>>,
+    play: impl Fn(usize) + Copy + Send + Sync + 'static,
+) -> impl IntoView {
+    let count = playlist.entries.len();
+    let row = steps_view(count, playlist.videos, now_playing, play);
+    let entries = StoredValue::new(playlist.entries);
+    let entry = Memo::new(move |_| {
+        let place = now_playing.get().unwrap_or(0).min(count.saturating_sub(1));
+        entries.with_value(|entries| entries.get(place).cloned())
+    });
+    // Whether there's more of the description than the box shows.
+    let more = RwSignal::new(false);
+    let measure = move || {
+        let paragraphs = entry.with_untracked(|entry| {
+            entry
+                .as_ref()
+                .map(|entry| paragraphs(&entry.description).len())
+                .unwrap_or_default()
+        });
+        // The paragraph's whole height, and the room the box has for it
+        // with no button under it.
+        let whole = browser::heights(".live-start").map(|(_, whole)| whole);
+        let room = browser::heights(".live-about").map(|(room, _)| room);
+        let now = live::more_to_read(paragraphs, whole, room);
+        if more.get_untracked() != now {
+            more.set(now);
+        }
+    };
+    // Measured a frame after each video is drawn, when its words are on the
+    // page, and whenever the title changes height.
+    Effect::new(move |_| {
+        entry.track();
+        request_animation_frame(measure);
+    });
+    let watch = StoredValue::new_local(None::<browser::SizeWatch>);
+    Effect::new(move |_| {
+        watch.set_value(browser::watch_size(".live-box .live-words-title", measure));
+    });
+    let described = move || {
+        let first = entry.with(|entry| {
+            entry
+                .as_ref()
+                .and_then(|entry| paragraphs(&entry.description).into_iter().next())
+        });
+        first.map(|first| {
+            view! {
+                <div class="live-about" class:more=move || more.get()>
+                    <p class="live-start">{first}</p>
+                    {move || {
+                        more.get()
+                            .then(|| {
+                                // TODO: it opens the whole description in the
+                                // videos' place. Until that's built it does
+                                // nothing.
+                                view! {
+                                    <button type="button" class="btn live-more">
+                                        "Read more"
+                                    </button>
+                                }
+                            })
+                    }}
+                </div>
+            }
+        })
+    };
+    view! {
+        <div class="live-words">
+            <div class="live-box">
+                <div class="live-words-title">
+                    <h3>
+                        {move || {
+                            entry.with(|entry| entry.as_ref().map(|entry| entry.video.title.clone()))
+                        }}
+                    </h3>
+                </div>
+                {described}
+            </div>
             {row}
         </div>
     }

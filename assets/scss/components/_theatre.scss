@@ -147,6 +147,13 @@ html.theatre-open {
     padding-inline: calc(var(--theatre-inset, 0px) + 70px);
   }
 
+  // On the widest windows the page asks for the name at its biggest (class
+  // big): what plays there is at its biggest too, and a smaller name was
+  // lost above it.
+  .theatre-head.big {
+    --theatre-name-size: 2.75rem;
+  }
+
   .theatre-head::before,
   .theatre-head::after {
     content: "";
