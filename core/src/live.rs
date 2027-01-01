@@ -340,6 +340,87 @@ impl PlaylistLayout {
     }
 }
 
+/// Where a playlist's parts go in the theatre. The player comes first on
+/// every screen, so which of these a screen gets is whichever leaves the
+/// player biggest (`arrange_playlist`).
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
+pub enum Shape {
+    /// The player as wide as the space, the playlist's videos in a row under
+    /// it, and under them what's playing, in words: a tablet or a phone held
+    /// upright.
+    #[default]
+    Upright,
+    /// The player at the left with the videos under it, and the words in a
+    /// column at its right as tall as the space: a laptop, a desktop, a
+    /// tablet on its side.
+    Column,
+    /// The player at the left, as tall as the space allows, and everything
+    /// else in a column at its right: the words in a box, then the videos.
+    /// A window much wider than it's tall, with more room around its parts.
+    Wide,
+    /// Only the player, with a step at each side of it: a phone held
+    /// sideways.
+    Sideways,
+}
+
+/// How a playlist's videos are shown beside what's playing.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
+pub enum Videos {
+    /// Not at all: there's one video, or no room. The steps still go from
+    /// one to the next.
+    #[default]
+    Hidden,
+    /// Their pictures alone, in one row: where there's too little height
+    /// for a title under each.
+    Pictures,
+    /// Cards: a picture with the video's title under it.
+    Cards,
+}
+
+/// How a playlist is arranged in the theatre: the player, the playlist's
+/// videos, and what's playing, in words. The theatre never scrolls, so the
+/// videos that show are the ones that fit, and they follow the player
+/// through the playlist.
+#[derive(Debug, Clone, Copy, Default, PartialEq)]
+pub struct Arrangement {
+    /// Where the parts go.
+    pub shape: Shape,
+    /// How wide the player is, in pixels. It's 16 by 9.
+    pub player_width: f64,
+    /// How the videos are shown, how many sit across, and how many rows of
+    /// them there are. Both numbers are 0 where they're hidden.
+    pub videos: Videos,
+    pub across: usize,
+    pub rows: usize,
+    /// Whether there are steps to the video before and the next one: there
+    /// are wherever there's more than one video.
+    pub steps: bool,
+    /// Whether the theatre's name, the video's title and the place are at
+    /// their biggest: on the widest windows.
+    pub big: bool,
+}
+
+impl Arrangement {
+    /// How many videos show at once.
+    pub fn shown(&self) -> usize {
+        self.across * self.rows
+    }
+
+    /// Which of a playlist's videos show while the one at `place` plays,
+    /// both counted from 0: the first of them, and the one after the last.
+    /// They're taken a group at a time, so the videos only change when the
+    /// player leaves the group that shows. Nothing where they're hidden.
+    pub fn showing(&self, place: usize, videos: usize) -> (usize, usize) {
+        match self.shown() {
+            0 => (0, 0),
+            each => {
+                let first = place.min(videos.saturating_sub(1)) / each * each;
+                (first, (first + each).min(videos))
+            }
+        }
+    }
+}
+
 /// The sizes `lay_out_playlist` works from, in pixels. They're the Live
 /// page's own, set in assets/scss/pages/_live.scss: change them together.
 mod sizes {
@@ -794,6 +875,31 @@ mod tests {
 
         // Before the theatre has been measured.
         assert_eq!(laid(0.0, 0.0), PlaylistLayout::default());
+    }
+
+    #[test]
+    fn the_videos_that_show_follow_the_player() {
+        // Two rows of three, and fourteen videos: six show at a time, and
+        // the last group has the two that are left.
+        let six = Arrangement {
+            videos: Videos::Cards,
+            across: 3,
+            rows: 2,
+            ..Arrangement::default()
+        };
+        assert_eq!(six.shown(), 6);
+        assert_eq!(six.showing(0, 14), (0, 6));
+        assert_eq!(six.showing(5, 14), (0, 6));
+        assert_eq!(six.showing(6, 14), (6, 12));
+        assert_eq!(six.showing(13, 14), (12, 14));
+        // A place past the end, which a player mid-change can give.
+        assert_eq!(six.showing(20, 14), (12, 14));
+        // Fewer videos than fit, and none.
+        assert_eq!(six.showing(1, 4), (0, 4));
+        assert_eq!(six.showing(0, 0), (0, 0));
+        // Hidden: nothing shows.
+        let hidden = Arrangement::default();
+        assert_eq!((hidden.shown(), hidden.showing(3, 14)), (0, (0, 0)));
     }
 
     #[test]
