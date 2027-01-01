@@ -137,6 +137,9 @@ html.theatre-open {
 // sits on the end of the line, so it's raised by as much.
 @media (width > media.$phone-width) and (height > media.$on-side-height) {
   .theatre-head {
+    // The name is bigger here too: it's the theatre's title, and at a
+    // phone's size it was lost on a screen this wide.
+    --theatre-name-size: 1.6875rem;
     --theatre-rise: calc(var(--theatre-name-size) * 0.068);
     grid-template-columns: 1fr minmax(0, auto) 1fr;
     column-gap: 28px;
