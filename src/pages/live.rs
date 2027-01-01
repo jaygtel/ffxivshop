@@ -697,7 +697,7 @@ fn words_view(
     };
     view! {
         <div class="live-words">
-            <div class="live-title">
+            <div class="live-words-title">
                 <h3>
                     {move || {
                         entry.with(|entry| entry.as_ref().map(|entry| entry.video.title.clone()))

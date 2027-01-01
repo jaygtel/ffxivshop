@@ -858,8 +858,10 @@
 
 // The title, at most two lines of it, over a line that's only as wide as
 // the title is. It stops short of the column's right edge, where the line
-// over the steps has faded, as the description does.
-.live-title {
+// over the steps has faded, as the description does. Its class is its own:
+// live-title is the title of the stream that leads this page and the Home
+// page, and these styles would reach it there.
+.live-words-title {
   flex: none;
   align-self: start;
   max-width: 93%;
@@ -869,7 +871,7 @@
     rgba(217, 180, 90, 0.36) 86%, rgba(217, 180, 90, 0)) 1;
 }
 
-.live-title h3 {
+.live-words-title h3 {
   display: -webkit-box;
   -webkit-box-orient: vertical;
   -webkit-line-clamp: 2;
@@ -886,7 +888,7 @@
 }
 
 @include supports.text-clip {
-  .live-title h3 {
+  .live-words-title h3 {
     background: var(--gold-text) 50% 50% / 240% 100%;
     -webkit-background-clip: text;
     background-clip: text;
@@ -943,13 +945,13 @@
 // too, at the phone's size, and the description is a block in the middle
 // with its lines still starting at its left.
 @include media.phone {
-  .live-title {
+  .live-words-title {
     align-self: center;
     max-width: 100%;
     text-align: center;
   }
 
-  .live-title h3 {
+  .live-words-title h3 {
     font-size: 1.0625rem;
   }
 
