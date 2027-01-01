@@ -407,7 +407,12 @@
   margin-top: 10px;
 }
 
+// The words sit 1px lower than the middle of their line, so that the letters
+// themselves, which have little under their baseline, are level with the
+// middle of the arrows.
 .live-steps .live-when {
+  position: relative;
+  top: 1px;
   text-align: center;
 }
 
