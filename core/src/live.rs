@@ -480,6 +480,15 @@ mod sizes {
     /// of description, and the steps.
     pub const OVER_WORDS: f64 = 24.0;
     pub const WORDS: f64 = 180.0;
+    /// With a column, the player isn't left narrower than this while the
+    /// column can give up width, and the column is never narrower than
+    /// this.
+    pub const COMFORT: f64 = 600.0;
+    pub const NARROW_COLUMN: f64 = 320.0;
+    /// The least height of the band under the player for a row of cards,
+    /// and for a row of pictures alone.
+    pub const CARDS: f64 = 131.0;
+    pub const PICTURES: f64 = 90.0;
 }
 
 /// Arranges a playlist of `videos` videos in a space `width` by `height`
@@ -488,10 +497,17 @@ mod sizes {
 /// On a short screen that's wider than its player (a phone held sideways)
 /// there's the player alone, with a step at each side of it.
 ///
-/// Otherwise the player is as wide as the space. Under it is one row of the
+/// Otherwise the player comes first, and the screen gets whichever of two
+/// arrangements leaves it bigger.
+///
+/// Upright, the player is as wide as the space. Under it is one row of the
 /// playlist's videos, as cards, and under them what's playing, in words.
 /// Where that would leave the words too little height (`sizes::WORDS`) the
 /// videos go, and where it still would, the player gives up height.
+///
+/// With a column, the words are in a column at the player's right, as tall
+/// as the space, and the videos are in the band the player leaves under
+/// itself. A screen wider than it's tall has room for that.
 pub fn arrange_playlist(width: f64, height: f64, videos: usize) -> Arrangement {
     use sizes::*;
     if width <= 0.0 || height <= 0.0 {
@@ -520,8 +536,8 @@ pub fn arrange_playlist(width: f64, height: f64, videos: usize) -> Arrangement {
     // Upright: the player, a row of videos, the words.
     let over = across(width);
     let left = height - tall(width) - GAP - card(width, over) - OVER_WORDS;
-    if steps && left >= WORDS {
-        return Arrangement {
+    let upright = if steps && left >= WORDS {
+        Arrangement {
             shape: Shape::Upright,
             player_width: width,
             videos: Videos::Cards,
@@ -529,11 +545,54 @@ pub fn arrange_playlist(width: f64, height: f64, videos: usize) -> Arrangement {
             rows: 1,
             steps,
             ..Arrangement::default()
+        }
+    } else {
+        Arrangement {
+            shape: Shape::Upright,
+            player_width: width.min(wide(height - OVER_WORDS - WORDS)),
+            steps,
+            ..Arrangement::default()
+        }
+    };
+
+    // With a column: the player beside the narrowest column there can be.
+    // That's COLUMN, unless it leaves the player under COMFORT, when the
+    // column gives up width, as far as NARROW_COLUMN, to bring it up.
+    let beside = {
+        let player = width - BESIDE - COLUMN;
+        let player = if player >= COMFORT {
+            player
+        } else {
+            COMFORT.min(width - BESIDE - NARROW_COLUMN)
         };
+        player.min(wide(height))
+    };
+    // The player comes first: a column only where it leaves the player a
+    // proper size, and bigger than it would be upright with a row of videos
+    // under it and the words under them.
+    let rowed = width.min(wide(height - GAP - card(width, over) - OVER_WORDS - WORDS));
+    if beside < PLAYER || beside <= rowed {
+        return upright;
     }
+    // The band under the player takes the videos: cards where a row of
+    // them fits, in as many rows as come nearest to filling it; their
+    // pictures alone where it's too low for a title; nothing under that.
+    let band = height - tall(beside) - GAP;
+    let (videos, across, rows) = if !steps || band < PICTURES {
+        (Videos::Hidden, 0, 0)
+    } else if band < CARDS {
+        (Videos::Pictures, across(beside), 1)
+    } else {
+        let across = across(beside);
+        let rows = ((band + GAP) / (card(beside, across) + GAP)).round() as usize;
+        (Videos::Cards, across, rows.max(1))
+    };
     Arrangement {
-        shape: Shape::Upright,
-        player_width: width.min(wide(height - OVER_WORDS - WORDS)),
+        shape: Shape::Column,
+        player_width: beside,
+        videos,
+        across,
+        rows,
         steps,
         ..Arrangement::default()
     }
@@ -979,6 +1038,41 @@ mod tests {
         assert!(small.steps);
         // Shorter still, 320 by 480: the player gives up height for them.
         assert_eq!(player(arranged(296.0, 346.0)), (252.0, 142.0));
+
+        // A laptop, 1366 by 768: the words in a column 420px wide, and
+        // under the player a band 114px tall, too low for titles, so a row
+        // of four pictures. A desktop, 1920 by 1080, is the same with seven.
+        let laptop = arranged(1330.0, 626.0);
+        assert_eq!(laptop.shape, Shape::Column);
+        assert_eq!(player(laptop), (886.0, 498.0));
+        assert_eq!(videos(laptop), (Videos::Pictures, 4, 1));
+        let desktop = arranged(1884.0, 938.0);
+        assert_eq!(player(desktop), (1440.0, 810.0));
+        assert_eq!(videos(desktop), (Videos::Pictures, 7, 1));
+        // A tablet on its side, 1180 by 820: the band is 270px, which two
+        // rows of three cards fill.
+        let on_side = arranged(1144.0, 678.0);
+        assert_eq!(on_side.shape, Shape::Column);
+        assert_eq!(player(on_side), (700.0, 394.0));
+        assert_eq!(videos(on_side), (Videos::Cards, 3, 2));
+        assert_eq!(on_side.showing(7, 12), (6, 12));
+        // A window 1024 by 768: a 420px column would leave the player 544px
+        // wide, so the column gives up width to bring it to 600.
+        let square = arranged(988.0, 626.0);
+        assert_eq!(player(square), (600.0, 338.0));
+        assert_eq!(videos(square), (Videos::Cards, 3, 2));
+        // A low, wide window, 1600 by 700: the player is the full height,
+        // so there's no band, and the videos are hidden.
+        let low = arranged(1564.0, 558.0);
+        assert_eq!(low.shape, Shape::Column);
+        assert_eq!(player(low), (992.0, 558.0));
+        assert_eq!(videos(low), (Videos::Hidden, 0, 0));
+        // Upright screens are too narrow for a column.
+        assert_eq!(arranged(732.0, 886.0).shape, Shape::Upright);
+        // One video on a laptop: the column, and nothing under the player.
+        let alone = arrange_playlist(1330.0, 626.0, 1);
+        assert_eq!((alone.shape, alone.steps), (Shape::Column, false));
+        assert_eq!(videos(alone), (Videos::Hidden, 0, 0));
 
         // One video: no videos to show, and nowhere to step to.
         let one = arrange_playlist(366.0, 710.0, 1);
