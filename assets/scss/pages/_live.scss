@@ -974,9 +974,11 @@
 // description, and a button where there's more to read. It starts 6px under
 // the column's top, and it's one height for every video (--box: 299px, and
 // whole lines more where the column has height to spare), so the videos
-// under it don't move as the video changes.
+// under it don't move as the video changes. The title's size can go by the
+// box's width, so the box is named as what it's measured against.
 .live-box {
   grid-area: 1 / 2;
+  container-type: inline-size;
   display: flex;
   flex-direction: column;
   min-width: 0;
@@ -1058,8 +1060,15 @@
 // On the widest windows (class big) the video's title, the description in
 // the box and the place between the steps are at their biggest: 29px, 16px
 // and 20px, under a name of 44px.
+//
+// The title is 29px in a column 513px wide, which is what it was drawn in,
+// and it keeps that proportion in a narrower one (5.66% of the box's
+// width), down to the 22px it is on other screens. At 29px a title of two
+// short words took two lines of a column 420px wide, and looked too big
+// for it. A browser that can't size by the box keeps 29px.
 .live-playlist.big .live-words-title h3 {
   font-size: 1.8125rem;
+  font-size: clamp(1.375rem, 5.66cqi, 1.8125rem);
 }
 
 .live-playlist.big .live-start {
