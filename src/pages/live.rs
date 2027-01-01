@@ -651,11 +651,15 @@ fn PlaylistTheatre(playlists: Memo<Vec<Playlist>>, address: TheatreAddress) -> i
                                 .skip(first)
                                 .take(each)
                                 .map(|(place, entry)| {
-                                    grid_card(entry, move || {
-                                        if !dragged.get_value() {
-                                            play(place);
-                                        }
-                                    })
+                                    grid_card(
+                                        entry,
+                                        move || now_playing.get() == Some(place),
+                                        move || {
+                                            if !dragged.get_value() {
+                                                play(place);
+                                            }
+                                        },
+                                    )
                                 })
                                 .collect_view();
                             let diamonds = (panels > 1).then(|| {
@@ -700,12 +704,25 @@ fn PlaylistTheatre(playlists: Memo<Vec<Playlist>>, address: TheatreAddress) -> i
 }
 
 /// A video in a playlist's grid: its picture and title, which play it when
-/// pressed.
-fn grid_card(entry: PlaylistVideo, pressed: impl Fn() + 'static) -> impl IntoView {
+/// pressed. The one the player is on is marked, in words as well as by its
+/// frame.
+fn grid_card(
+    entry: PlaylistVideo,
+    playing: impl Fn() -> bool + Copy + Send + Sync + 'static,
+    pressed: impl Fn() + 'static,
+) -> impl IntoView {
     view! {
-        <li class="live-grid-card">
-            <button type="button" class="live-grid-play" on:click=move |_| pressed()>
-                <span class="tale-picture">{picture_view(entry.video.picture)}</span>
+        <li class="live-grid-card" class:playing=playing>
+            <button
+                type="button"
+                class="live-grid-play"
+                aria-current=move || playing().then_some("true")
+                on:click=move |_| pressed()
+            >
+                <span class="tale-picture">
+                    {picture_view(entry.video.picture)}
+                    {move || playing().then(|| view! { <span class="live-now">"Playing now"</span> })}
+                </span>
                 <span class="live-card-name">{entry.video.title}</span>
             </button>
         </li>

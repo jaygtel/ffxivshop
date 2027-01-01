@@ -491,6 +491,25 @@
   cursor: pointer;
 }
 
+// The video the player is on: a gold frame, and it says so on its picture.
+.live-grid-card.playing {
+  border-color: var(--gold-hi);
+  box-shadow: 0 0 0 1px var(--gold-hi), 0 0 18px rgba(240, 214, 140, 0.28);
+}
+
+.live-now {
+  position: absolute;
+  left: 6px;
+  bottom: 6px;
+  padding: 2px 8px;
+  border: 1px solid var(--gold-hi);
+  border-radius: 3px;
+  background: rgba(6, 10, 26, 0.86);
+  color: var(--gold-hi);
+  font-size: var(--step--1);
+  letter-spacing: 0.04em;
+}
+
 // Where there's only room for the player, such as a phone on its side, the
 // page leaves the line out (class bare).
 .live-playlist.bare .live-details {
