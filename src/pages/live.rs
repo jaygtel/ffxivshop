@@ -19,7 +19,7 @@
 
 use crate::api::Shop;
 use crate::browser;
-use crate::components::{Footer, Theatre, TheatreAddress, TheatreDivider};
+use crate::components::{Footer, Theatre, TheatreAddress};
 use crate::live::{self, Live, Playlist, PlaylistVideo, State, Video};
 use leptos::prelude::*;
 use leptos::task::spawn_local;
@@ -505,12 +505,9 @@ fn PlaylistTheatre(playlists: Memo<Vec<Playlist>>, address: TheatreAddress) -> i
     let name = Signal::derive(move || {
         open.with(|open| open.as_ref().map(|playlist| playlist.title.clone()))
     });
-    // Whether the grid is under the player: there, which video is playing is
-    // the grid's heading, as the page's own shelves have one.
-    let under = Memo::new(move |_| {
-        let laid = laid.get();
-        laid.rows > 0 && !laid.beside
-    });
+    // Whether there's a grid: then, which video is playing is the grid's
+    // heading, as the page's own shelves have one.
+    let gridded = Memo::new(move |_| laid.get().rows > 0);
     let sizes = move || {
         let laid = laid.get();
         format!(
@@ -555,7 +552,7 @@ fn PlaylistTheatre(playlists: Memo<Vec<Playlist>>, address: TheatreAddress) -> i
                                 Some(place) => at_video(place, playlist.videos),
                                 None => videos(playlist.videos),
                             };
-                            if under.get() {
+                            if gridded.get() {
                                 view! {
                                     <header class="live-shelf-title live-grid-title">
                                         // "3 Videos", as a heading is written.
@@ -592,13 +589,7 @@ fn PlaylistTheatre(playlists: Memo<Vec<Playlist>>, address: TheatreAddress) -> i
                                 .take(each)
                                 .map(|(place, entry)| grid_card(entry, move || play(place)))
                                 .collect_view();
-                            // Beside the player the grid is under a divider.
-                            // Under the player it has its heading.
-                            let divider = laid.beside.then(|| view! { <TheatreDivider /> });
-                            view! {
-                                {divider}
-                                <ul class="live-grid">{cards}</ul>
-                            }
+                            view! { <ul class="live-grid">{cards}</ul> }
                         })
                 }}
             </div>

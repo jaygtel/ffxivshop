@@ -386,17 +386,17 @@
 }
 
 // Which video is playing, or how many there are: a line 34px tall (LINE),
-// where the grid is beside the player or there's none.
+// where there's no grid.
 .live-playlist .live-details {
   display: flex;
   align-items: center;
   min-height: 34px;
 }
 
-// Where the grid is under the player, that's the grid's heading, as the
-// page's shelves have one (.live-shelf-title), and as wide as the grid. With
-// the gap, it has 40px above it and 28px beneath, and is 37px tall: 105px
-// from the player to the grid (HEADING).
+// Where there's a grid, that's the grid's heading, as the page's shelves
+// have one (.live-shelf-title), and as wide as the grid. It's 37px tall
+// (HEADING). With the gap, it has 28px beneath it (UNDER_HEADING) and, under
+// the player, 40px above it (OVER_HEADING).
 .live-grid-title {
   width: 100%;
   margin-block: 26px 14px;
@@ -474,7 +474,7 @@
 
 .live-playlist.beside .live-player {
   grid-column: 1;
-  grid-row: 1 / span 4;
+  grid-row: 1 / span 3;
   width: 100%;
 }
 
@@ -483,9 +483,9 @@
   width: auto;
 }
 
-// The divider stays in the middle of the column.
-.live-playlist.beside .divider-line {
-  justify-self: center;
+// The heading is at the top of the column, level with the player.
+.live-playlist.beside .live-grid-title {
+  margin-top: 0;
 }
 
 // One above the other once the windows stack: the player, then its words.

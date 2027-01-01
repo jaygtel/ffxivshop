@@ -318,15 +318,14 @@ impl PlaylistLayout {
 mod sizes {
     /// The room between the parts of the theatre, and between the videos.
     pub const GAP: f64 = 14.0;
-    /// The line under the player.
+    /// The line under the player, where there's no grid.
     pub const LINE: f64 = 34.0;
-    /// The divider over the grid where the grid is beside the player, 22px,
-    /// and the room the theatre gives its dividers beneath, 14px more than
-    /// the gap.
-    pub const DIVIDER: f64 = 36.0;
-    /// From the player to the grid where the grid is under it: the grid's
-    /// heading, 37px, with 40px above it and 28px beneath.
-    pub const HEADING: f64 = 105.0;
+    /// The grid's heading, and the room beneath it.
+    pub const HEADING: f64 = 37.0;
+    pub const UNDER_HEADING: f64 = 28.0;
+    /// The room over the heading where the grid is under the player. Beside
+    /// the player the heading is at the top, level with the player.
+    pub const OVER_HEADING: f64 = 40.0;
     /// The diamonds under the grid, which show when there's more than one
     /// panel.
     pub const DIAMONDS: f64 = 44.0;
@@ -390,12 +389,12 @@ pub fn lay_out_playlist(width: f64, height: f64, videos: usize) -> PlaylistLayou
         return alone;
     }
     // Beside a player `player_width` wide: the grid in the column that's
-    // left, under the line and the divider, with the diamonds under it.
+    // left, under its heading, with the diamonds under it.
     let beside = |player_width: f64| {
         let column = width - player_width - BESIDE;
         let across = across(column);
         let each = tall(column, across);
-        let room = height - LINE - GAP - DIVIDER - GAP;
+        let room = height - HEADING - UNDER_HEADING;
         let all = rows(room, each);
         let rows = if videos > across * all {
             rows(room - DIAMONDS, each)
@@ -415,7 +414,7 @@ pub fn lay_out_playlist(width: f64, height: f64, videos: usize) -> PlaylistLayou
     // Under the player: the grid's heading, the grid, the diamonds.
     let across = across(width);
     let each = tall(width, across);
-    let rest = HEADING;
+    let rest = OVER_HEADING + HEADING + UNDER_HEADING;
     let diamonds = if videos > across { DIAMONDS } else { 0.0 };
     let player_width = width.min(wide(height - rest - each - diamonds));
     // The player comes first: whichever way leaves it bigger, and no grid
@@ -646,7 +645,7 @@ mod tests {
         let wide = laid(2524.0, 1125.0);
         assert_eq!((wide.beside, wide.across), (true, 2));
         assert_eq!(player(wide), (2000.0, 1125.0));
-        assert_eq!((wide.rows, wide.on_a_panel(), wide.panels(12)), (4, 8, 2));
+        assert_eq!((wide.rows, wide.on_a_panel(), wide.panels(12)), (5, 10, 2));
 
         // A tablet, 768 by 1024: three across, and the player the full
         // width. A phone, 390 by 844: two across, in two rows, as the
