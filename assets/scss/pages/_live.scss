@@ -897,11 +897,12 @@
 
 // The description: the whole of it, scrolling in place with no scroll bar
 // showing where it's longer than its room. The keyboard reaches it, to
-// scroll it with the arrow keys.
+// scroll it with the arrow keys. It stops 24px short of the line over the
+// steps.
 .live-description {
   flex: 0 1 auto;
   min-height: 0;
-  margin-top: 14px;
+  margin: 14px 0 24px;
   padding-right: 7%;
   overflow-y: auto;
   overscroll-behavior: contain;
@@ -923,14 +924,15 @@
   margin-bottom: 0;
 }
 
-// The steps are 24px under the description, under a line, with a button at
-// each edge and which video this is between them. So they're at the foot of
-// the words where the description is long enough to scroll, and straight
-// under it where it's short.
+// The steps are at the foot of the words, under a line, with a button at
+// each edge and which video this is between them. They stay there however
+// short the description is, so they're in the same place for every video:
+// a step that moved with the description would move from under the pointer
+// as it was pressed.
 .live-words .live-steps {
   flex: none;
   width: 100%;
-  margin-top: 24px;
+  margin-top: auto;
   padding-top: 18px;
   border-top: 1px solid var(--gold-faint);
   border-image: linear-gradient(90deg, rgba(217, 180, 90, 0) 0%, rgba(217, 180, 90, 0.36) 14%,
