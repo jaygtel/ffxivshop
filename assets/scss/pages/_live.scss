@@ -383,35 +383,12 @@
   width: min(100%, var(--player-width));
 }
 
-// Under the player: which video, or how many, on one side, the way to
-// YouTube on the other. 34px tall (LINE).
+// Under the player: which video is playing, or how many there are. 34px
+// tall (LINE).
 .live-playlist .live-details {
   display: flex;
-  flex-wrap: wrap;
   align-items: center;
-  justify-content: space-between;
-  gap: 10px 16px;
   min-height: 34px;
-}
-
-// The way to YouTube says only "YouTube" where there's little room (a
-// phone), and is never more than one line.
-.live-playlist .btn.live-elsewhere {
-  white-space: nowrap;
-}
-
-.live-elsewhere-short {
-  display: none;
-}
-
-@include media.phone {
-  .live-elsewhere-long {
-    display: none;
-  }
-
-  .live-elsewhere-short {
-    display: inline;
-  }
 }
 
 // The grid: the videos of the panel that shows, --across of them in a row,

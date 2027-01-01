@@ -247,25 +247,6 @@ fn on_youtube(address: Option<String>, words: &'static str) -> impl IntoView {
     })
 }
 
-/// The link to a playlist on YouTube, in the theatre. Where there's little
-/// room it says only "YouTube", so its words never take a second line.
-fn playlist_on_youtube(address: Option<String>) -> impl IntoView {
-    address.map(|address| {
-        view! {
-            <a
-                class="btn live-elsewhere"
-                href=address
-                target="_blank"
-                rel="noopener noreferrer"
-                aria-label="Watch on YouTube"
-            >
-                <span class="live-elsewhere-long">"Watch on YouTube"</span>
-                <span class="live-elsewhere-short">"YouTube"</span>
-            </a>
-        }
-    })
-}
-
 /// When a stream starts, started or was: the time in the visitor's own time
 /// zone, and for one still to come, how long is left. `now` is the time, in
 /// milliseconds since 1970.
@@ -572,7 +553,6 @@ fn PlaylistTheatre(playlists: Memo<Vec<Playlist>>, address: TheatreAddress) -> i
                                             None => videos(playlist.videos),
                                         }}
                                     </p>
-                                    {playlist_on_youtube(live::playlist_address(&playlist.id))}
                                 </div>
                             }
                         })
