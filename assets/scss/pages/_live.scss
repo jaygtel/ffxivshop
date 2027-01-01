@@ -418,6 +418,37 @@
   list-style: none;
 }
 
+// A panel comes in from the side it's on: a later one from the right.
+.live-grid[data-came="left"] {
+  animation: live-grid-from-right 0.28s ease-out;
+}
+
+.live-grid[data-came="right"] {
+  animation: live-grid-from-left 0.28s ease-out;
+}
+
+@keyframes live-grid-from-right {
+  from {
+    translate: 48px 0;
+    opacity: 0;
+  }
+}
+
+@keyframes live-grid-from-left {
+  from {
+    translate: -48px 0;
+    opacity: 0;
+  }
+}
+
+// The diamonds under the grid, one for each panel, 44px tall (DIAMONDS) and
+// right under it: the footer's own (.footer-dot in components/_footer.scss).
+.live-grid-dots {
+  display: flex;
+  justify-content: center;
+  margin-top: -14px;
+}
+
 // A video in the grid: its picture, 16 by 9, and two lines of title, 52px
 // with its frame (TITLE).
 .live-grid-card {
@@ -529,4 +560,7 @@
     transition: none;
   }
 
+  .live-grid[data-came] {
+    animation: none;
+  }
 }

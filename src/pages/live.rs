@@ -406,7 +406,9 @@ fn playlists_view(playlists: Vec<Playlist>, theatre: TheatreAddress) -> impl Int
 ///
 /// The theatre never scrolls. `live::lay_out_playlist` works out, from the
 /// room there is, how big the player is and how many videos the grid shows.
-/// Pressing one plays it.
+/// Pressing one plays it. The rest are on further panels, changed by the
+/// diamonds under the grid, and the grid follows the player to the video
+/// playing.
 ///
 /// It's drawn once, outside the playlists' own view, which is drawn again
 /// whenever the playlists change: the theatre has to stay open and keep
@@ -482,6 +484,25 @@ fn PlaylistTheatre(playlists: Memo<Vec<Playlist>>, address: TheatreAddress) -> i
     let laid = Memo::new(move |_| {
         let (width, height) = room.get();
         live::lay_out_playlist(width, height, videos_in.get())
+    });
+
+    // The panel of the grid that shows, counted from 0, and the way it came
+    // in. It follows the player, and stays inside the panels there are.
+    let panel = RwSignal::new(0_usize);
+    let came = RwSignal::new("");
+    let show = move |next: usize| {
+        let last = laid.get_untracked().panels(videos_in.get_untracked()) - 1;
+        let next = next.min(last);
+        let now = panel.get_untracked();
+        if next != now {
+            came.set(if next > now { "left" } else { "right" });
+            panel.set(next);
+        }
+    };
+    Effect::new(move |_| {
+        let each = laid.get().on_a_panel();
+        let place = now_playing.get().unwrap_or(0);
+        show(place.checked_div(each).unwrap_or(0));
     });
 
     // Nothing goes on playing where it can't be seen, and another playlist
@@ -572,9 +593,9 @@ fn PlaylistTheatre(playlists: Memo<Vec<Playlist>>, address: TheatreAddress) -> i
                             }
                         })
                 }}
-                // The grid: as many of the playlist's videos as fit. A playlist
-                // of one video, and a screen with room only for the player,
-                // have none.
+                // The grid: the videos of the panel that shows. A playlist of
+                // one video, and a screen with room only for the player, have
+                // none.
                 {move || {
                     let laid = laid.get();
                     let each = laid.on_a_panel();
@@ -583,13 +604,43 @@ fn PlaylistTheatre(playlists: Memo<Vec<Playlist>>, address: TheatreAddress) -> i
                     });
                     (each > 0 && entries.len() > 1)
                         .then(|| {
+                            let panels = laid.panels(entries.len());
+                            let first = panel.get().min(panels - 1) * each;
                             let cards = entries
                                 .into_iter()
                                 .enumerate()
+                                .skip(first)
                                 .take(each)
                                 .map(|(place, entry)| grid_card(entry, move || play(place)))
                                 .collect_view();
-                            view! { <ul class="live-grid">{cards}</ul> }
+                            let diamonds = (panels > 1).then(|| {
+                                let dots = (0..panels)
+                                    .map(|each| {
+                                        view! {
+                                            // The footer's diamonds, drawn the same.
+                                            <button
+                                                type="button"
+                                                class="footer-dot"
+                                                aria-label=format!(
+                                                    "Show videos, panel {} of {panels}",
+                                                    each + 1,
+                                                )
+                                                aria-current=move || {
+                                                    (panel.get() == each).then_some("true")
+                                                }
+                                                on:click=move |_| show(each)
+                                            ></button>
+                                        }
+                                    })
+                                    .collect_view();
+                                view! { <div class="live-grid-dots">{dots}</div> }
+                            });
+                            view! {
+                                <ul class="live-grid" data-came=move || came.get()>
+                                    {cards}
+                                </ul>
+                                {diamonds}
+                            }
                         })
                 }}
             </div>
