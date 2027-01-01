@@ -394,6 +394,26 @@
   min-height: 34px;
 }
 
+// The way to YouTube says only "YouTube" where there's little room (a
+// phone), and is never more than one line.
+.live-playlist .btn.live-elsewhere {
+  white-space: nowrap;
+}
+
+.live-elsewhere-short {
+  display: none;
+}
+
+@include media.phone {
+  .live-elsewhere-long {
+    display: none;
+  }
+
+  .live-elsewhere-short {
+    display: inline;
+  }
+}
+
 // The grid: the videos of the panel that shows, --across of them in a row,
 // 14px apart (GAP).
 .live-grid {
