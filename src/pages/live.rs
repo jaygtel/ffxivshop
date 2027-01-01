@@ -754,7 +754,7 @@ fn box_view(
         // The paragraph's whole height, and the room the box has for it
         // with no button under it.
         let whole = browser::heights(".live-start").map(|(_, whole)| whole);
-        let room = browser::heights(".live-about").map(|(room, _)| room);
+        let room = browser::heights(".live-box-text").map(|(room, _)| room);
         let now = live::more_to_read(paragraphs, whole, room);
         if more.get_untracked() != now {
             more.set(now);
@@ -778,7 +778,7 @@ fn box_view(
         });
         first.map(|first| {
             view! {
-                <div class="live-about" class:more=move || more.get()>
+                <div class="live-box-text" class:more=move || more.get()>
                     <p class="live-start">{first}</p>
                     {move || {
                         more.get()

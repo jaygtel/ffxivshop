@@ -986,7 +986,7 @@
 }
 
 // The description's part of the box has the height the title leaves.
-.live-about {
+.live-box-text {
   flex: 1;
   display: flex;
   flex-direction: column;
@@ -1009,7 +1009,7 @@
 
 // Where there's more than fits (class more), it's cut to as many whole
 // lines as leave room for the button, 18px under it and 34px tall.
-.live-about.more .live-start {
+.live-box-text.more .live-start {
   max-height: round(down, calc(100% - 52px), 1lh);
 }
 
