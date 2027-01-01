@@ -987,6 +987,20 @@
   margin-top: 6px;
 }
 
+// In the box the line under the title runs the column's whole width, as the
+// line over the videos and the line over the steps do: it's the first of
+// three lines down the column, and a shorter one looked like a mistake
+// beside them. The title itself still stops short of the right edge, with
+// the description.
+.live-playlist.wide .live-words-title {
+  align-self: stretch;
+  max-width: none;
+}
+
+.live-playlist.wide .live-words-title h3 {
+  max-width: 93%;
+}
+
 // The description's part of the box has the height the title leaves.
 .live-box-text {
   flex: 1;
