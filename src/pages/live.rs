@@ -415,8 +415,8 @@ fn playlists_view(playlists: Vec<Playlist>, theatre: TheatreAddress) -> impl Int
 ///
 /// The words are the video's title, its description, and the steps to the
 /// video before and the next one (`words_view`). The description is the one
-/// part that scrolls. On a short screen, a phone held sideways, there are
-/// only the two steps, at the player's sides.
+/// part that scrolls, and the steps are under it. On a short screen, a phone
+/// held sideways, there are only the two steps, at the player's sides.
 ///
 /// It's drawn once, outside the playlists' own view, which is drawn again
 /// whenever the playlists change: the theatre has to stay open and keep
@@ -546,6 +546,7 @@ fn PlaylistTheatre(playlists: Memo<Vec<Playlist>>, address: TheatreAddress) -> i
             <div
                 class="live-playlist"
                 class:upright=move || arranged.get().shape == live::Shape::Upright
+                class:tall=move || arranged.get().shape == live::Shape::Tall
                 // A very wide window is drawn with a column until its own
                 // arrangement is.
                 class:column=move || {
@@ -605,6 +606,7 @@ fn PlaylistTheatre(playlists: Memo<Vec<Playlist>>, address: TheatreAddress) -> i
                                 <ul
                                     class="live-videos"
                                     class:pictures=arranged.videos == live::Videos::Pictures
+                                    class:fitted=arranged.fitted
                                 >
                                     {cards}
                                 </ul>
@@ -652,9 +654,10 @@ fn paragraphs(description: &str) -> Vec<String> {
 
 /// What's playing, in words: the video's title over a line of its own, the
 /// whole of its description, and, with `steps`, the row of steps to the
-/// video before and the next one. The description is the one part that
-/// scrolls, and the keyboard can reach it to scroll it. A video with no
-/// description has its title and the steps.
+/// video before and the next one, under the description. The description is
+/// the one part that scrolls, and the keyboard can reach it to scroll it:
+/// where it's long enough to, the steps are at the foot of the words. A
+/// video with no description has its title and the steps.
 ///
 /// Before the player has started, the first video is the one it will play.
 fn words_view(

@@ -707,8 +707,8 @@
 // How a playlist is arranged now (arrange_playlist in core/src/live.rs, and
 // its sizes): the player, the playlist's videos, and what's playing, in
 // words. The page says which arrangement the screen gets (classes upright,
-// column and sides), how wide the player is (--player-width), and how many
-// videos sit across and in how many rows (--across, --rows).
+// tall, column and sides), how wide the player is (--player-width), and how
+// many videos sit across and in how many rows (--across, --rows).
 
 // Upright, on a tablet or a phone: the player, a row of videos under it, and
 // the words under them with all the height that's left.
@@ -742,46 +742,80 @@
   grid-area: 1 / 2 / span 2;
 }
 
-// The playlist's videos that show: --across of them in a row, in --rows
-// rows, 14px apart (GAP) and 14px under the player. Upright, each is as
-// tall as its picture and its title. With a column they fill the band the
-// player leaves, so each gives its picture what its title doesn't take.
+// Tall, in a window taller than it's wide and wider than a tablet: the
+// player as wide as the room, and under it two columns, 24px from it and
+// from each other. The videos are at the left. The words are at the right,
+// in a column 420px wide (COLUMN) and as tall as what the player leaves.
+.live-playlist.tall {
+  grid-template-columns: minmax(0, 1fr) 420px;
+  grid-template-rows: auto minmax(0, 1fr);
+  align-content: stretch;
+  align-items: start;
+  justify-items: stretch;
+  gap: 24px;
+}
+
+.live-playlist.tall .live-player {
+  grid-area: 1 / 1 / auto / span 2;
+  width: 100%;
+}
+
+.live-playlist.tall .live-videos {
+  grid-area: 2 / 1;
+  margin-top: 0;
+}
+
+.live-playlist.tall .live-words {
+  grid-area: 2 / 2;
+  align-self: stretch;
+}
+
+// The playlist's videos that show: --across of them in a row, 14px apart
+// (GAP), and 24px under the player (OVER_VIDEOS), to which the theatre's own
+// gap is added where the arrangement is upright. Each is as tall as its
+// picture, 16 by 9, and its title, and the rows start at the top of the
+// room they have.
 .live-videos {
   display: grid;
   grid-template-columns: repeat(var(--across), minmax(0, 1fr));
+  align-self: start;
   gap: 14px;
   width: 100%;
-  margin: 0;
+  margin: 24px 0 0;
   padding: 0;
   list-style: none;
 }
 
-.live-playlist.column .live-videos {
+// Where the rows that show would be taller than the band the player leaves
+// them, or there's only the height for pictures, they're fitted to the band
+// (class fitted): --rows rows share its height, and each video gives its
+// picture what its title doesn't take.
+.live-videos.fitted {
   grid-template-rows: repeat(var(--rows), minmax(0, 1fr));
+  align-self: stretch;
   min-height: 0;
-  margin-top: 14px;
 }
 
-.live-playlist.column .live-grid-card,
-.live-playlist.column .live-grid-play {
+.live-videos.fitted .live-grid-card,
+.live-videos.fitted .live-grid-play {
   display: flex;
   flex-direction: column;
   min-height: 0;
 }
 
-.live-playlist.column .live-grid-play {
+.live-videos.fitted .live-grid-play {
   flex: 1;
 }
 
-.live-playlist.column .live-grid-card .tale-picture {
+.live-videos.fitted .tale-picture {
   flex: 1;
   min-height: 0;
   aspect-ratio: auto;
 }
 
-// A video's title here is one line, 24px tall (ONE_LINE), cut short with
-// dots: the whole of it is the button's name, and it's the title of the
-// words when the video plays.
+// A video's title here is one line, 24px tall (26px with the card's frame:
+// ONE_LINE), cut short with dots: the whole of it is the button's name, and
+// it's the title of the words when the video plays.
 .live-videos .live-card-name {
   display: block;
   flex: none;
@@ -805,9 +839,10 @@
 }
 
 // What's playing, in words: the video's title, its description and the
-// steps, one above the other. The description takes the height the others
-// leave, and is the one part that scrolls. Upright it's 24px under what's
-// above it (OVER_WORDS), with the theatre's own gap.
+// steps, one above the other. The description is as tall as it needs to be,
+// up to the height the others leave it, and is the one part that scrolls.
+// Upright the words are 24px under what's above them (OVER_WORDS), with the
+// theatre's own gap.
 .live-words {
   display: flex;
   flex-direction: column;
@@ -861,9 +896,10 @@
 }
 
 // The description: the whole of it, scrolling in place with no scroll bar
-// showing. The keyboard reaches it, to scroll it with the arrow keys.
+// showing where it's longer than its room. The keyboard reaches it, to
+// scroll it with the arrow keys.
 .live-description {
-  flex: 1;
+  flex: 0 1 auto;
   min-height: 0;
   margin-top: 14px;
   padding-right: 7%;
@@ -887,12 +923,14 @@
   margin-bottom: 0;
 }
 
-// The steps are at the foot of the words, under a line, with a button at
-// each edge and which video this is between them.
+// The steps are 24px under the description, under a line, with a button at
+// each edge and which video this is between them. So they're at the foot of
+// the words where the description is long enough to scroll, and straight
+// under it where it's short.
 .live-words .live-steps {
   flex: none;
   width: 100%;
-  margin-top: auto;
+  margin-top: 24px;
   padding-top: 18px;
   border-top: 1px solid var(--gold-faint);
   border-image: linear-gradient(90deg, rgba(217, 180, 90, 0) 0%, rgba(217, 180, 90, 0.36) 14%,
