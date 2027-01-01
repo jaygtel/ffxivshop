@@ -467,6 +467,76 @@ mod sizes {
     /// The player is no narrower than this, which YouTube recommends (480 by
     /// 270), unless the screen is: the grid gives way first.
     pub const PLAYER: f64 = 480.0;
+
+    // What `arrange_playlist` works from besides.
+
+    /// About how wide a video under the player is: there are as many across
+    /// as come nearest to it, and never fewer than three.
+    pub const UNDER_VIDEO: f64 = 200.0;
+    /// A video's title under its picture there, one line of it.
+    pub const ONE_LINE: f64 = 24.0;
+    /// The room over the words, where they're under the player or the
+    /// videos, and the least height worth giving them: a title, a few lines
+    /// of description, and the steps.
+    pub const OVER_WORDS: f64 = 24.0;
+    pub const WORDS: f64 = 180.0;
+}
+
+/// Arranges a playlist of `videos` videos in a space `width` by `height`
+/// pixels: what the theatre has left under its name.
+///
+/// On a short screen that's wider than its player (a phone held sideways)
+/// there's the player alone, with a step at each side of it.
+///
+/// Otherwise the player is as wide as the space. Under it is one row of the
+/// playlist's videos, as cards, and under them what's playing, in words.
+/// Where that would leave the words too little height (`sizes::WORDS`) the
+/// videos go, and where it still would, the player gives up height.
+pub fn arrange_playlist(width: f64, height: f64, videos: usize) -> Arrangement {
+    use sizes::*;
+    if width <= 0.0 || height <= 0.0 {
+        return Arrangement::default();
+    }
+    let wide = |height: f64| (height * 16.0 / 9.0).max(0.0);
+    let tall = |width: f64| width * 9.0 / 16.0;
+    let steps = videos > 1;
+
+    // A short screen: as it has been, the player and a step at each side.
+    if height <= SHORT && wide(height) <= width {
+        return Arrangement {
+            shape: Shape::Sideways,
+            player_width: lay_out_playlist(width, height, videos).player_width,
+            steps,
+            ..Arrangement::default()
+        };
+    }
+    // Under a player so wide: how many videos sit across, and how tall each
+    // is, with its picture 16 by 9 and one line of title.
+    let across = |player: f64| (((player + GAP) / (UNDER_VIDEO + GAP)).round() as usize).max(3);
+    let card = |player: f64, across: usize| {
+        tall((player - GAP * (across as f64 - 1.0)) / across as f64) + ONE_LINE
+    };
+
+    // Upright: the player, a row of videos, the words.
+    let over = across(width);
+    let left = height - tall(width) - GAP - card(width, over) - OVER_WORDS;
+    if steps && left >= WORDS {
+        return Arrangement {
+            shape: Shape::Upright,
+            player_width: width,
+            videos: Videos::Cards,
+            across: over,
+            rows: 1,
+            steps,
+            ..Arrangement::default()
+        };
+    }
+    Arrangement {
+        shape: Shape::Upright,
+        player_width: width.min(wide(height - OVER_WORDS - WORDS)),
+        steps,
+        ..Arrangement::default()
+    }
 }
 
 /// Lays a playlist of `videos` videos out in a space `width` by `height`
@@ -875,6 +945,60 @@ mod tests {
 
         // Before the theatre has been measured.
         assert_eq!(laid(0.0, 0.0), PlaylistLayout::default());
+    }
+
+    #[test]
+    fn a_playlist_is_arranged_to_fit_the_screen() {
+        // What the theatre has left on each screen, and twelve videos.
+        let arranged = |width: f64, height: f64| arrange_playlist(width, height, 12);
+        let player = |arranged: Arrangement| {
+            (
+                arranged.player_width.round(),
+                (arranged.player_width * 9.0 / 16.0).round(),
+            )
+        };
+        let videos = |arranged: Arrangement| (arranged.videos, arranged.across, arranged.rows);
+
+        // A tablet held upright, 820 by 1180: the player the full width, a
+        // row of four cards under it, and the words under them.
+        let tablet = arranged(784.0, 1038.0);
+        assert_eq!(tablet.shape, Shape::Upright);
+        assert_eq!(player(tablet), (784.0, 441.0));
+        assert_eq!(videos(tablet), (Videos::Cards, 4, 1));
+        assert_eq!(tablet.showing(5, 12), (4, 8));
+        // A phone, 390 by 844: the same, three across.
+        let phone = arranged(366.0, 710.0);
+        assert_eq!(player(phone), (366.0, 206.0));
+        assert_eq!(videos(phone), (Videos::Cards, 3, 1));
+        // A small phone, 320 by 568: a row of videos would leave the words
+        // too little, so there's the player and the words.
+        let small = arranged(296.0, 434.0);
+        assert_eq!(small.shape, Shape::Upright);
+        assert_eq!(small.player_width, 296.0);
+        assert_eq!(videos(small), (Videos::Hidden, 0, 0));
+        assert!(small.steps);
+        // Shorter still, 320 by 480: the player gives up height for them.
+        assert_eq!(player(arranged(296.0, 346.0)), (252.0, 142.0));
+
+        // One video: no videos to show, and nowhere to step to.
+        let one = arrange_playlist(366.0, 710.0, 1);
+        assert_eq!(videos(one), (Videos::Hidden, 0, 0));
+        assert!(!one.steps);
+        assert_eq!(one.player_width, 366.0);
+
+        // A phone held sideways, 844 by 390: the player as it has been,
+        // with its steps.
+        let short = arranged(820.0, 310.0);
+        assert_eq!(short.shape, Shape::Sideways);
+        assert_eq!(player(short), (537.0, 302.0));
+        assert_eq!(videos(short), (Videos::Hidden, 0, 0));
+        assert!(short.steps);
+        assert!(!arrange_playlist(820.0, 310.0, 1).steps);
+
+        // No screen here is one of the widest.
+        assert!(!tablet.big && !phone.big && !short.big);
+        // Before the theatre has been measured.
+        assert_eq!(arranged(0.0, 0.0), Arrangement::default());
     }
 
     #[test]
