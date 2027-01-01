@@ -387,8 +387,9 @@ pub fn lay_out_playlist(width: f64, height: f64, videos: usize) -> PlaylistLayou
     };
     let rows = |height: f64, each: f64| (((height + GAP) / (each + GAP)).floor() as usize).max(1);
 
-    // Nothing but the player.
-    if height <= SHORT {
+    // Nothing but the player, where the screen is short and the player fills
+    // its height. A narrow screen that's short has room under its player.
+    if height <= SHORT && wide(height) <= width {
         return PlaylistLayout {
             player_width: width.min(wide(height)),
             ..PlaylistLayout::default()
@@ -718,6 +719,11 @@ mod tests {
             (0, true, true)
         );
         assert_eq!(smallest.player_width, 296.0);
+
+        // A phone a little shorter still, 320 by 540, is narrow, not short:
+        // its player leaves room for the steps.
+        let shorter = laid(296.0, 396.0);
+        assert_eq!((shorter.steps, shorter.player_width), (true, 296.0));
 
         // The line shows wherever there's more than the player.
         assert!(laptop.line && wide.line && phone.line && one.line);
