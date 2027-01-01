@@ -408,6 +408,14 @@ pub fn focus_first(selector: &str) {
     let _ = element.focus_with_options(&options);
 }
 
+/// Whether `element` is the one holding keyboard focus.
+pub fn has_focus(element: &web_sys::Element) -> bool {
+    web_sys::window()
+        .and_then(|w| w.document())
+        .and_then(|d| d.active_element())
+        .is_some_and(|held| &held == element)
+}
+
 /// Moves keyboard focus to an element without scrolling to it, so the next
 /// Tab carries on from there. The element needs a tabindex to take focus.
 pub fn focus_quietly(id: &str) {

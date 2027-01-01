@@ -418,7 +418,8 @@ fn playlists_view(playlists: Vec<Playlist>, theatre: TheatreAddress) -> impl Int
 ///
 /// Where no grid fits, a row under the player steps to the video before and
 /// the next one, and where there's room under it, the video playing is named
-/// and described (`steps_view`).
+/// and described (`steps_view`). On a short screen, a phone held sideways,
+/// the two steps are at the player's sides instead.
 ///
 /// It's drawn once, outside the playlists' own view, which is drawn again
 /// whenever the playlists change: the theatre has to stay open and keep
@@ -572,16 +573,9 @@ fn PlaylistTheatre(playlists: Memo<Vec<Playlist>>, address: TheatreAddress) -> i
     // Whether there's a grid: then, which video is playing is the grid's
     // heading, as the page's own shelves have one.
     let gridded = Memo::new(move |_| laid.get().rows > 0);
-    // Where the player is narrower than the theatre and has the steps under
-    // it, the close button moves in to stay in line with them.
-    let inset = Signal::derive(move || {
-        let laid = laid.get();
-        if laid.steps {
-            ((room.get().0 - laid.player_width) / 2.0).max(0.0)
-        } else {
-            0.0
-        }
-    });
+    // Where the steps sit in from the theatre's sides, the close button moves
+    // in to stay in line with them.
+    let inset = Signal::derive(move || laid.get().inset(room.get().0));
     let sizes = move || {
         let laid = laid.get();
         format!(
@@ -596,6 +590,7 @@ fn PlaylistTheatre(playlists: Memo<Vec<Playlist>>, address: TheatreAddress) -> i
                 class="live-playlist"
                 class:beside=move || laid.get().beside
                 class:bare=move || !laid.get().line
+                class:sides=move || laid.get().sides
                 style=sizes
             >
                 {move || {
@@ -722,9 +717,16 @@ fn PlaylistTheatre(playlists: Memo<Vec<Playlist>>, address: TheatreAddress) -> i
 
 /// What stands in for a playlist's grid where none fits: a row under the
 /// player with a round button to the video before, which video this is, and
-/// a round button to the next. A button shows only when there's a video to
-/// go to. With `about`, there's room under the row to name and describe the
-/// video: its title, and the start of its description when it has one.
+/// a round button to the next. Both buttons are always there, so the two
+/// sides stay in balance: one with no video to go to is switched off, and
+/// the styles dim it, and if it had the keyboard's focus the other button
+/// takes it. With `about`, there's room under the row to name and
+/// describe the video: its title, and the start of its description when it
+/// has one.
+///
+/// On a short screen the styles put the two buttons at the player's sides and
+/// leave out which video this is (class `sides` in
+/// assets/scss/pages/_live.scss): what's drawn here is the same.
 ///
 /// Before the player has started, the first video is the one it will play.
 fn steps_view(
@@ -735,26 +737,54 @@ fn steps_view(
 ) -> impl IntoView {
     let count = playlist.entries.len();
     let place = move || now_playing.get().unwrap_or(0).min(count.saturating_sub(1));
+    let before = NodeRef::<leptos::html::Button>::new();
+    let after = NodeRef::<leptos::html::Button>::new();
     let step = move |back: bool| {
-        move || {
-            let to = if back {
+        let (this, other) = if back {
+            (before, after)
+        } else {
+            (after, before)
+        };
+        // The video a step goes to: none before the first or after the last.
+        let to = move || {
+            if back {
                 place().checked_sub(1)
             } else {
                 Some(place() + 1).filter(|to| *to < count)
-            };
-            to.map(|to| {
-                view! {
-                    <button
-                        type="button"
-                        class="btn btn-round live-step"
-                        class:live-step-back=back
-                        aria-label=if back { "Previous video" } else { "Next video" }
-                        on:click=move |_| play(to)
-                    >
-                        <ArrowRightIcon />
-                    </button>
+            }
+        };
+        // A step that switches off while it holds the keyboard's focus hands
+        // it to the other step: a switched-off button can't be pressed, so
+        // the keyboard would be left on a button that does nothing. The
+        // handing over waits a frame, for the other step to be switched on.
+        Effect::new(move |_| {
+            let held = this
+                .get_untracked()
+                .is_some_and(|this| browser::has_focus(&this));
+            if to().is_none() && held {
+                request_animation_frame(move || {
+                    if let Some(other) = other.get_untracked() {
+                        let _ = other.focus();
+                    }
+                });
+            }
+        });
+        view! {
+            <button
+                node_ref=this
+                type="button"
+                class="btn btn-round live-step"
+                class:live-step-back=back
+                aria-label=if back { "Previous video" } else { "Next video" }
+                disabled=move || to().is_none()
+                on:click=move |_| {
+                    if let Some(to) = to() {
+                        play(to);
+                    }
                 }
-            })
+            >
+                <ArrowRightIcon />
+            </button>
         }
     };
     let entries = StoredValue::new(playlist.entries);

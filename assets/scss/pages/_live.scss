@@ -416,12 +416,20 @@
   text-align: center;
 }
 
-// Each button keeps its place when it isn't there, at the first video and
-// the last.
+// Each button's place.
 .live-step-place {
   display: block;
   width: 42px;
   height: 42px;
+}
+
+// Both buttons are always there. At the first video and the last, the one
+// with nowhere to go is switched off and dim: with one of them left out, the
+// row, or the two sides of the player, looked lopsided.
+.live-step:disabled {
+  opacity: 0.35;
+  cursor: default;
+  pointer-events: none;
 }
 
 .live-step .arrow-right {
@@ -431,6 +439,50 @@
 
 .live-step-back .arrow-right {
   transform: scaleX(-1);
+}
+
+// On a short screen, a phone held sideways, the steps are at the player's
+// sides, level with its middle (class sides). They're out at the screen's
+// edges: that's where the thumbs are when a phone is held by its ends, and
+// it leaves the close button in its corner, over the step to the next video,
+// as on every other screen. They're never nearer the player than 24px
+// (NEAR_STEP) nor further than 100px (FAR_STEP), so they don't drift away
+// from it in a short, wide window. Which video this is isn't said: there's
+// no room for it beside the player.
+.live-playlist.sides {
+  grid-template-columns:
+    42px minmax(24px, 100px) var(--player-width) minmax(24px, 100px)
+    42px;
+  justify-content: center;
+  align-items: center;
+  column-gap: 0;
+}
+
+.live-playlist.sides .live-player {
+  grid-column: 3;
+  grid-row: 1;
+  width: 100%;
+}
+
+// The row's own box goes, so its two places sit in the playlist's columns.
+.live-playlist.sides .live-steps {
+  display: contents;
+}
+
+.live-playlist.sides .live-when {
+  display: none;
+}
+
+.live-playlist.sides .live-step-place {
+  grid-row: 1;
+}
+
+.live-playlist.sides .live-step-place:first-child {
+  grid-column: 1;
+}
+
+.live-playlist.sides .live-step-place:last-child {
+  grid-column: 5;
 }
 
 // Under the steps, where there's room: the video's title, at most two lines
