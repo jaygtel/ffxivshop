@@ -297,6 +297,9 @@ pub struct PlaylistLayout {
     /// Whether there's room under that row to say what's playing: its title
     /// and a little of its description.
     pub about: bool,
+    /// Whether the two steps are at the player's sides, not in a row under
+    /// it, as on a short screen: a phone held sideways.
+    pub sides: bool,
     /// How many videos sit across the grid, and how many rows of them show.
     /// Both are 0 where there's no grid: a playlist of one video, or a
     /// screen too short for anything but the player.
@@ -322,8 +325,17 @@ impl PlaylistLayout {
     /// pixels. The theatre's close button moves in as far, to stay over the
     /// step to the next video. Nothing where there are no steps.
     pub fn inset(&self, width: f64) -> f64 {
+        use sizes::*;
         let spare = width - self.player_width;
-        let inset = if self.steps { spare / 2.0 } else { 0.0 };
+        let inset = if self.sides {
+            // Out towards the edges, but no further from the player than
+            // FAR_STEP.
+            (spare - 2.0 * (STEPS + FAR_STEP)) / 2.0
+        } else if self.steps {
+            spare / 2.0
+        } else {
+            0.0
+        };
         inset.max(0.0)
     }
 }
@@ -360,6 +372,14 @@ mod sizes {
     /// as its round buttons, and the room over it.
     pub const STEPS: f64 = 42.0;
     pub const OVER_STEPS: f64 = 24.0;
+    /// On a short screen the steps are at the player's sides: out at the
+    /// screen's edges, where the thumbs are when a phone is held sideways,
+    /// but never nearer the player than NEAR_STEP nor further than FAR_STEP.
+    pub const NEAR_STEP: f64 = 24.0;
+    pub const FAR_STEP: f64 = 100.0;
+    /// The room left under the player on a short screen, on top of the
+    /// theatre's own padding, so the player isn't hard against the bottom.
+    pub const FOOT: f64 = 8.0;
     /// What's playing, under the steps: 24px over it, a title of two lines,
     /// its line, 20px, and three lines of description.
     pub const ABOUT: f64 = 160.0;
@@ -396,11 +416,20 @@ pub fn lay_out_playlist(width: f64, height: f64, videos: usize) -> PlaylistLayou
     };
     let rows = |height: f64, each: f64| (((height + GAP) / (each + GAP)).floor() as usize).max(1);
 
-    // Nothing but the player, where the screen is short and the player fills
-    // its height. A narrow screen that's short has room under its player.
+    // A short screen, where the player fills the height: the player, with a
+    // step at each side of it when there's more than one video. A narrow
+    // screen that's short has room under its player, and isn't one.
     if height <= SHORT && wide(height) <= width {
+        let sides = videos > 1;
+        let steps = if sides {
+            2.0 * (STEPS + NEAR_STEP)
+        } else {
+            0.0
+        };
         return PlaylistLayout {
-            player_width: width.min(wide(height)),
+            player_width: wide(height - FOOT).min(width - steps),
+            steps: sides,
+            sides,
             ..PlaylistLayout::default()
         };
     }
@@ -700,13 +729,34 @@ mod tests {
         assert_eq!(lay_out_playlist(366.0, 716.0, 2).rows, 1);
         assert_eq!(lay_out_playlist(366.0, 716.0, 2).panels(2), 1);
 
-        // One video, or a screen too short: the player and no grid.
+        // One video: the player and no grid.
         let one = lay_out_playlist(1330.0, 626.0, 1);
         assert_eq!((one.across, one.rows, one.panels(1)), (0, 0, 1));
         assert_eq!(player(one), (1028.0, 578.0));
+
+        // A phone held sideways, 844 by 390: the player, 8px short of the
+        // height so it's clear of the bottom, and a step at each side of
+        // it. They're out at the screen's edges, under the thumbs, so the
+        // close button stays in its corner.
         let short = laid(820.0, 310.0);
         assert_eq!((short.across, short.rows), (0, 0));
-        assert_eq!(player(short), (551.0, 310.0));
+        assert_eq!((short.steps, short.sides, short.about), (true, true, false));
+        assert_eq!(player(short), (537.0, 302.0));
+        assert_eq!(short.inset(820.0), 0.0);
+        // Smaller ones, 667 by 375 and 568 by 320: the steps take their
+        // room from the player's width.
+        assert_eq!(player(laid(643.0, 295.0)), (510.0, 287.0));
+        assert_eq!(player(laid(544.0, 240.0)), (412.0, 232.0));
+        // A short, wide window, 1400 by 560: the steps stay within 100px of
+        // the player, and the close button comes in with them.
+        let low = laid(1364.0, 418.0);
+        assert_eq!(player(low), (729.0, 410.0));
+        assert_eq!(low.inset(1364.0).round(), 176.0);
+        // One video on a short screen: nowhere to step to.
+        let alone = lay_out_playlist(820.0, 310.0, 1);
+        assert_eq!((alone.steps, alone.sides), (false, false));
+        assert_eq!(player(alone), (537.0, 302.0));
+        assert_eq!(alone.inset(820.0), 0.0);
 
         // A laptop's window with the browser's own bars, 1366 by 650: the
         // grid is beside the player. A narrower one, 860 by 650: neither

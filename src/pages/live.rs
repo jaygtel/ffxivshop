@@ -418,7 +418,8 @@ fn playlists_view(playlists: Vec<Playlist>, theatre: TheatreAddress) -> impl Int
 ///
 /// Where no grid fits, a row under the player steps to the video before and
 /// the next one, and where there's room under it, the video playing is named
-/// and described (`steps_view`).
+/// and described (`steps_view`). On a short screen, a phone held sideways,
+/// the two steps are at the player's sides instead.
 ///
 /// It's drawn once, outside the playlists' own view, which is drawn again
 /// whenever the playlists change: the theatre has to stay open and keep
@@ -589,6 +590,7 @@ fn PlaylistTheatre(playlists: Memo<Vec<Playlist>>, address: TheatreAddress) -> i
                 class="live-playlist"
                 class:beside=move || laid.get().beside
                 class:bare=move || !laid.get().line
+                class:sides=move || laid.get().sides
                 style=sizes
             >
                 {move || {
@@ -718,6 +720,10 @@ fn PlaylistTheatre(playlists: Memo<Vec<Playlist>>, address: TheatreAddress) -> i
 /// a round button to the next. A button shows only when there's a video to
 /// go to. With `about`, there's room under the row to name and describe the
 /// video: its title, and the start of its description when it has one.
+///
+/// On a short screen the styles put the two buttons at the player's sides and
+/// leave out which video this is (class `sides` in
+/// assets/scss/pages/_live.scss): what's drawn here is the same.
 ///
 /// Before the player has started, the first video is the one it will play.
 fn steps_view(
