@@ -406,6 +406,7 @@ fn playlists_view(playlists: Vec<Playlist>, theatre: TheatreAddress) -> impl Int
 ///
 /// The theatre never scrolls. `live::lay_out_playlist` works out, from the
 /// room there is, how big the player is and how many videos the grid shows.
+/// Pressing one plays it.
 ///
 /// It's drawn once, outside the playlists' own view, which is drawn again
 /// whenever the playlists change: the theatre has to stay open and keep
@@ -428,7 +429,14 @@ fn PlaylistTheatre(playlists: Memo<Vec<Playlist>>, address: TheatreAddress) -> i
     // Which of the open playlist's videos the player is on, counted from 0,
     // once the player has said. It moves on by itself, so the page listens.
     let now_playing = RwSignal::new(None::<usize>);
+    // What the page has to say to the player, and the video a press asked
+    // for before the player had started: it's asked for once it answers.
+    let ask = RwSignal::new(None::<String>);
+    let wanted = StoredValue::new(None::<usize>);
     let heard = move |said: String| {
+        if let Some(place) = wanted.try_update_value(Option::take).flatten() {
+            ask.set(Some(live::player_play_at(place)));
+        }
         let Ok(said) = serde_json::from_str::<live::PlayerSaid>(&said) else {
             return;
         };
@@ -444,6 +452,18 @@ fn PlaylistTheatre(playlists: Memo<Vec<Playlist>>, address: TheatreAddress) -> i
             now_playing.set(place);
         }
     };
+    // A press on a video in the grid plays it, whatever is playing. Before
+    // the player has started, the press starts it, and the video is asked
+    // for when the player first answers.
+    let play = move |place: usize| {
+        if now_playing.get_untracked().is_some() {
+            ask.set(Some(live::player_play_at(place)));
+        } else if let Some(id) = open_id.get_untracked() {
+            wanted.set_value(Some(place));
+            playing.set(Some(playlist_key(&id)));
+        }
+    };
+
     // The room the theatre has for the playlist, measured, and how the
     // playlist is laid out in it.
     let room = RwSignal::new((0.0_f64, 0.0_f64));
@@ -469,6 +489,7 @@ fn PlaylistTheatre(playlists: Memo<Vec<Playlist>>, address: TheatreAddress) -> i
     Effect::new(move |_| {
         open_id.track();
         now_playing.set(None);
+        wanted.set_value(None);
         if open_id.with(Option::is_none) {
             playing.update(|playing| {
                 if playing
@@ -516,6 +537,7 @@ fn PlaylistTheatre(playlists: Memo<Vec<Playlist>>, address: TheatreAddress) -> i
                                     title=playlist.title.clone()
                                     picture=playlist.picture.clone()
                                     heard
+                                    ask
                                 />
                             }
                         })
@@ -549,7 +571,12 @@ fn PlaylistTheatre(playlists: Memo<Vec<Playlist>>, address: TheatreAddress) -> i
                     });
                     (each > 0 && entries.len() > 1)
                         .then(|| {
-                            let cards = entries.into_iter().take(each).map(grid_card).collect_view();
+                            let cards = entries
+                                .into_iter()
+                                .enumerate()
+                                .take(each)
+                                .map(|(place, entry)| grid_card(entry, move || play(place)))
+                                .collect_view();
                             view! {
                                 <TheatreDivider />
                                 <ul class="live-grid">{cards}</ul>
@@ -561,12 +588,15 @@ fn PlaylistTheatre(playlists: Memo<Vec<Playlist>>, address: TheatreAddress) -> i
     }
 }
 
-/// A video in a playlist's grid: its picture and title.
-fn grid_card(entry: PlaylistVideo) -> impl IntoView {
+/// A video in a playlist's grid: its picture and title, which play it when
+/// pressed.
+fn grid_card(entry: PlaylistVideo, pressed: impl Fn() + 'static) -> impl IntoView {
     view! {
         <li class="live-grid-card">
-            <span class="tale-picture">{picture_view(entry.video.picture)}</span>
-            <span class="live-card-name">{entry.video.title}</span>
+            <button type="button" class="live-grid-play" on:click=move |_| pressed()>
+                <span class="tale-picture">{picture_view(entry.video.picture)}</span>
+                <span class="live-card-name">{entry.video.title}</span>
+            </button>
         </li>
     }
 }
