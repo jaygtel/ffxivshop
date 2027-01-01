@@ -19,8 +19,8 @@
 
 use crate::api::Shop;
 use crate::browser;
-use crate::components::{Footer, Theatre, TheatreAddress};
-use crate::live::{self, Live, Playlist, State, Video};
+use crate::components::{ArrowRightIcon, Footer, Theatre, TheatreAddress};
+use crate::live::{self, Live, Playlist, PlaylistVideo, State, Video};
 use leptos::prelude::*;
 use leptos::task::spawn_local;
 use std::time::Duration;
@@ -38,6 +38,12 @@ const COUNT_EVERY: Duration = Duration::from_secs(20);
 const CANNOT_LOAD: &str = "The livestreams cannot be loaded right now. Please try again later.";
 const NO_STREAMS: &str = "There are no livestreams yet.";
 const SAMPLE: &str = " The stream, playlists and Shorts here are examples, and nothing plays. Set YOUTUBE_CHANNEL and YOUTUBE_API_KEY in .env to show your own channel.";
+
+/// How far a finger or the mouse has to move sideways to change the panel of
+/// a playlist's grid, and how far it can move and still be a press, in
+/// pixels: as in the footer (src/components/footer.rs).
+const SWIPE: f64 = 48.0;
+const SLOP: f64 = 8.0;
 
 /// What YouTube's player may do inside the page.
 const PLAYER_MAY: &str = "accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture; web-share";
@@ -122,7 +128,9 @@ const LISTEN_TRIES: u32 = 20;
 /// With `heard`, the page follows the player: once the player has loaded
 /// it's asked to say what it's doing (`live::PLAYER_LISTEN`), and `heard`
 /// gets each thing it says, as JSON (`live::PlayerSaid`). The player's
-/// address has to allow that (`live::list_player_address`).
+/// address has to allow that (`live::list_player_address`). With `ask`, the
+/// page directs the player: whatever is put there is said to the player
+/// (`live::player_play_at`), once, and taken out again.
 #[component]
 fn Player(
     key: String,
@@ -130,9 +138,21 @@ fn Player(
     title: String,
     picture: Option<String>,
     #[prop(optional, into)] heard: Option<Callback<String>>,
+    #[prop(optional)] ask: Option<RwSignal<Option<String>>>,
 ) -> impl IntoView {
     let Playing(playing) = expect_context::<Playing>();
     let frame = NodeRef::<leptos::html::Iframe>::new();
+    if let Some(ask) = ask {
+        Effect::new(move |_| {
+            let Some(message) = ask.get() else {
+                return;
+            };
+            if let Some(frame) = frame.get_untracked() {
+                browser::tell_frame(&frame, &message, live::PLAYER_ORIGIN);
+            }
+            ask.set(None);
+        });
+    }
     // Whether the player has said anything yet, and the asking until it has.
     let answered = StoredValue::new(false);
     let asking = StoredValue::new(None::<IntervalHandle>);
@@ -382,13 +402,23 @@ fn playlists_view(playlists: Vec<Playlist>, theatre: TheatreAddress) -> impl Int
     }
 }
 
-/// A playlist in the theatre (`Theatre`): its player, and under it how many
-/// videos it has and the way to YouTube. The playlist that's open is the one
-/// the address asks for (`/live?playlist=…`), when the page has it.
+/// A playlist in the theatre (`Theatre`): its player, which of its videos is
+/// playing, and a grid of every video in it. The playlist that's open is the one the
+/// address asks for (`/live?playlist=…`), when the page has it.
 ///
 /// Pressing a card plays at once. Someone arriving by the address has
 /// pressed nothing, and a browser won't start a video's sound for them, so
 /// they get the playlist's picture and the play button.
+///
+/// The theatre never scrolls. `live::lay_out_playlist` works out, from the
+/// room there is, how big the player is and how many videos the grid shows.
+/// Pressing one plays it. The rest are on further panels, changed by swiping
+/// or by the diamonds under the grid, and the grid follows the player to the
+/// video playing.
+///
+/// Where no grid fits, a row under the player steps to the video before and
+/// the next one, and where there's room under it, the video playing is named
+/// and described (`steps_view`).
 ///
 /// It's drawn once, outside the playlists' own view, which is drawn again
 /// whenever the playlists change: the theatre has to stay open and keep
@@ -404,11 +434,21 @@ fn PlaylistTheatre(playlists: Memo<Vec<Playlist>>, address: TheatreAddress) -> i
     // when only the playlist's videos or count change.
     let open_id =
         Memo::new(move |_| open.with(|open| open.as_ref().map(|playlist| playlist.id.clone())));
+    let videos_in = Memo::new(move |_| {
+        open.with(|open| open.as_ref().map_or(0, |playlist| playlist.entries.len()))
+    });
 
     // Which of the open playlist's videos the player is on, counted from 0,
     // once the player has said. It moves on by itself, so the page listens.
     let now_playing = RwSignal::new(None::<usize>);
+    // What the page has to say to the player, and the video a press asked
+    // for before the player had started: it's asked for once it answers.
+    let ask = RwSignal::new(None::<String>);
+    let wanted = StoredValue::new(None::<usize>);
     let heard = move |said: String| {
+        if let Some(place) = wanted.try_update_value(Option::take).flatten() {
+            ask.set(Some(live::player_play_at(place)));
+        }
         let Ok(said) = serde_json::from_str::<live::PlayerSaid>(&said) else {
             return;
         };
@@ -424,12 +464,63 @@ fn PlaylistTheatre(playlists: Memo<Vec<Playlist>>, address: TheatreAddress) -> i
             now_playing.set(place);
         }
     };
+    // A press on a video in the grid plays it, whatever is playing. Before
+    // the player has started, the press starts it, and the video is asked
+    // for when the player first answers.
+    let play = move |place: usize| {
+        if now_playing.get_untracked().is_some() {
+            ask.set(Some(live::player_play_at(place)));
+        } else if let Some(id) = open_id.get_untracked() {
+            wanted.set_value(Some(place));
+            playing.set(Some(playlist_key(&id)));
+        }
+    };
+
+    // The room the theatre has for the playlist, measured, and how the
+    // playlist is laid out in it.
+    let room = RwSignal::new((0.0_f64, 0.0_f64));
+    let watch = StoredValue::new_local(None::<browser::SizeWatch>);
+    Effect::new(move |_| {
+        let measure = move || {
+            if let Some(rect) = browser::rect(".live-playlist") {
+                let now = (rect.width(), rect.height());
+                if room.get_untracked() != now {
+                    room.set(now);
+                }
+            }
+        };
+        watch.set_value(browser::watch_size(".live-playlist", measure));
+    });
+    let laid = Memo::new(move |_| {
+        let (width, height) = room.get();
+        live::lay_out_playlist(width, height, videos_in.get())
+    });
+
+    // The panel of the grid that shows, counted from 0, and the way it came
+    // in. It follows the player, and stays inside the panels there are.
+    let panel = RwSignal::new(0_usize);
+    let came = RwSignal::new("");
+    let show = move |next: usize| {
+        let last = laid.get_untracked().panels(videos_in.get_untracked()) - 1;
+        let next = next.min(last);
+        let now = panel.get_untracked();
+        if next != now {
+            came.set(if next > now { "left" } else { "right" });
+            panel.set(next);
+        }
+    };
+    Effect::new(move |_| {
+        let each = laid.get().on_a_panel();
+        let place = now_playing.get().unwrap_or(0);
+        show(place.checked_div(each).unwrap_or(0));
+    });
 
     // Nothing goes on playing where it can't be seen, and another playlist
     // starts from its own first video.
     Effect::new(move |_| {
         open_id.track();
         now_playing.set(None);
+        wanted.set_value(None);
         if open_id.with(Option::is_none) {
             playing.update(|playing| {
                 if playing
@@ -442,51 +533,277 @@ fn PlaylistTheatre(playlists: Memo<Vec<Playlist>>, address: TheatreAddress) -> i
         }
     });
 
+    // Swiping the grid: left for the next panel, right for the one before,
+    // stopping at each end. A press that was dragged isn't a press.
+    let start = StoredValue::new(None::<(f64, f64)>);
+    let dragged = StoredValue::new(false);
+    let swipe_start = move |ev: leptos::ev::PointerEvent| {
+        let other_button = ev.pointer_type() == "mouse" && ev.button() != 0;
+        let swiping = ev.is_primary() && !other_button;
+        start.set_value(swiping.then(|| (f64::from(ev.client_x()), f64::from(ev.client_y()))));
+    };
+    let swipe_end = move |ev: leptos::ev::PointerEvent| {
+        let Some((x, y)) = start.try_update_value(Option::take).flatten() else {
+            return;
+        };
+        let across = f64::from(ev.client_x()) - x;
+        let down = f64::from(ev.client_y()) - y;
+        if across.abs() >= SLOP || down.abs() >= SLOP {
+            dragged.set_value(true);
+            // The click, if there is one, comes straight after.
+            set_timeout(move || dragged.set_value(false), Duration::ZERO);
+        }
+        if across.abs() >= SWIPE && across.abs() > down.abs() * 1.5 {
+            if ev.pointer_type() == "mouse" {
+                browser::clear_selection();
+            }
+            let now = panel.get_untracked();
+            show(if across < 0.0 {
+                now + 1
+            } else {
+                now.saturating_sub(1)
+            });
+        }
+    };
+
     let name = Signal::derive(move || {
         open.with(|open| open.as_ref().map(|playlist| playlist.title.clone()))
     });
+    // Whether there's a grid: then, which video is playing is the grid's
+    // heading, as the page's own shelves have one.
+    let gridded = Memo::new(move |_| laid.get().rows > 0);
+    // Where the player is narrower than the theatre and has the steps under
+    // it, the close button moves in to stay in line with them.
+    let inset = Signal::derive(move || {
+        let laid = laid.get();
+        if laid.steps {
+            ((room.get().0 - laid.player_width) / 2.0).max(0.0)
+        } else {
+            0.0
+        }
+    });
+    let sizes = move || {
+        let laid = laid.get();
+        format!(
+            "--player-width: {:.0}px; --across: {};",
+            laid.player_width,
+            laid.across.max(1)
+        )
+    };
     view! {
-        <Theatre name address>
-            {move || {
-                open_id
-                    .get()
-                    .map(|id| {
-                        let playlist = open.get_untracked().unwrap_or_default();
-                        // The player is handed the page's own list of the
-                        // playlist's videos, not the playlist on YouTube.
-                        let ids: Vec<&str> =
-                            playlist.entries.iter().map(|entry| entry.video.id.as_str()).collect();
-                        view! {
-                            <Player
-                                key=playlist_key(&id)
-                                address=live::list_player_address(&ids, &browser::site())
-                                title=playlist.title.clone()
-                                picture=playlist.picture.clone()
-                                heard
-                            />
-                        }
-                    })
-            }}
-            {move || {
-                open.get()
-                    .map(|playlist| {
-                        view! {
-                            <div class="live-details">
-                                <p class="live-when">
-                                    {move || match now_playing.get() {
-                                        Some(place) => at_video(place, playlist.videos),
-                                        None => videos(playlist.videos),
-                                    }}
-                                </p>
-                                {on_youtube(
-                                    live::playlist_address(&playlist.id),
-                                    "Watch on YouTube",
-                                )}
-                            </div>
-                        }
-                    })
-            }}
+        <Theatre name address inset>
+            <div
+                class="live-playlist"
+                class:beside=move || laid.get().beside
+                class:bare=move || !laid.get().line
+                style=sizes
+            >
+                {move || {
+                    open_id
+                        .get()
+                        .map(|id| {
+                            let playlist = open.get_untracked().unwrap_or_default();
+                            // The player is handed the page's own list of the
+                            // playlist's videos, not the playlist on YouTube.
+                            let ids: Vec<&str> =
+                                playlist.entries.iter().map(|entry| entry.video.id.as_str()).collect();
+                            view! {
+                                <Player
+                                    key=playlist_key(&id)
+                                    address=live::list_player_address(&ids, &browser::site())
+                                    title=playlist.title.clone()
+                                    picture=playlist.picture.clone()
+                                    heard
+                                    ask
+                                />
+                            }
+                        })
+                }}
+                {move || {
+                    open.get()
+                        .map(|playlist| {
+                            let words = move || match now_playing.get() {
+                                Some(place) => at_video(place, playlist.videos),
+                                None => videos(playlist.videos),
+                            };
+                            if laid.get().steps {
+                                let about = laid.get().about;
+                                steps_view(playlist, now_playing, about, play).into_any()
+                            } else if gridded.get() {
+                                view! {
+                                    <header class="live-shelf-title live-grid-title">
+                                        // "3 Videos", as a heading is written.
+                                        <h3 class:counting=move || now_playing.get().is_none()>
+                                            {words}
+                                        </h3>
+                                    </header>
+                                }
+                                    .into_any()
+                            } else {
+                                view! {
+                                    <div class="live-details">
+                                        <p class="live-when">{words}</p>
+                                    </div>
+                                }
+                                    .into_any()
+                            }
+                        })
+                }}
+                // The grid: the videos of the panel that shows. A playlist of
+                // one video, and a screen with room only for the player, have
+                // none.
+                {move || {
+                    let laid = laid.get();
+                    let each = laid.on_a_panel();
+                    let entries = open.with(|open| {
+                        open.as_ref().map(|playlist| playlist.entries.clone()).unwrap_or_default()
+                    });
+                    (each > 0 && entries.len() > 1)
+                        .then(|| {
+                            let panels = laid.panels(entries.len());
+                            let first = panel.get().min(panels - 1) * each;
+                            let cards = entries
+                                .into_iter()
+                                .enumerate()
+                                .skip(first)
+                                .take(each)
+                                .map(|(place, entry)| {
+                                    grid_card(
+                                        entry,
+                                        move || now_playing.get() == Some(place),
+                                        move || {
+                                            if !dragged.get_value() {
+                                                play(place);
+                                            }
+                                        },
+                                    )
+                                })
+                                .collect_view();
+                            let diamonds = (panels > 1).then(|| {
+                                let dots = (0..panels)
+                                    .map(|each| {
+                                        view! {
+                                            // The footer's diamonds, drawn the same.
+                                            <button
+                                                type="button"
+                                                class="footer-dot"
+                                                aria-label=format!(
+                                                    "Show videos, panel {} of {panels}",
+                                                    each + 1,
+                                                )
+                                                aria-current=move || {
+                                                    (panel.get() == each).then_some("true")
+                                                }
+                                                on:click=move |_| show(each)
+                                            ></button>
+                                        }
+                                    })
+                                    .collect_view();
+                                view! { <div class="live-grid-dots">{dots}</div> }
+                            });
+                            view! {
+                                <ul
+                                    class="live-grid"
+                                    data-came=move || came.get()
+                                    on:pointerdown=swipe_start
+                                    on:pointerup=swipe_end
+                                    on:pointercancel=move |_| start.set_value(None)
+                                >
+                                    {cards}
+                                </ul>
+                                {diamonds}
+                            }
+                        })
+                }}
+            </div>
         </Theatre>
+    }
+}
+
+/// What stands in for a playlist's grid where none fits: a row under the
+/// player with a round button to the video before, which video this is, and
+/// a round button to the next. A button shows only when there's a video to
+/// go to. With `about`, there's room under the row to name and describe the
+/// video: its title, and the start of its description when it has one.
+///
+/// Before the player has started, the first video is the one it will play.
+fn steps_view(
+    playlist: Playlist,
+    now_playing: RwSignal<Option<usize>>,
+    about: bool,
+    play: impl Fn(usize) + Copy + Send + Sync + 'static,
+) -> impl IntoView {
+    let count = playlist.entries.len();
+    let place = move || now_playing.get().unwrap_or(0).min(count.saturating_sub(1));
+    let step = move |back: bool| {
+        move || {
+            let to = if back {
+                place().checked_sub(1)
+            } else {
+                Some(place() + 1).filter(|to| *to < count)
+            };
+            to.map(|to| {
+                view! {
+                    <button
+                        type="button"
+                        class="btn btn-round live-step"
+                        class:live-step-back=back
+                        aria-label=if back { "Previous video" } else { "Next video" }
+                        on:click=move |_| play(to)
+                    >
+                        <ArrowRightIcon />
+                    </button>
+                }
+            })
+        }
+    };
+    let entries = StoredValue::new(playlist.entries);
+    let videos = playlist.videos;
+    let said = move || {
+        let entry =
+            about.then(|| entries.with_value(|entries| entries.get(place()).cloned()))??;
+        let described = (!entry.description.is_empty())
+            .then(|| view! { <p class="live-about-words">{entry.description}</p> });
+        Some(view! {
+            <div class="live-about">
+                <h3 class="live-about-title">{entry.video.title}</h3>
+                {described}
+            </div>
+        })
+    };
+    view! {
+        <div class="live-steps">
+            <span class="live-step-place">{step(true)}</span>
+            <p class="live-when">{move || at_video(place(), videos)}</p>
+            <span class="live-step-place">{step(false)}</span>
+        </div>
+        {said}
+    }
+}
+
+/// A video in a playlist's grid: its picture and title, which play it when
+/// pressed. The one the player is on is marked, in words as well as by its
+/// frame.
+fn grid_card(
+    entry: PlaylistVideo,
+    playing: impl Fn() -> bool + Copy + Send + Sync + 'static,
+    pressed: impl Fn() + 'static,
+) -> impl IntoView {
+    view! {
+        <li class="live-grid-card" class:playing=playing>
+            <button
+                type="button"
+                class="live-grid-play"
+                aria-current=move || playing().then_some("true")
+                on:click=move |_| pressed()
+            >
+                <span class="tale-picture">
+                    {picture_view(entry.video.picture)}
+                    {move || playing().then(|| view! { <span class="live-now">"Playing now"</span> })}
+                </span>
+                <span class="live-card-name">{entry.video.title}</span>
+            </button>
+        </li>
     }
 }
 

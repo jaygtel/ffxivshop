@@ -81,6 +81,11 @@ impl TheatreAddress {
 pub fn Theatre(
     #[prop(into)] name: Signal<Option<String>>,
     address: TheatreAddress,
+    /// How far in from the theatre's sides its contents sit, in pixels, where
+    /// they're narrower than it: the close button moves in as far, to stay in
+    /// line with them.
+    #[prop(optional, into)]
+    inset: Signal<f64>,
     children: Children,
 ) -> impl IntoView {
     let navigate = use_navigate();
@@ -139,7 +144,10 @@ pub fn Theatre(
             on:close=closed
         >
             <div class="window theatre-panel">
-                <header class="theatre-head">
+                <header
+                    class="theatre-head"
+                    style=move || format!("--theatre-inset: {:.0}px;", inset.get())
+                >
                     <h2 id=TITLE class="theatre-name">
                         {move || name.get()}
                     </h2>
