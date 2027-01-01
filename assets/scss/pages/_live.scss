@@ -393,6 +393,41 @@
   min-height: 34px;
 }
 
+// Where no grid fits, a row of steps stands in for it, as wide as the
+// player: a round button to the video before, which video this is, and a
+// round button to the next. It's 42px tall (STEPS) and, with the gap, 24px
+// under the player (OVER_STEPS).
+.live-steps {
+  display: grid;
+  grid-template-columns: 42px minmax(0, 1fr) 42px;
+  align-items: center;
+  gap: 8px;
+  width: min(100%, var(--player-width));
+  min-height: 42px;
+  margin-top: 10px;
+}
+
+.live-steps .live-when {
+  text-align: center;
+}
+
+// Each button keeps its place when it isn't there, at the first video and
+// the last.
+.live-step-place {
+  display: block;
+  width: 42px;
+  height: 42px;
+}
+
+.live-step .arrow-right {
+  width: 18px;
+  height: 18px;
+}
+
+.live-step-back .arrow-right {
+  transform: scaleX(-1);
+}
+
 // Where there's a grid, that's the grid's heading, as the page's shelves
 // have one (.live-shelf-title), and as wide as the grid. It's 37px tall
 // (HEADING). With the gap, it has 28px beneath it (UNDER_HEADING) and, under

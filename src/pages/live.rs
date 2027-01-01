@@ -19,7 +19,7 @@
 
 use crate::api::Shop;
 use crate::browser;
-use crate::components::{Footer, Theatre, TheatreAddress};
+use crate::components::{ArrowRightIcon, Footer, Theatre, TheatreAddress};
 use crate::live::{self, Live, Playlist, PlaylistVideo, State, Video};
 use leptos::prelude::*;
 use leptos::task::spawn_local;
@@ -416,6 +416,9 @@ fn playlists_view(playlists: Vec<Playlist>, theatre: TheatreAddress) -> impl Int
 /// or by the diamonds under the grid, and the grid follows the player to the
 /// video playing.
 ///
+/// Where no grid fits, a row under the player steps to the video before and
+/// the next one (`steps_view`).
+///
 /// It's drawn once, outside the playlists' own view, which is drawn again
 /// whenever the playlists change: the theatre has to stay open and keep
 /// playing then.
@@ -612,7 +615,9 @@ fn PlaylistTheatre(playlists: Memo<Vec<Playlist>>, address: TheatreAddress) -> i
                                 Some(place) => at_video(place, playlist.videos),
                                 None => videos(playlist.videos),
                             };
-                            if gridded.get() {
+                            if laid.get().steps {
+                                steps_view(playlist, now_playing, play).into_any()
+                            } else if gridded.get() {
                                 view! {
                                     <header class="live-shelf-title live-grid-title">
                                         // "3 Videos", as a heading is written.
@@ -700,6 +705,51 @@ fn PlaylistTheatre(playlists: Memo<Vec<Playlist>>, address: TheatreAddress) -> i
                 }}
             </div>
         </Theatre>
+    }
+}
+
+/// What stands in for a playlist's grid where none fits: a row under the
+/// player with a round button to the video before, which video this is, and
+/// a round button to the next. A button shows only when there's a video to
+/// go to.
+///
+/// Before the player has started, the first video is the one it will play.
+fn steps_view(
+    playlist: Playlist,
+    now_playing: RwSignal<Option<usize>>,
+    play: impl Fn(usize) + Copy + Send + Sync + 'static,
+) -> impl IntoView {
+    let count = playlist.entries.len();
+    let place = move || now_playing.get().unwrap_or(0).min(count.saturating_sub(1));
+    let step = move |back: bool| {
+        move || {
+            let to = if back {
+                place().checked_sub(1)
+            } else {
+                Some(place() + 1).filter(|to| *to < count)
+            };
+            to.map(|to| {
+                view! {
+                    <button
+                        type="button"
+                        class="btn btn-round live-step"
+                        class:live-step-back=back
+                        aria-label=if back { "Previous video" } else { "Next video" }
+                        on:click=move |_| play(to)
+                    >
+                        <ArrowRightIcon />
+                    </button>
+                }
+            })
+        }
+    };
+    let videos = playlist.videos;
+    view! {
+        <div class="live-steps">
+            <span class="live-step-place">{step(true)}</span>
+            <p class="live-when">{move || at_video(place(), videos)}</p>
+            <span class="live-step-place">{step(false)}</span>
+        </div>
     }
 }
 
