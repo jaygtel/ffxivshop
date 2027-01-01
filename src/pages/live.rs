@@ -572,6 +572,16 @@ fn PlaylistTheatre(playlists: Memo<Vec<Playlist>>, address: TheatreAddress) -> i
     // Whether there's a grid: then, which video is playing is the grid's
     // heading, as the page's own shelves have one.
     let gridded = Memo::new(move |_| laid.get().rows > 0);
+    // Where the player is narrower than the theatre and has the steps under
+    // it, the close button moves in to stay in line with them.
+    let inset = Signal::derive(move || {
+        let laid = laid.get();
+        if laid.steps {
+            ((room.get().0 - laid.player_width) / 2.0).max(0.0)
+        } else {
+            0.0
+        }
+    });
     let sizes = move || {
         let laid = laid.get();
         format!(
@@ -581,7 +591,7 @@ fn PlaylistTheatre(playlists: Memo<Vec<Playlist>>, address: TheatreAddress) -> i
         )
     };
     view! {
-        <Theatre name address>
+        <Theatre name address inset>
             <div
                 class="live-playlist"
                 class:beside=move || laid.get().beside

@@ -102,7 +102,9 @@ html.theatre-open {
 .btn.theatre-close {
   position: absolute;
   top: 0;
-  right: 0;
+  // In from the side as far as the theatre's contents are (--theatre-inset,
+  // which the Theatre is told), so it stays in line with them.
+  right: var(--theatre-inset, 0);
   bottom: 0;
   margin-block: auto;
 }
