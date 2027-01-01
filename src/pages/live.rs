@@ -539,6 +539,9 @@ fn PlaylistTheatre(playlists: Memo<Vec<Playlist>>, address: TheatreAddress) -> i
     // On the widest windows the theatre's name is at its biggest, as the
     // video's title and the place are (class big).
     let big = Signal::derive(move || arranged.get().big);
+    // Whether a very wide window has the whole description open in the
+    // place of its videos (class reading): `box_view` opens and closes it.
+    let reading = RwSignal::new(false);
     let sizes = move || {
         let arranged = arranged.get();
         format!(
@@ -559,6 +562,7 @@ fn PlaylistTheatre(playlists: Memo<Vec<Playlist>>, address: TheatreAddress) -> i
                 class:column=move || arranged.get().shape == live::Shape::Column
                 class:wide=move || arranged.get().shape == live::Shape::Wide
                 class:big=move || arranged.get().big
+                class:reading=move || reading.get()
                 class:sides=move || {
                     let arranged = arranged.get();
                     arranged.shape == live::Shape::Sideways && arranged.steps
@@ -639,7 +643,7 @@ fn PlaylistTheatre(playlists: Memo<Vec<Playlist>>, address: TheatreAddress) -> i
                                     })
                                     .into_any()
                             } else if arranged.shape == live::Shape::Wide {
-                                box_view(playlist, now_playing, play).into_any()
+                                box_view(playlist, now_playing, reading, play).into_any()
                             } else {
                                 words_view(playlist, now_playing, arranged.steps, play).into_any()
                             }
@@ -729,10 +733,19 @@ fn words_view(
 /// (`live::more_to_read`), once it's drawn and whenever the title takes
 /// more or fewer lines, as it can when its font arrives.
 ///
+/// The button sets `reading`, and the whole description takes the place of
+/// the videos and the steps (the styles hide them, by the class the theatre
+/// puts on the playlist): it scrolls there, over a button that brings the
+/// videos back. They come back by themselves when the video changes, and
+/// whenever the window is arranged again. Keyboard focus goes with each
+/// change, to the description and back to the button that opened it, as the
+/// button that was pressed is gone.
+///
 /// Before the player has started, the first video is the one it will play.
 fn box_view(
     playlist: Playlist,
     now_playing: RwSignal<Option<usize>>,
+    reading: RwSignal<bool>,
     play: impl Fn(usize) + Copy + Send + Sync + 'static,
 ) -> impl IntoView {
     let count = playlist.entries.len();
@@ -745,6 +758,11 @@ fn box_view(
     // Whether there's more of the description than the box shows.
     let more = RwSignal::new(false);
     let measure = move || {
+        // While the whole description is open there's no first paragraph on
+        // the page to measure, and what was found before still stands.
+        if reading.get_untracked() {
+            return;
+        }
         let paragraphs = entry.with_untracked(|entry| {
             entry
                 .as_ref()
@@ -760,34 +778,72 @@ fn box_view(
             more.set(now);
         }
     };
-    // Measured a frame after each video is drawn, when its words are on the
-    // page, and whenever the title changes height.
+    // Another video, or the box drawn afresh: the videos are back.
     Effect::new(move |_| {
         entry.track();
-        request_animation_frame(measure);
+        reading.set(false);
+    });
+    // Measured a frame after each video is drawn, when its words are on the
+    // page, again when the videos come back, and whenever the title changes
+    // height.
+    Effect::new(move |_| {
+        entry.track();
+        if !reading.get() {
+            request_animation_frame(measure);
+        }
     });
     let watch = StoredValue::new_local(None::<browser::SizeWatch>);
     Effect::new(move |_| {
         watch.set_value(browser::watch_size(".live-box .live-words-title", measure));
     });
+    // Each waits a frame to move focus, for what it moves to to be drawn.
+    let open = move |_| {
+        reading.set(true);
+        request_animation_frame(|| browser::focus_first(".live-box .live-description"));
+    };
+    let close = move |_| {
+        reading.set(false);
+        request_animation_frame(|| browser::focus_first(".live-more"));
+    };
     let described = move || {
-        let first = entry.with(|entry| {
+        let all = entry.with(|entry| {
             entry
                 .as_ref()
-                .and_then(|entry| paragraphs(&entry.description).into_iter().next())
+                .map(|entry| paragraphs(&entry.description))
+                .unwrap_or_default()
         });
-        first.map(|first| {
+        if all.is_empty() {
+            return None;
+        }
+        if reading.get() {
+            let all = all
+                .into_iter()
+                .map(|paragraph| view! { <p>{paragraph}</p> })
+                .collect_view();
+            return Some(
+                view! {
+                    <div class="live-description" role="group" aria-label=ABOUT_VIDEO tabindex="0">
+                        {all}
+                    </div>
+                    <div class="live-back">
+                        <button type="button" class="btn" on:click=close>
+                            "Back to videos"
+                        </button>
+                    </div>
+                }
+                .into_any(),
+            );
+        }
+        let first = all.into_iter().next();
+        Some(
             view! {
                 <div class="live-box-text" class:more=move || more.get()>
                     <p class="live-start">{first}</p>
                     {move || {
                         more.get()
                             .then(|| {
-                                // TODO: it opens the whole description in the
-                                // videos' place. Until that's built it does
-                                // nothing.
                                 view! {
-                                    <button type="button" class="btn live-more">
+                                    <button type="button" class="btn live-more" on:click=open>
                                         "Read more"
                                     </button>
                                 }
@@ -795,7 +851,8 @@ fn box_view(
                     }}
                 </div>
             }
-        })
+            .into_any(),
+        )
     };
     view! {
         <div class="live-words">
