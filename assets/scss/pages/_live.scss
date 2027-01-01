@@ -928,19 +928,25 @@
 
 // The description: the whole of it, scrolling in place with no scroll bar
 // showing where it's longer than its room. The keyboard reaches it, to
-// scroll it with the arrow keys. It stops 24px short of the line over the
-// steps.
+// scroll it with the arrow keys. It runs down to the line over the steps
+// (the foot of the words, where there are none) and fades out over its
+// last 34px, as a sign that there's more to scroll to. It has as much room
+// after its last line, so the end of it can be read clear of the fade, and
+// a description that fits has none of it faded.
 .live-description {
   flex: 0 1 auto;
   min-height: 0;
-  margin: 14px 0 24px;
+  margin: 14px 0 0;
   padding-right: 7%;
+  padding-bottom: 34px;
   overflow-y: auto;
   overscroll-behavior: contain;
   scrollbar-width: none;
   font-size: 0.9rem;
   line-height: 1.45;
   overflow-wrap: anywhere;
+  -webkit-mask-image: linear-gradient(#000 calc(100% - 34px), transparent);
+  mask-image: linear-gradient(#000 calc(100% - 34px), transparent);
 }
 
 .live-description::-webkit-scrollbar {
@@ -1083,7 +1089,7 @@
   padding-top: 12px;
 }
 
-// Reading (class reading, which the button under the first paragraph sets):
+// Reading (class reading, which the button under the box's text sets):
 // the whole description in the place of the videos and the steps. The box
 // is the column's full height. Its description scrolls in all the room the
 // title leaves, and runs down to a line, with the button that brings the
@@ -1098,15 +1104,10 @@
   height: auto;
 }
 
-// The text fades out over its last 34px, above the line, as a sign that
-// there's more to scroll to. It has as much room after its last line, so
-// the end of it can be read clear of the fade.
+// There the description takes all the height the title leaves, however
+// short it is, so the button stays at the foot.
 .live-box .live-description {
   flex: 1 1 auto;
-  margin-bottom: 0;
-  padding-bottom: 34px;
-  -webkit-mask-image: linear-gradient(#000 calc(100% - 34px), transparent);
-  mask-image: linear-gradient(#000 calc(100% - 34px), transparent);
 }
 
 .live-back {
