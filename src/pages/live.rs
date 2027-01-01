@@ -719,7 +719,8 @@ fn PlaylistTheatre(playlists: Memo<Vec<Playlist>>, address: TheatreAddress) -> i
 /// player with a round button to the video before, which video this is, and
 /// a round button to the next. Both buttons are always there, so the two
 /// sides stay in balance: one with no video to go to is switched off, and
-/// the styles dim it. With `about`, there's room under the row to name and
+/// the styles dim it, and if it had the keyboard's focus the other button
+/// takes it. With `about`, there's room under the row to name and
 /// describe the video: its title, and the start of its description when it
 /// has one.
 ///
@@ -736,7 +737,14 @@ fn steps_view(
 ) -> impl IntoView {
     let count = playlist.entries.len();
     let place = move || now_playing.get().unwrap_or(0).min(count.saturating_sub(1));
+    let before = NodeRef::<leptos::html::Button>::new();
+    let after = NodeRef::<leptos::html::Button>::new();
     let step = move |back: bool| {
+        let (this, other) = if back {
+            (before, after)
+        } else {
+            (after, before)
+        };
         // The video a step goes to: none before the first or after the last.
         let to = move || {
             if back {
@@ -745,8 +753,25 @@ fn steps_view(
                 Some(place() + 1).filter(|to| *to < count)
             }
         };
+        // A step that switches off while it holds the keyboard's focus hands
+        // it to the other step: a switched-off button can't be pressed, so
+        // the keyboard would be left on a button that does nothing. The
+        // handing over waits a frame, for the other step to be switched on.
+        Effect::new(move |_| {
+            let held = this
+                .get_untracked()
+                .is_some_and(|this| browser::has_focus(&this));
+            if to().is_none() && held {
+                request_animation_frame(move || {
+                    if let Some(other) = other.get_untracked() {
+                        let _ = other.focus();
+                    }
+                });
+            }
+        });
         view! {
             <button
+                node_ref=this
                 type="button"
                 class="btn btn-round live-step"
                 class:live-step-back=back
