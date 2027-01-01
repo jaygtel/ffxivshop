@@ -717,9 +717,11 @@ fn PlaylistTheatre(playlists: Memo<Vec<Playlist>>, address: TheatreAddress) -> i
 
 /// What stands in for a playlist's grid where none fits: a row under the
 /// player with a round button to the video before, which video this is, and
-/// a round button to the next. A button shows only when there's a video to
-/// go to. With `about`, there's room under the row to name and describe the
-/// video: its title, and the start of its description when it has one.
+/// a round button to the next. Both buttons are always there, so the two
+/// sides stay in balance: one with no video to go to is switched off, and
+/// the styles dim it. With `about`, there's room under the row to name and
+/// describe the video: its title, and the start of its description when it
+/// has one.
 ///
 /// On a short screen the styles put the two buttons at the player's sides and
 /// leave out which video this is (class `sides` in
@@ -735,25 +737,29 @@ fn steps_view(
     let count = playlist.entries.len();
     let place = move || now_playing.get().unwrap_or(0).min(count.saturating_sub(1));
     let step = move |back: bool| {
-        move || {
-            let to = if back {
+        // The video a step goes to: none before the first or after the last.
+        let to = move || {
+            if back {
                 place().checked_sub(1)
             } else {
                 Some(place() + 1).filter(|to| *to < count)
-            };
-            to.map(|to| {
-                view! {
-                    <button
-                        type="button"
-                        class="btn btn-round live-step"
-                        class:live-step-back=back
-                        aria-label=if back { "Previous video" } else { "Next video" }
-                        on:click=move |_| play(to)
-                    >
-                        <ArrowRightIcon />
-                    </button>
+            }
+        };
+        view! {
+            <button
+                type="button"
+                class="btn btn-round live-step"
+                class:live-step-back=back
+                aria-label=if back { "Previous video" } else { "Next video" }
+                disabled=move || to().is_none()
+                on:click=move |_| {
+                    if let Some(to) = to() {
+                        play(to);
+                    }
                 }
-            })
+            >
+                <ArrowRightIcon />
+            </button>
         }
     };
     let entries = StoredValue::new(playlist.entries);

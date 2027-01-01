@@ -416,12 +416,20 @@
   text-align: center;
 }
 
-// Each button keeps its place when it isn't there, at the first video and
-// the last.
+// Each button's place.
 .live-step-place {
   display: block;
   width: 42px;
   height: 42px;
+}
+
+// Both buttons are always there. At the first video and the last, the one
+// with nowhere to go is switched off and dim: with one of them left out, the
+// row, or the two sides of the player, looked lopsided.
+.live-step:disabled {
+  opacity: 0.35;
+  cursor: default;
+  pointer-events: none;
 }
 
 .live-step .arrow-right {
