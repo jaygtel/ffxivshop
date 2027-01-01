@@ -511,17 +511,21 @@ mod sizes {
 /// On a short screen that's wider than its player (a phone held sideways)
 /// there's the player alone, with a step at each side of it.
 ///
-/// Otherwise the player comes first, and the screen gets whichever of two
-/// arrangements leaves it bigger.
+/// Otherwise the screen gets one of two arrangements, by its shape.
 ///
-/// Upright, the player is as wide as the space. Under it is one row of the
-/// playlist's videos, as cards, and under them what's playing, in words.
-/// Where that would leave the words too little height (`sizes::WORDS`) the
-/// videos go, and where it still would, the player gives up height.
+/// A space taller than it's wide is arranged upright: the player is as wide
+/// as the space, under it is one row of the playlist's videos, as cards, and
+/// under them what's playing, in words. Where that would leave the words too
+/// little height (`sizes::WORDS`) the videos go, and where it still would,
+/// the player gives up height.
 ///
-/// With a column, the words are in a column at the player's right, as tall
-/// as the space, and the videos are in the band the player leaves under
-/// itself. A screen wider than it's tall has room for that.
+/// A space wider than it's tall gets a column: the words are in a column at
+/// the player's right, as tall as the space, and the videos are in the band
+/// the player leaves under itself. That's so even where the player would be
+/// bigger upright, as in a window that's nearly square: across a wide
+/// screen the upright arrangement has its words and its steps spread too
+/// far. Only where a column would leave the player too narrow
+/// (`sizes::PLAYER`) is a wide space arranged upright.
 ///
 /// A window so wide that a player of nearly its full height still leaves a
 /// column (`sizes::COLUMN`) gets the wide arrangement instead: everything
@@ -611,11 +615,10 @@ pub fn arrange_playlist(width: f64, height: f64, videos: usize) -> Arrangement {
         };
         player.min(wide(height))
     };
-    // The player comes first: a column only where it leaves the player a
-    // proper size, and bigger than it would be upright with a row of videos
-    // under it and the words under them.
-    let rowed = width.min(wide(height - GAP - card(width, over) - OVER_WORDS - WORDS));
-    if beside < PLAYER || beside <= rowed {
+    // A space wider than it's tall gets the column, wherever that leaves the
+    // player a proper size. One that's taller than it's wide, or too narrow
+    // for a column, is arranged upright.
+    if width <= height || beside < PLAYER {
         return upright;
     }
     // The band under the player takes the videos: cards where a row of
@@ -1111,8 +1114,22 @@ mod tests {
         assert_eq!(low.shape, Shape::Column);
         assert_eq!(player(low), (992.0, 558.0));
         assert_eq!(videos(low), (Videos::Hidden, 0, 0));
-        // Upright screens are too narrow for a column.
+        // A window that's nearly square, 1413 by 1326: the player would be
+        // bigger upright, but it's wider than it's tall, so it gets the
+        // column, and the tall band under the player takes four rows.
+        let nearly_square = arranged(1377.0, 1184.0);
+        assert_eq!(nearly_square.shape, Shape::Column);
+        assert_eq!(player(nearly_square), (933.0, 525.0));
+        assert_eq!(videos(nearly_square), (Videos::Cards, 4, 4));
+        // A screen taller than it's wide is upright, even a big tablet,
+        // 1024 by 1366, which has the width for a column.
         assert_eq!(arranged(732.0, 886.0).shape, Shape::Upright);
+        let big_tablet = arranged(988.0, 1224.0);
+        assert_eq!(big_tablet.shape, Shape::Upright);
+        assert_eq!(big_tablet.player_width, 988.0);
+        // A window wider than it's tall but too narrow for a column, 700 by
+        // 600: upright.
+        assert_eq!(arranged(664.0, 458.0).shape, Shape::Upright);
         // One video on a laptop: the column, and nothing under the player.
         let alone = arrange_playlist(1330.0, 626.0, 1);
         assert_eq!((alone.shape, alone.steps), (Shape::Column, false));
