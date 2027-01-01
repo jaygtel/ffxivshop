@@ -970,8 +970,8 @@
     rgba(217, 180, 90, 0.36) 86%, rgba(217, 180, 90, 0)) 1;
 }
 
-// The wide arrangement's box: the title, the first paragraph of the
-// description, and a button where there's more to read. It starts 6px under
+// The wide arrangement's box: the title, as much of the description as
+// fits, and a button where there's more to read. It starts 6px under
 // the column's top, and it's one height for every video (--box: 299px, and
 // whole lines more where the column has height to spare), so the videos
 // under it don't move as the video changes. The title's size can go by the
@@ -1011,7 +1011,10 @@
   margin-top: 14px;
 }
 
-// The first paragraph, pulled in from the right as the title is.
+// The description from its first line, pulled in from the right as the
+// title is. Its paragraphs are a whole line apart, so every line of it is a
+// whole number of lines down from its top, and a cut there never slices
+// one. A browser that has no unit for a line gets the same gap in ems.
 .live-start {
   flex: 0 1 auto;
   min-height: 0;
@@ -1021,6 +1024,15 @@
   font-size: 0.9rem;
   line-height: 1.45;
   overflow-wrap: anywhere;
+}
+
+.live-start p {
+  margin: 0 0 1.45em;
+  margin: 0 0 1lh;
+}
+
+.live-start p:last-child {
+  margin-bottom: 0;
 }
 
 // Where there's more than fits (class more), it's cut to as many whole

@@ -723,15 +723,16 @@ fn words_view(
 }
 
 /// What's playing in a very wide window, in words: a box with the video's
-/// title over a line of its own and the first paragraph of its description,
-/// and the steps. The styles put the playlist's videos between the two.
+/// title over a line of its own and the start of its description, and the
+/// steps. The styles put the playlist's videos between the two.
 ///
 /// The box is one height for every video (`Arrangement::box_height`), so
-/// nothing under it moves as the video changes. Where the description has
-/// more than the box shows, there's a button under it for the rest: the
-/// page measures whether the first paragraph fits
-/// (`live::more_to_read`), once it's drawn and whenever the title takes
-/// more or fewer lines, as it can when its font arrives.
+/// nothing under it moves as the video changes. It shows as much of the
+/// description as it has room for, from its first line. Where that isn't
+/// all of it, there's a button under it for the rest: the page measures
+/// whether the whole description fits (`live::more_to_read`), once it's
+/// drawn and whenever the title takes more or fewer lines, as it can when
+/// its font arrives.
 ///
 /// The button sets `reading`, and the whole description takes the place of
 /// the videos and the steps (the styles hide them, by the class the theatre
@@ -758,22 +759,16 @@ fn box_view(
     // Whether there's more of the description than the box shows.
     let more = RwSignal::new(false);
     let measure = move || {
-        // While the whole description is open there's no first paragraph on
+        // While the whole description is open the box's own text isn't on
         // the page to measure, and what was found before still stands.
         if reading.get_untracked() {
             return;
         }
-        let paragraphs = entry.with_untracked(|entry| {
-            entry
-                .as_ref()
-                .map(|entry| paragraphs(&entry.description).len())
-                .unwrap_or_default()
-        });
-        // The paragraph's whole height, and the room the box has for it
+        // The description's whole height, and the room the box has for it
         // with no button under it.
         let whole = browser::heights(".live-start").map(|(_, whole)| whole);
         let room = browser::heights(".live-box-text").map(|(room, _)| room);
-        let now = live::more_to_read(paragraphs, whole, room);
+        let now = live::more_to_read(whole, room);
         if more.get_untracked() != now {
             more.set(now);
         }
@@ -815,11 +810,11 @@ fn box_view(
         if all.is_empty() {
             return None;
         }
+        let all = all
+            .into_iter()
+            .map(|paragraph| view! { <p>{paragraph}</p> })
+            .collect_view();
         if reading.get() {
-            let all = all
-                .into_iter()
-                .map(|paragraph| view! { <p>{paragraph}</p> })
-                .collect_view();
             return Some(
                 view! {
                     <div class="live-description" role="group" aria-label=ABOUT_VIDEO tabindex="0">
@@ -834,11 +829,10 @@ fn box_view(
                 .into_any(),
             );
         }
-        let first = all.into_iter().next();
         Some(
             view! {
                 <div class="live-box-text" class:more=move || more.get()>
-                    <p class="live-start">{first}</p>
+                    <div class="live-start">{all}</div>
                     {move || {
                         more.get()
                             .then(|| {

@@ -757,13 +757,12 @@ pub fn arrange_playlist(width: f64, height: f64, videos: usize) -> Arrangement {
 }
 
 /// Whether a description has more than the wide arrangement's box shows,
-/// so the box offers the rest. It has where it's in more than one paragraph,
-/// as the box shows only the first, or where that paragraph is taller
-/// (`whole`) than the room the box has for it (`room`): both in pixels, as
-/// the page measured them, and nothing until it has.
-pub fn more_to_read(paragraphs: usize, whole: Option<f64>, room: Option<f64>) -> bool {
-    let too_tall = matches!((whole, room), (Some(whole), Some(room)) if whole > room + 0.5);
-    paragraphs > 1 || too_tall
+/// so the box offers the rest. The box shows as much of it as fits, so it
+/// has where the whole of it is taller (`whole`) than the room the box has
+/// for it (`room`): both in pixels, as the page measured them. Until it has
+/// measured, there's nothing more to offer.
+pub fn more_to_read(whole: Option<f64>, room: Option<f64>) -> bool {
+    matches!((whole, room), (Some(whole), Some(room)) if whole > room + 0.5)
 }
 
 /// Lays a playlist of `videos` videos out in a space `width` by `height`
@@ -1375,19 +1374,17 @@ mod tests {
 
     #[test]
     fn the_box_offers_the_rest_of_a_long_description() {
-        // One paragraph that fits the room the box has for it: nothing more.
-        assert!(!more_to_read(1, Some(139.0), Some(238.0)));
+        // A description that fits the room the box has for it: nothing
+        // more, however many paragraphs it's in.
+        assert!(!more_to_read(Some(139.0), Some(238.0)));
         // One that's taller than its room, by more than the rounding of the
         // browser's whole pixels.
-        assert!(more_to_read(1, Some(325.0), Some(238.0)));
-        assert!(!more_to_read(1, Some(238.0), Some(238.0)));
-        // More paragraphs than the first, however short that one is, and
-        // before the page has measured anything.
-        assert!(more_to_read(2, Some(23.0), Some(238.0)));
-        assert!(more_to_read(3, None, None));
+        assert!(more_to_read(Some(325.0), Some(238.0)));
+        assert!(!more_to_read(Some(238.0), Some(238.0)));
         // Nothing measured yet, or no description at all.
-        assert!(!more_to_read(1, None, None));
-        assert!(!more_to_read(0, None, Some(238.0)));
+        assert!(!more_to_read(None, None));
+        assert!(!more_to_read(None, Some(238.0)));
+        assert!(!more_to_read(Some(325.0), None));
     }
 
     #[test]
