@@ -407,7 +407,7 @@
 }
 
 // The grid: the videos of the panel that shows, --across of them in a row,
-// 14px apart (GAP).
+// 14px apart (GAP). Sideways swipes are the page's, to change the panel.
 .live-grid {
   display: grid;
   grid-template-columns: repeat(var(--across), minmax(0, 1fr));
@@ -416,6 +416,8 @@
   margin: 0;
   padding: 0;
   list-style: none;
+  touch-action: pan-y;
+  user-select: none;
 }
 
 // A panel comes in from the side it's on: a later one from the right.

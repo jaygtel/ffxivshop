@@ -39,6 +39,12 @@ const CANNOT_LOAD: &str = "The livestreams cannot be loaded right now. Please tr
 const NO_STREAMS: &str = "There are no livestreams yet.";
 const SAMPLE: &str = " The stream, playlists and Shorts here are examples, and nothing plays. Set YOUTUBE_CHANNEL and YOUTUBE_API_KEY in .env to show your own channel.";
 
+/// How far a finger or the mouse has to move sideways to change the panel of
+/// a playlist's grid, and how far it can move and still be a press, in
+/// pixels: as in the footer (src/components/footer.rs).
+const SWIPE: f64 = 48.0;
+const SLOP: f64 = 8.0;
+
 /// What YouTube's player may do inside the page.
 const PLAYER_MAY: &str = "accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture; web-share";
 
@@ -406,9 +412,9 @@ fn playlists_view(playlists: Vec<Playlist>, theatre: TheatreAddress) -> impl Int
 ///
 /// The theatre never scrolls. `live::lay_out_playlist` works out, from the
 /// room there is, how big the player is and how many videos the grid shows.
-/// Pressing one plays it. The rest are on further panels, changed by the
-/// diamonds under the grid, and the grid follows the player to the video
-/// playing.
+/// Pressing one plays it. The rest are on further panels, changed by swiping
+/// or by the diamonds under the grid, and the grid follows the player to the
+/// video playing.
 ///
 /// It's drawn once, outside the playlists' own view, which is drawn again
 /// whenever the playlists change: the theatre has to stay open and keep
@@ -523,6 +529,39 @@ fn PlaylistTheatre(playlists: Memo<Vec<Playlist>>, address: TheatreAddress) -> i
         }
     });
 
+    // Swiping the grid: left for the next panel, right for the one before,
+    // stopping at each end. A press that was dragged isn't a press.
+    let start = StoredValue::new(None::<(f64, f64)>);
+    let dragged = StoredValue::new(false);
+    let swipe_start = move |ev: leptos::ev::PointerEvent| {
+        let other_button = ev.pointer_type() == "mouse" && ev.button() != 0;
+        let swiping = ev.is_primary() && !other_button;
+        start.set_value(swiping.then(|| (f64::from(ev.client_x()), f64::from(ev.client_y()))));
+    };
+    let swipe_end = move |ev: leptos::ev::PointerEvent| {
+        let Some((x, y)) = start.try_update_value(Option::take).flatten() else {
+            return;
+        };
+        let across = f64::from(ev.client_x()) - x;
+        let down = f64::from(ev.client_y()) - y;
+        if across.abs() >= SLOP || down.abs() >= SLOP {
+            dragged.set_value(true);
+            // The click, if there is one, comes straight after.
+            set_timeout(move || dragged.set_value(false), Duration::ZERO);
+        }
+        if across.abs() >= SWIPE && across.abs() > down.abs() * 1.5 {
+            if ev.pointer_type() == "mouse" {
+                browser::clear_selection();
+            }
+            let now = panel.get_untracked();
+            show(if across < 0.0 {
+                now + 1
+            } else {
+                now.saturating_sub(1)
+            });
+        }
+    };
+
     let name = Signal::derive(move || {
         open.with(|open| open.as_ref().map(|playlist| playlist.title.clone()))
     });
@@ -611,7 +650,13 @@ fn PlaylistTheatre(playlists: Memo<Vec<Playlist>>, address: TheatreAddress) -> i
                                 .enumerate()
                                 .skip(first)
                                 .take(each)
-                                .map(|(place, entry)| grid_card(entry, move || play(place)))
+                                .map(|(place, entry)| {
+                                    grid_card(entry, move || {
+                                        if !dragged.get_value() {
+                                            play(place);
+                                        }
+                                    })
+                                })
                                 .collect_view();
                             let diamonds = (panels > 1).then(|| {
                                 let dots = (0..panels)
@@ -636,7 +681,13 @@ fn PlaylistTheatre(playlists: Memo<Vec<Playlist>>, address: TheatreAddress) -> i
                                 view! { <div class="live-grid-dots">{dots}</div> }
                             });
                             view! {
-                                <ul class="live-grid" data-came=move || came.get()>
+                                <ul
+                                    class="live-grid"
+                                    data-came=move || came.get()
+                                    on:pointerdown=swipe_start
+                                    on:pointerup=swipe_end
+                                    on:pointercancel=move |_| start.set_value(None)
+                                >
                                     {cards}
                                 </ul>
                                 {diamonds}
