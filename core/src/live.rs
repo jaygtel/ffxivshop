@@ -320,9 +320,13 @@ mod sizes {
     pub const GAP: f64 = 14.0;
     /// The line under the player.
     pub const LINE: f64 = 34.0;
-    /// The divider over the grid, 22px, and the room the theatre gives its
-    /// dividers beneath, 14px more than the gap.
+    /// The divider over the grid where the grid is beside the player, 22px,
+    /// and the room the theatre gives its dividers beneath, 14px more than
+    /// the gap.
     pub const DIVIDER: f64 = 36.0;
+    /// From the player to the grid where the grid is under it: the grid's
+    /// heading, 37px, with 40px above it and 28px beneath.
+    pub const HEADING: f64 = 105.0;
     /// The diamonds under the grid, which show when there's more than one
     /// panel.
     pub const DIAMONDS: f64 = 44.0;
@@ -408,10 +412,10 @@ pub fn lay_out_playlist(width: f64, height: f64, videos: usize) -> PlaylistLayou
     };
     // The biggest player there can be beside the narrowest column.
     let by_column = wide(height).min(width - BESIDE - COLUMN);
-    // Under the player: the line, the divider, the grid, the diamonds.
+    // Under the player: the grid's heading, the grid, the diamonds.
     let across = across(width);
     let each = tall(width, across);
-    let rest = GAP + LINE + GAP + DIVIDER + GAP;
+    let rest = HEADING;
     let diamonds = if videos > across { DIAMONDS } else { 0.0 };
     let player_width = width.min(wide(height - rest - each - diamonds));
     // The player comes first: whichever way leaves it bigger, and no grid

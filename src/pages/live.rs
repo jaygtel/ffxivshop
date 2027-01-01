@@ -396,8 +396,8 @@ fn playlists_view(playlists: Vec<Playlist>, theatre: TheatreAddress) -> impl Int
     }
 }
 
-/// A playlist in the theatre (`Theatre`): its player, the line under it, and
-/// a grid of every video in it. The playlist that's open is the one the
+/// A playlist in the theatre (`Theatre`): its player, which of its videos is
+/// playing, and a grid of every video in it. The playlist that's open is the one the
 /// address asks for (`/live?playlist=…`), when the page has it.
 ///
 /// Pressing a card plays at once. Someone arriving by the address has
@@ -505,6 +505,12 @@ fn PlaylistTheatre(playlists: Memo<Vec<Playlist>>, address: TheatreAddress) -> i
     let name = Signal::derive(move || {
         open.with(|open| open.as_ref().map(|playlist| playlist.title.clone()))
     });
+    // Whether the grid is under the player: there, which video is playing is
+    // the grid's heading, as the page's own shelves have one.
+    let under = Memo::new(move |_| {
+        let laid = laid.get();
+        laid.rows > 0 && !laid.beside
+    });
     let sizes = move || {
         let laid = laid.get();
         format!(
@@ -545,15 +551,27 @@ fn PlaylistTheatre(playlists: Memo<Vec<Playlist>>, address: TheatreAddress) -> i
                 {move || {
                     open.get()
                         .map(|playlist| {
-                            view! {
-                                <div class="live-details">
-                                    <p class="live-when">
-                                        {move || match now_playing.get() {
-                                            Some(place) => at_video(place, playlist.videos),
-                                            None => videos(playlist.videos),
-                                        }}
-                                    </p>
-                                </div>
+                            let words = move || match now_playing.get() {
+                                Some(place) => at_video(place, playlist.videos),
+                                None => videos(playlist.videos),
+                            };
+                            if under.get() {
+                                view! {
+                                    <header class="live-shelf-title live-grid-title">
+                                        // "3 Videos", as a heading is written.
+                                        <h3 class:counting=move || now_playing.get().is_none()>
+                                            {words}
+                                        </h3>
+                                    </header>
+                                }
+                                    .into_any()
+                            } else {
+                                view! {
+                                    <div class="live-details">
+                                        <p class="live-when">{words}</p>
+                                    </div>
+                                }
+                                    .into_any()
                             }
                         })
                 }}
@@ -561,7 +579,8 @@ fn PlaylistTheatre(playlists: Memo<Vec<Playlist>>, address: TheatreAddress) -> i
                 // of one video, and a screen with room only for the player,
                 // have none.
                 {move || {
-                    let each = laid.get().on_a_panel();
+                    let laid = laid.get();
+                    let each = laid.on_a_panel();
                     let entries = open.with(|open| {
                         open.as_ref().map(|playlist| playlist.entries.clone()).unwrap_or_default()
                     });
@@ -573,8 +592,11 @@ fn PlaylistTheatre(playlists: Memo<Vec<Playlist>>, address: TheatreAddress) -> i
                                 .take(each)
                                 .map(|(place, entry)| grid_card(entry, move || play(place)))
                                 .collect_view();
+                            // Beside the player the grid is under a divider.
+                            // Under the player it has its heading.
+                            let divider = laid.beside.then(|| view! { <TheatreDivider /> });
                             view! {
-                                <TheatreDivider />
+                                {divider}
                                 <ul class="live-grid">{cards}</ul>
                             }
                         })
