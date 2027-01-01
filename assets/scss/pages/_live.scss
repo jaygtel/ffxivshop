@@ -702,6 +702,226 @@
   margin-top: 0;
 }
 
+// ------------------------------------------------- the theatre, arranged
+
+// How a playlist is arranged now (arrange_playlist in core/src/live.rs, and
+// its sizes): the player, the playlist's videos, and what's playing, in
+// words. The page says which arrangement the screen gets (classes upright,
+// column and sides), how wide the player is (--player-width), and how many
+// videos sit across and in how many rows (--across, --rows).
+
+// Upright, on a tablet or a phone: the player, a row of videos under it, and
+// the words under them with all the height that's left.
+.live-playlist.upright {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+}
+
+// With a column, on a screen wider than it's tall: the player at the left
+// with the videos in the band under it, and the words in a column at its
+// right, 24px away (BESIDE) and as tall as the theatre's room.
+.live-playlist.column {
+  grid-template-columns: var(--player-width) minmax(0, 1fr);
+  grid-template-rows: auto minmax(0, 1fr);
+  align-content: stretch;
+  justify-items: stretch;
+  gap: 0 24px;
+}
+
+.live-playlist.column .live-player {
+  grid-area: 1 / 1;
+  width: 100%;
+}
+
+.live-playlist.column .live-videos {
+  grid-area: 2 / 1;
+}
+
+.live-playlist.column .live-words {
+  grid-area: 1 / 2 / span 2;
+}
+
+// The playlist's videos that show: --across of them in a row, in --rows
+// rows, 14px apart (GAP) and 14px under the player. Upright, each is as
+// tall as its picture and its title. With a column they fill the band the
+// player leaves, so each gives its picture what its title doesn't take.
+.live-videos {
+  display: grid;
+  grid-template-columns: repeat(var(--across), minmax(0, 1fr));
+  gap: 14px;
+  width: 100%;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.live-playlist.column .live-videos {
+  grid-template-rows: repeat(var(--rows), minmax(0, 1fr));
+  min-height: 0;
+  margin-top: 14px;
+}
+
+.live-playlist.column .live-grid-card,
+.live-playlist.column .live-grid-play {
+  display: flex;
+  flex-direction: column;
+  min-height: 0;
+}
+
+.live-playlist.column .live-grid-play {
+  flex: 1;
+}
+
+.live-playlist.column .live-grid-card .tale-picture {
+  flex: 1;
+  min-height: 0;
+  aspect-ratio: auto;
+}
+
+// A video's title here is one line, 24px tall (ONE_LINE), cut short with
+// dots: the whole of it is the button's name, and it's the title of the
+// words when the video plays.
+.live-videos .live-card-name {
+  display: block;
+  flex: none;
+  min-height: 0;
+  margin: 0 8px;
+  font-size: 0.8rem;
+  line-height: 24px;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+  overflow: hidden;
+}
+
+// Where the band is too low for titles, the pictures alone.
+.live-videos.pictures .live-card-name {
+  display: none;
+}
+
+.live-videos.pictures .tale-picture {
+  border-bottom: 0;
+  border-radius: var(--radius);
+}
+
+// What's playing, in words: the video's title, its description and the
+// steps, one above the other. The description takes the height the others
+// leave, and is the one part that scrolls. Upright it's 24px under what's
+// above it (OVER_WORDS), with the theatre's own gap.
+.live-words {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  min-height: 0;
+}
+
+.live-playlist.upright .live-words {
+  flex: 1;
+  width: 100%;
+  margin-top: 10px;
+}
+
+// The title, at most two lines of it, over a line that's only as wide as
+// the title is. It stops short of the column's right edge, where the line
+// over the steps has faded, as the description does.
+.live-title {
+  flex: none;
+  align-self: start;
+  max-width: 93%;
+  padding-bottom: 10px;
+  border-bottom: 1px solid var(--gold-faint);
+  border-image: linear-gradient(90deg, rgba(217, 180, 90, 0) 0%, rgba(217, 180, 90, 0.36) 14%,
+    rgba(217, 180, 90, 0.36) 86%, rgba(217, 180, 90, 0)) 1;
+}
+
+.live-title h3 {
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+  line-clamp: 2;
+  overflow: hidden;
+  margin: 0;
+  color: var(--gold-2);
+  font-family: var(--font-display);
+  font-size: 1.375rem;
+  font-weight: 600;
+  letter-spacing: 0.05em;
+  line-height: 1.25;
+  overflow-wrap: anywhere;
+}
+
+@include supports.text-clip {
+  .live-title h3 {
+    background: var(--gold-text) 50% 50% / 240% 100%;
+    -webkit-background-clip: text;
+    background-clip: text;
+    -webkit-text-fill-color: transparent;
+    color: transparent;
+  }
+}
+
+// The description: the whole of it, scrolling in place with no scroll bar
+// showing. The keyboard reaches it, to scroll it with the arrow keys.
+.live-description {
+  flex: 1;
+  min-height: 0;
+  margin-top: 14px;
+  padding-right: 7%;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  scrollbar-width: none;
+  font-size: 0.9rem;
+  line-height: 1.45;
+  overflow-wrap: anywhere;
+}
+
+.live-description::-webkit-scrollbar {
+  display: none;
+}
+
+.live-description p {
+  margin: 0 0 0.85em;
+}
+
+.live-description p:last-child {
+  margin-bottom: 0;
+}
+
+// The steps are at the foot of the words, under a line, with a button at
+// each edge and which video this is between them.
+.live-words .live-steps {
+  flex: none;
+  width: 100%;
+  margin-top: auto;
+  padding-top: 18px;
+  border-top: 1px solid var(--gold-faint);
+  border-image: linear-gradient(90deg, rgba(217, 180, 90, 0) 0%, rgba(217, 180, 90, 0.36) 14%,
+    rgba(217, 180, 90, 0.36) 86%, rgba(217, 180, 90, 0)) 1;
+}
+
+// On a phone everything else in the theatre is centred, so the title is
+// too, at the phone's size, and the description is a block in the middle
+// with its lines still starting at its left.
+@include media.phone {
+  .live-title {
+    align-self: center;
+    max-width: 100%;
+    text-align: center;
+  }
+
+  .live-title h3 {
+    font-size: 1.0625rem;
+  }
+
+  .live-description {
+    padding-inline: 3.5%;
+  }
+
+  .live-words .live-steps {
+    padding-top: 14px;
+  }
+}
+
 // One above the other once the windows stack: the player, then its words.
 @include media.stacked {
   .live-feature .window-body {
