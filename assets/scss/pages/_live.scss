@@ -230,7 +230,6 @@
 }
 
 .live-shelf-title h2,
-.live-grid-title h3,
 .home-shelf-title h2 {
   margin: 0;
   color: var(--gold-2);
@@ -243,7 +242,6 @@
 
 @include supports.text-clip {
   .live-shelf-title h2,
-  .live-grid-title h3,
   .home-shelf-title h2 {
     background: var(--gold-text) 50% 50% / 240% 100%;
     -webkit-background-clip: text;
@@ -364,10 +362,8 @@
 // A playlist plays in the theatre (assets/scss/components/_theatre.scss),
 // which never scrolls. The page measures the room the theatre has left and
 // works out what fits (PlaylistTheatre in src/pages/live.rs, with
-// lay_out_playlist in core/src/live.rs): how wide the player is
-// (--player-width), how many videos sit across the grid (--across) and how
-// many rows of them show. The sizes below that it counts on are written in
-// core/src/live.rs too (sizes): change them together.
+// arrange_playlist in core/src/live.rs). The sizes below that it counts on
+// are written in core/src/live.rs too (sizes): change them together.
 .live-playlist {
   flex: 1;
   display: grid;
@@ -379,32 +375,20 @@
   min-height: 0;
 }
 
-// The player, and the line under it, which is as wide as the player.
-.live-playlist .live-player,
-.live-playlist .live-details {
+// The player.
+.live-playlist .live-player {
   width: min(100%, var(--player-width));
 }
 
-// Which video is playing, or how many there are: a line 34px tall (LINE),
-// where there's no grid.
-.live-playlist .live-details {
-  display: flex;
-  align-items: center;
-  min-height: 34px;
-}
-
-// Where no grid fits, a row of steps stands in for it, as wide as the
-// player: a round button to the video before, which video this is, and a
-// round button to the next. It's 42px tall (STEPS) and, with the gap, 24px
-// under the player (OVER_STEPS).
+// The steps: a round button to the video before, which video this is, and a
+// round button to the next, in a row 42px tall (STEPS). Where the row goes
+// is the arrangement's to say, further down.
 .live-steps {
   display: grid;
   grid-template-columns: 42px minmax(0, 1fr) 42px;
   align-items: center;
   gap: 8px;
-  width: min(100%, var(--player-width));
   min-height: 42px;
-  margin-top: 10px;
 }
 
 // Which video this is, between the two buttons. It's the one place a
@@ -514,107 +498,8 @@
   grid-column: 5;
 }
 
-// Under the steps, where there's room: the video's title, at most two lines
-// of it over a thin gold line, and the start of its description, three
-// lines. With the gap it's 24px under the steps, and 160px in all (ABOUT).
-.live-about {
-  width: min(100%, var(--player-width));
-  margin-top: 10px;
-  text-align: center;
-}
-
-.live-about-title {
-  display: -webkit-box;
-  -webkit-box-orient: vertical;
-  -webkit-line-clamp: 2;
-  line-clamp: 2;
-  overflow: hidden;
-  margin: 0;
-  padding-bottom: 10px;
-  border-bottom: 1px solid var(--gold-faint);
-  border-image: linear-gradient(90deg, rgba(217, 180, 90, 0) 0%, rgba(217, 180, 90, 0.36) 14%,
-    rgba(217, 180, 90, 0.36) 86%, rgba(217, 180, 90, 0)) 1;
-  color: var(--gold-2);
-  font-family: var(--font-display);
-  font-size: 1rem;
-  font-weight: 600;
-  letter-spacing: 0.05em;
-  line-height: 1.3;
-  text-wrap: balance;
-}
-
-.live-about-words {
-  display: -webkit-box;
-  -webkit-box-orient: vertical;
-  -webkit-line-clamp: 3;
-  line-clamp: 3;
-  overflow: hidden;
-  margin: 20px 0 0;
-  font-size: 0.9rem;
-  line-height: 1.45;
-  text-wrap: balance;
-}
-
-// Where there's a grid, that's the grid's heading, as the page's shelves
-// have one (.live-shelf-title), and as wide as the grid. It's 37px tall
-// (HEADING). With the gap, it has 28px beneath it (UNDER_HEADING) and, under
-// the player, 40px above it (OVER_HEADING).
-.live-grid-title {
-  width: 100%;
-  margin-block: 26px 14px;
-}
-
-.live-grid-title .counting {
-  text-transform: capitalize;
-}
-
-// The grid: the videos of the panel that shows, --across of them in a row,
-// 14px apart (GAP). Sideways swipes are the page's, to change the panel.
-.live-grid {
-  display: grid;
-  grid-template-columns: repeat(var(--across), minmax(0, 1fr));
-  gap: 14px;
-  width: 100%;
-  margin: 0;
-  padding: 0;
-  list-style: none;
-  touch-action: pan-y;
-  user-select: none;
-}
-
-// A panel comes in from the side it's on: a later one from the right.
-.live-grid[data-came="left"] {
-  animation: live-grid-from-right 0.28s ease-out;
-}
-
-.live-grid[data-came="right"] {
-  animation: live-grid-from-left 0.28s ease-out;
-}
-
-@keyframes live-grid-from-right {
-  from {
-    translate: 48px 0;
-    opacity: 0;
-  }
-}
-
-@keyframes live-grid-from-left {
-  from {
-    translate: -48px 0;
-    opacity: 0;
-  }
-}
-
-// The diamonds under the grid, one for each panel, 44px tall (DIAMONDS) and
-// right under it: the footer's own (.footer-dot in components/_footer.scss).
-.live-grid-dots {
-  display: flex;
-  justify-content: center;
-  margin-top: -14px;
-}
-
-// A video in the grid: its picture, 16 by 9, and two lines of title, 52px
-// with its frame (TITLE).
+// One of the playlist's videos: its picture, 16 by 9, and two lines of
+// title, 52px with its frame (TITLE).
 .live-grid-card {
   min-width: 0;
   border: 1px solid var(--gold-line);
@@ -672,39 +557,9 @@
   letter-spacing: 0.04em;
 }
 
-// Where there's only room for the player, such as a phone on its side, the
-// page leaves the line out (class bare).
-.live-playlist.bare .live-details {
-  display: none;
-}
-
-// Where the screen is wide enough, the player is the full height, and the
-// rest sits in a column beside it, 24px away (BESIDE).
-.live-playlist.beside {
-  grid-template-columns: var(--player-width) minmax(0, 1fr);
-  column-gap: 24px;
-  justify-items: stretch;
-}
-
-.live-playlist.beside .live-player {
-  grid-column: 1;
-  grid-row: 1 / span 3;
-  width: 100%;
-}
-
-.live-playlist.beside > :not(.live-player) {
-  grid-column: 2;
-  width: auto;
-}
-
-// The heading is at the top of the column, level with the player.
-.live-playlist.beside .live-grid-title {
-  margin-top: 0;
-}
-
 // ------------------------------------------------- the theatre, arranged
 
-// How a playlist is arranged now (arrange_playlist in core/src/live.rs, and
+// How a playlist is arranged (arrange_playlist in core/src/live.rs, and
 // its sizes): the player, the playlist's videos, and what's playing, in
 // words. The page says which arrangement the screen gets (classes upright,
 // tall, column, wide and sides), how wide the player is (--player-width),
@@ -1212,9 +1067,5 @@
   .live-card,
   .live-grid-card {
     transition: none;
-  }
-
-  .live-grid[data-came] {
-    animation: none;
   }
 }
