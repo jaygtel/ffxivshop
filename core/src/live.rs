@@ -423,10 +423,16 @@ impl Arrangement {
         self.across * self.rows
     }
 
-    /// How far in from the theatre's sides the arrangement's parts sit: only
-    /// the wide arrangement's do. The theatre moves its close button in as
-    /// far, so it stays over the step to the next video.
-    pub fn side(&self) -> f64 {
+    /// How far in from the sides of a space `width` wide the arrangement's
+    /// parts sit, in pixels: all of the wide arrangement's, and on a short
+    /// screen the steps, which are out towards the edges but no further
+    /// from the player than FAR_STEP. The theatre moves its close button in
+    /// as far, so it stays over the step to the next video.
+    pub fn side(&self, width: f64) -> f64 {
+        if self.shape == Shape::Sideways && self.steps {
+            let spare = width - self.player_width;
+            return ((spare - 2.0 * (sizes::STEPS + sizes::FAR_STEP)) / 2.0).max(0.0);
+        }
         if self.shape == Shape::Wide {
             sizes::EDGE
         } else {
@@ -598,11 +604,18 @@ pub fn arrange_playlist(width: f64, height: f64, videos: usize) -> Arrangement {
     let tall = |width: f64| width * 9.0 / 16.0;
     let steps = videos > 1;
 
-    // A short screen: as it has been, the player and a step at each side.
+    // A short screen: the player, FOOT short of the height so it's clear of
+    // the bottom, and a step at each side of it when there's more than one
+    // video. They take their room from its width where there's none to spare.
     if height <= SHORT && wide(height) <= width {
+        let at_sides = if steps {
+            2.0 * (STEPS + NEAR_STEP)
+        } else {
+            0.0
+        };
         return Arrangement {
             shape: Shape::Sideways,
-            player_width: lay_out_playlist(width, height, videos).player_width,
+            player_width: wide(height - FOOT).min(width - at_sides),
             steps,
             ..Arrangement::default()
         };
@@ -1305,7 +1318,7 @@ mod tests {
         assert_eq!(wide.showing(6, 12), (6, 12));
         assert!(wide.big && wide.steps);
         assert_eq!(
-            (wide.box_height, wide.edge, wide.side()),
+            (wide.box_height, wide.edge, wide.side(2524.0)),
             (299.0, 24.0, 24.0)
         );
         // The same screen with the browser at its full size, 2560 by 1322:
@@ -1352,20 +1365,37 @@ mod tests {
         assert!(!one.steps);
         assert_eq!(one.player_width, 366.0);
 
-        // A phone held sideways, 844 by 390: the player as it has been,
-        // with its steps.
+        // A phone held sideways, 844 by 390: the player, 8px short of the
+        // height so it's clear of the bottom, and a step at each side of
+        // it. They're out at the screen's edges, under the thumbs, so the
+        // close button stays in its corner.
         let short = arranged(820.0, 310.0);
         assert_eq!(short.shape, Shape::Sideways);
         assert_eq!(player(short), (537.0, 302.0));
         assert_eq!(videos(short), (Videos::Hidden, 0, 0));
         assert!(short.steps);
-        assert!(!arrange_playlist(820.0, 310.0, 1).steps);
+        assert_eq!(short.side(820.0), 0.0);
+        // Smaller ones, 667 by 375 and 568 by 320: the steps take their
+        // room from the player's width.
+        assert_eq!(player(arranged(643.0, 295.0)), (510.0, 287.0));
+        assert_eq!(player(arranged(544.0, 240.0)), (412.0, 232.0));
+        // A short, wide window, 1400 by 560: the steps stay within 100px of
+        // the player, and the close button comes in with them.
+        let squat = arranged(1364.0, 418.0);
+        assert_eq!(squat.shape, Shape::Sideways);
+        assert_eq!(player(squat), (729.0, 410.0));
+        assert_eq!(squat.side(1364.0).round(), 176.0);
+        // One video on a short screen: nowhere to step to.
+        let lone = arrange_playlist(820.0, 310.0, 1);
+        assert_eq!((lone.shape, lone.steps), (Shape::Sideways, false));
+        assert_eq!(player(lone), (537.0, 302.0));
+        assert_eq!(lone.side(820.0), 0.0);
 
         // No other screen here is one of the widest, and only the wide
         // arrangement's parts sit in from the theatre's sides.
         assert!(!tablet.big && !phone.big && !short.big && !desktop.big);
         assert_eq!(
-            (desktop.side(), desktop.box_height, desktop.edge),
+            (desktop.side(1884.0), desktop.box_height, desktop.edge),
             (0.0, 0.0, 0.0)
         );
         // Before the theatre has been measured.

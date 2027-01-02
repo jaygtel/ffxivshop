@@ -527,15 +527,7 @@ fn PlaylistTheatre(playlists: Memo<Vec<Playlist>>, address: TheatreAddress) -> i
     // On a short screen the steps sit in from the theatre's sides, and in a
     // very wide window everything does. The close button moves in to stay
     // in line with them.
-    let inset = Signal::derive(move || {
-        let (width, height) = room.get();
-        let arranged = arranged.get();
-        if arranged.shape == live::Shape::Sideways {
-            live::lay_out_playlist(width, height, videos_in.get()).inset(width)
-        } else {
-            arranged.side()
-        }
-    });
+    let inset = Signal::derive(move || arranged.get().side(room.get().0));
     // On the widest windows the theatre's name is at its biggest, as the
     // video's title and the place are (class big).
     let big = Signal::derive(move || arranged.get().big);
