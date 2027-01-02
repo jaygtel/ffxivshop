@@ -477,10 +477,17 @@ fn PlaylistTheatre(playlists: Memo<Vec<Playlist>>, address: TheatreAddress) -> i
     };
 
     // The room the theatre has for the playlist, measured, and how the
-    // playlist is arranged in it.
+    // playlist is arranged in it. What's watched is the element itself, not
+    // one looked for in the document: for a visitor who came from another
+    // page, this page isn't in the document yet when this runs, and looking
+    // for it found nothing to watch.
     let room = RwSignal::new((0.0_f64, 0.0_f64));
+    let holder = NodeRef::<leptos::html::Div>::new();
     let watch = StoredValue::new_local(None::<browser::SizeWatch>);
     Effect::new(move |_| {
+        let Some(holder) = holder.get() else {
+            return;
+        };
         let measure = move || {
             if let Some(rect) = browser::rect(".live-playlist") {
                 let now = (rect.width(), rect.height());
@@ -489,7 +496,7 @@ fn PlaylistTheatre(playlists: Memo<Vec<Playlist>>, address: TheatreAddress) -> i
                 }
             }
         };
-        watch.set_value(browser::watch_size(".live-playlist", measure));
+        watch.set_value(browser::watch_element(&holder, measure));
     });
     let arranged = Memo::new(move |_| {
         let (width, height) = room.get();
@@ -549,6 +556,7 @@ fn PlaylistTheatre(playlists: Memo<Vec<Playlist>>, address: TheatreAddress) -> i
         <Theatre name address inset big>
             <div
                 class="live-playlist"
+                node_ref=holder
                 class:upright=move || arranged.get().shape == live::Shape::Upright
                 class:tall=move || arranged.get().shape == live::Shape::Tall
                 class:column=move || arranged.get().shape == live::Shape::Column

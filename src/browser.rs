@@ -470,9 +470,18 @@ pub fn watch_size(selector: &str, changed: impl Fn() + 'static) -> Option<SizeWa
         .document()?
         .query_selector(selector)
         .ok()??;
+    watch_element(&element, changed)
+}
+
+/// As `watch_size`, for an element the page already holds. It needn't be in
+/// the document yet: `changed` is called once it's there and has a size.
+pub fn watch_element(
+    element: &web_sys::Element,
+    changed: impl Fn() + 'static,
+) -> Option<SizeWatch> {
     let changed = Closure::<dyn Fn()>::new(changed);
     let observer = web_sys::ResizeObserver::new(changed.as_ref().unchecked_ref()).ok()?;
-    observer.observe(&element);
+    observer.observe(element);
     Some(SizeWatch {
         observer,
         _changed: changed,
