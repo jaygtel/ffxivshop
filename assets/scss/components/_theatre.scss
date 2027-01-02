@@ -7,8 +7,8 @@
 // every size, with no frame to round off, so what's in it has the most room
 // there can be. It never scrolls.
 //
-// These are its own parts: the panel, its name, the close button and the
-// divider. What plays in it is styled by the page that puts it there
+// These are its own parts: the panel, its name and the close button. What
+// plays in it is styled by the page that puts it there
 // (assets/scss/pages/_live.scss).
 .theatre {
   width: 100vw;
@@ -64,20 +64,25 @@ html.theatre-open {
 }
 
 // Its name, centred, with the close button at its right. The
-// same room is kept clear at its left, so the name stays in the middle.
+// same room is kept clear at its left, so the name stays in the middle. It's
+// taller than its button, so the name has room around it and isn't pressed
+// against what plays.
 .theatre-head {
   position: relative;
   display: grid;
   align-items: center;
-  min-height: 42px;
+  min-height: 92px;
   padding-inline: 52px;
+  // The name's size, kept here so the line beside the name can be placed by
+  // it.
+  --theatre-name-size: 1.25rem;
 }
 
 .theatre-name {
   margin: 0;
   color: var(--gold-2);
   font-family: var(--font-display);
-  font-size: 1.25rem;
+  font-size: var(--theatre-name-size);
   font-weight: 600;
   letter-spacing: 0.05em;
   line-height: 1.3;
@@ -109,6 +114,63 @@ html.theatre-open {
   margin-block: auto;
 }
 
+// At rest it's quieter than the site's other round buttons, so it doesn't
+// pull the eye from the name beside it: a faint, even wash where theirs is
+// shaded, and a fainter edge along the top. Its cross and its ring are as
+// strong as theirs, so it's plainly a button, and plainly not one that's
+// switched off. Under the pointer, and when the keyboard reaches it, it's
+// the whole button.
+.btn.theatre-close:not(:hover, :focus-visible) {
+  background: rgba(217, 180, 90, 0.07);
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.05);
+}
+
+// On a screen wider than a phone's, and not a short one, a plain line runs
+// out from each side of the name: at the right as far as the close button,
+// and at the left just as far, so the two are the same length and the name
+// is in the middle of them. Each is solid beside the name and fades at its
+// far end. A long name takes their room, and they go. A phone has no width
+// for them.
+//
+// The lines pass through the middle of the name's capital letters, which is
+// a little above the middle of its line (--theatre-rise). The close button
+// sits on the end of the line, so it's raised by as much.
+@media (width > media.$phone-width) and (height > media.$on-side-height) {
+  .theatre-head {
+    // The name is bigger here too: it's the theatre's title, and at a
+    // phone's size it was lost on a screen this wide.
+    --theatre-name-size: 1.6875rem;
+    --theatre-rise: calc(var(--theatre-name-size) * 0.068);
+    grid-template-columns: 1fr minmax(0, auto) 1fr;
+    column-gap: 28px;
+    // The close button's width, and the gap between it and the line.
+    padding-inline: calc(var(--theatre-inset, 0px) + 70px);
+  }
+
+  // On the widest windows the page asks for the name at its biggest (class
+  // big): what plays there is at its biggest too, and a smaller name was
+  // lost above it.
+  .theatre-head.big {
+    --theatre-name-size: 2.75rem;
+  }
+
+  .theatre-head::before,
+  .theatre-head::after {
+    content: "";
+    height: 1px;
+    background: linear-gradient(90deg, rgba(217, 180, 90, 0), rgba(217, 180, 90, 0.36) 14%, rgba(217, 180, 90, 0.36));
+    translate: 0 calc(-1 * var(--theatre-rise));
+  }
+
+  .theatre-head::after {
+    rotate: 180deg;
+  }
+
+  .btn.theatre-close {
+    top: calc(-2 * var(--theatre-rise));
+  }
+}
+
 // The close button's cross: two strokes in the button's own colour.
 .theatre-cross {
   position: relative;
@@ -136,22 +198,6 @@ html.theatre-open {
   rotate: -45deg;
 }
 
-// The divider under the name, sized as the menu's is. It belongs to the
-// name, so there's twice the room under it that there is above: the panel's
-// own gap, and as much again.
-.theatre .divider-line {
-  display: block;
-  margin-bottom: 14px;
-}
-
-.theatre .divider {
-  display: block;
-  width: min(300px, 78%);
-  height: 22px;
-  margin: 0 auto;
-  overflow: visible;
-}
-
 // A phone's theatre has less padding, for the sake of what plays in it.
 @include media.phone {
   .theatre-panel {
@@ -160,15 +206,15 @@ html.theatre-open {
 }
 
 // On a short screen, such as a phone on its side, there's only room for
-// what plays: its name and the close button are above it, and the divider
-// isn't shown.
+// what plays: its name and the close button are above it, in a head no
+// taller than the button.
 @include media.phone-on-side {
   .theatre-panel {
     padding: 12px;
   }
 
-  .theatre .divider-line {
-    display: none;
+  .theatre-head {
+    min-height: 42px;
   }
 }
 

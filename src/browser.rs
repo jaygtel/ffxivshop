@@ -491,6 +491,20 @@ impl Drop for SizeWatch {
     }
 }
 
+/// How tall the first element matching `selector` is, and how tall all
+/// that's in it is, in whole pixels. The second is the greater where the
+/// element cuts its contents short, which is how the page tells that it has.
+pub fn heights(selector: &str) -> Option<(f64, f64)> {
+    let element = web_sys::window()?
+        .document()?
+        .query_selector(selector)
+        .ok()??;
+    Some((
+        f64::from(element.client_height()),
+        f64::from(element.scroll_height()),
+    ))
+}
+
 /// Where the first element matching `selector` is, relative to the window.
 pub fn rect(selector: &str) -> Option<web_sys::DomRect> {
     let element = web_sys::window()?
